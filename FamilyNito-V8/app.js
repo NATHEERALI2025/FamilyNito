@@ -500,12 +500,56 @@ function manageDevicesView() {
   return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
 }
 
+const timePresets = [['بعد المدرسة', '16:00', '20:00'], ['المساء', '18:00', '21:00'], ['العصر', '15:00', '18:00'], ['اليوم كامل', '08:00', '22:00']];
+
+function timeText(value) {
+  const [h, m] = String(value || '').split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '—';
+  const hour = h % 12 || 12;
+  const part = h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً';
+  return `${hour}${m ? ':' + String(m).padStart(2, '0') : ''} ${part}`;
+}
+
+function durationText(from, to) {
+  const toMin = (v) => { const [h, m] = String(v || '').split(':').map(Number); return h * 60 + m; };
+  let span = toMin(to) - toMin(from);
+  if (!Number.isFinite(span)) return '';
+  if (span <= 0) span += 1440;
+  const h = Math.floor(span / 60), m = span % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h >= 3 && h <= 10 ? `${h} ساعات` : h ? `${h} ساعة` : '';
+  return [hours, m ? `${m} دقيقة` : ''].filter(Boolean).join(' و');
+}
+
+function timeRange(fromId, toId, from, to) {
+  return `<div class="time-range" data-time-range>
+    <label class="time-tile"><span>من</span><input id="${fromId}" type="time" value="${esc(from)}" data-time-input><b data-time-text="${fromId}">${esc(timeText(from))}</b></label>
+    <span class="time-arrow" aria-hidden="true">←</span>
+    <label class="time-tile"><span>إلى</span><input id="${toId}" type="time" value="${esc(to)}" data-time-input><b data-time-text="${toId}">${esc(timeText(to))}</b></label>
+    <p class="time-duration" data-time-duration>المدة: ${esc(durationText(from, to))}${to <= from ? ' (تمتد لليوم التالي)' : ''}</p>
+  </div>
+  <div class="time-presets"><small>اختيار سريع:</small>${timePresets.map(([name, f, t]) => `<button type="button" data-act="time-preset" data-value="${esc(`${fromId}|${toId}|${f}|${t}`)}"><b>${esc(name)}</b><small>${esc(timeText(f))} – ${esc(timeText(t))}</small></button>`).join('')}</div>`;
+}
+
+function refreshTimeRange(range) {
+  if (!range) return;
+  const [a, b] = range.querySelectorAll('[data-time-input]');
+  for (const input of [a, b]) {
+    const text = range.querySelector(`[data-time-text="${input.id}"]`);
+    if (text) text.textContent = timeText(input.value);
+  }
+  const duration = range.querySelector('[data-time-duration]');
+  if (duration) duration.textContent = `المدة: ${durationText(a.value, b.value)}${b.value <= a.value ? ' (تمتد لليوم التالي)' : ''}`;
+}
+
 function schedulesView() {
   let html = card(`<div class="personTabs">${[['allow','فترة سماح'],['block','قطع مؤقت'],['list','الجداول المحفوظة']].map(([key,label]) => btn(label,'schedule-view',key,scheduleView === key ? 'active' : '')).join('')}</div>`);
   if (scheduleView === 'block') {
     html += card(`<h3>قطع الإنترنت لمدة محددة</h3>${targets('schedule',scheduleScope)}<div class="tools">${[1,3,7,30].map((n) => btn(n===1?'يوم':n===3?'ثلاثة أيام':n===7?'أسبوع':'شهر','timed-block',n,'danger')).join('')}</div><label>مدة مخصصة بالأيام <input id="blockdays" type="number" min="1" max="365" value="2"></label>${btn('تطبيق القطع المؤقت','timed-block','custom','danger')}`);
   } else if (scheduleView === 'allow') {
-    html += card(`<h3>إضافة فترة سماح</h3>${targets('schedule',scheduleScope)} <select id="day" aria-label="اليوم">${options(days)}</select><label>من <input id="from" type="time" value="16:00"> إلى <input id="to" type="time" value="20:00"></label>${btn('حفظ الجدول','schedule-save','','primary')}`);
+    html += card(`<h3>إضافة فترة سماح</h3><small>يكون الإنترنت متاحًا للأجهزة المختارة في هذه الفترة.</small>
+      <div class="sched-fields"><label>لمن؟ ${targets('schedule',scheduleScope)}</label><label>اليوم <select id="day" aria-label="اليوم">${options(days)}</select></label></div>
+      ${timeRange('from', 'to', '16:00', '20:00')}
+      <div class="sched-actions">${btn('حفظ الفترة','schedule-save','','primary')}</div>`);
   }
   const schedules = state.schedules || [];
   html += card(filterBar() + `<div class="scroll"><table><tr><th>الفرد</th><th>الجهاز</th><th>النوع</th><th>اليوم</th><th>من</th><th>إلى</th><th>إجراء</th></tr>${filtered().map((d) => {
@@ -1739,6 +1783,14 @@ function handleAction(action, selected) {
     }
     case 'allow': return setDevicePolicy(selected, 0);
     case 'pause': return setDevicePolicy(selected, 2);
+    case 'time-preset': {
+      const [fromId, toId, from, to] = String(selected).split('|');
+      const fromInput = $(fromId), toInput = $(toId);
+      if (!fromInput || !toInput) return;
+      fromInput.value = from; toInput.value = to;
+      refreshTimeRange(fromInput.closest?.('[data-time-range]'));
+      return;
+    }
     case 'schedule-save': return saveSchedule(false);
     case 'phone-schedule-save': return saveSchedule(true);
     case 'schedule-remove':
@@ -1932,6 +1984,10 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('input', (event) => {
   const control = event.target;
+  if (control.matches?.('[data-time-input]')) {
+    refreshTimeRange(control.closest('[data-time-range]'));
+    return;
+  }
   if (hotspotRuleDraft && control.id === 'hotspot-rule-domains') {
     hotspotRuleDraft.domains = control.value;
     return;

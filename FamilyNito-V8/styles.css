@@ -640,3 +640,37 @@ html { background: #f2f6f9; }
 body[data-mode="نوم"]:not(.mobile-layout) :is(aside, .header-actions) button:not(.primary):not(.danger):not(.active),
 body[data-mode="نوم"] .modebar button:not(.primary):not(.danger):not(.active) { background: transparent; border-color: transparent; }
 body[data-mode="نوم"]:not(.mobile-layout) :is(aside, .header-actions) button:not(.primary):not(.danger):not(.active):hover { background: #ffffff0a; }
+
+/* ---------- اختيار الوقت ---------- */
+.sched-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+.sched-fields label { display: grid; gap: 6px; margin: 0; font-size: 13px; }
+.sched-fields select { width: 100%; }
+.time-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 14px 0 8px; }
+.time-tile { position: relative; display: grid; gap: 2px; margin: 0; padding: 12px 16px; background: var(--fn-panel-2); border: 1px solid var(--fn-line-2); border-radius: 14px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.time-tile:focus-within { border-color: var(--fn-accent); box-shadow: 0 0 0 3px var(--fn-accent-soft); }
+.time-tile > span { font-size: 13px; color: var(--fn-muted); }
+.time-tile > b { font-size: 22px; line-height: 1.3; color: var(--fn-ink); font-weight: 700; }
+body[data-mode] .time-tile input[type="time"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.time-tile input[type="time"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.time-arrow { font-size: 20px; color: var(--fn-faint); }
+.time-duration { grid-column: 1 / -1; margin: 2px 0 0; font-size: 13.5px; color: var(--fn-accent); font-weight: 600; }
+.time-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.time-presets > small { margin-inline-end: 4px; }
+body[data-mode] .time-presets button { display: grid; gap: 0; text-align: center; padding: 6px 14px; min-height: 0; border-radius: 12px; background: var(--fn-panel); }
+body[data-mode] .time-presets button b { font-size: 13.5px; }
+body[data-mode] .time-presets button small { font-size: 11.5px; }
+body[data-mode] .time-presets button:hover { border-color: var(--fn-accent); color: var(--fn-accent); }
+.sched-actions { margin-top: 16px; }
+body[data-mode] .sched-actions .primary { min-width: 160px; }
+@media (max-width: 480px) { .time-tile > b { font-size: 19px; } .time-tile { padding: 10px 12px; } }
+
+/* حقول النماذج: العنوان فوق الحقل، وكل الحقول بنفس العرض */
+body[data-mode] article .card label:has(> :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)):not(.time-tile) {
+  display: grid; gap: 6px; width: 100%; max-width: 460px; margin: 10px 0; font-size: 13.5px; color: var(--fn-muted);
+}
+body[data-mode] article .card label:has(> :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)):not(.time-tile) > :is(input, select, textarea) {
+  width: 100%; max-width: none; font-size: 15px; color: var(--fn-ink);
+}
+body[data-mode] article .card .tools > label:has(> :is(input, select)) { margin: 0; flex: 1 1 200px; }
+body[data-mode] article .card :is(.rule-edit, .sched-fields) label { max-width: none !important; margin: 0 !important; }
+body[data-mode] article .card .rule-edit .time-fields label { flex: 1 1 130px; }
