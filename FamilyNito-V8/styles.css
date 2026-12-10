@@ -341,7 +341,7 @@ body:not(.night) .phonehead .brand-mark img { filter: brightness(1.03); }
   .mobile-layout .phone-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ===== FamilyNito — التصميم الغامق (v8.0.34) =====
+/* ===== FamilyNito — التصميم الجديد (v8.0.34) =====
    خلفية كحلية عميقة، أسطح متدرجة، لون تمييز واحد يتغيّر حسب وضع العائلة */
 :root {
   --fn-bg: #f2f6f9; --fn-side: #10354f; --fn-panel: #ffffff; --fn-panel-2: #f6f9fb; --fn-raise: #e8f0f4;
