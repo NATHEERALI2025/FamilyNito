@@ -563,7 +563,8 @@ function refreshTimeRange(range) {
     if (text) text.textContent = timeText(input.value);
   }
   const duration = range.querySelector('[data-time-duration]');
-  if (duration) duration.textContent = `المدة: ${durationText(a.value, b.value)}${b.value <= a.value ? ' (تمتد لليوم التالي)' : ''}`;
+  if (duration) duration.textContent = a.value && b.value
+    ? `المدة: ${durationText(a.value, b.value)}${b.value <= a.value ? ' (تمتد لليوم التالي)' : ''}` : 'اختر وقت البداية والنهاية.';
 }
 
 function schedulesView() {
@@ -1051,7 +1052,7 @@ function phoneView() {
   else if (mobilePage === 'share') content = shareView();
   else if (mobilePage === 'chat') content = chatView(child);
   else if (mobilePage === 'alerts') content = pushControls() + wifiAlertsView() + urgentNotices(child ? actor().personId : undefined) + requestCards(!child);
-  else content = `<div class="controlSplit">${peopleNavigation('mobile',mobileScope,'memberRail')}<div><h3>${esc(scopeName(mobileScope))}</h3>${fullAccess() ? `<div class="tools">${btn('الأجهزة','mobile-pane','devices',mobilePane === 'devices' ? 'active' : '')}${btn('التطبيقات','mobile-pane','apps',mobilePane === 'apps' ? 'active' : '')}</div>` : ''}${fullAccess() && mobilePane === 'apps' ? phoneAppPolicy() : bulk(mobileScope,false) + deviceGrid(scope(mobileScope)) + (fullAccess() ? `<h3>جدولة السماح</h3><select id="phoneDay" aria-label="اليوم">${options(days)}</select><label>من <input id="phoneFrom" type="time" value="16:00"></label><label>إلى <input id="phoneTo" type="time" value="20:00"></label>${btn('حفظ الفترة','phone-schedule-save','','primary')}${(state.schedules || []).filter((s) => s.t === mobileScope).map((s) => `<p>${esc(s.day)} ${esc(s.from)}–${esc(s.to)}</p>`).join('')}` : '')}</div></div>`;
+  else content = `<div class="controlSplit">${peopleNavigation('mobile',mobileScope,'memberRail')}<div><h3>${esc(scopeName(mobileScope))}</h3>${fullAccess() ? `<div class="tools">${btn('الأجهزة','mobile-pane','devices',mobilePane === 'devices' ? 'active' : '')}${btn('التطبيقات','mobile-pane','apps',mobilePane === 'apps' ? 'active' : '')}</div>` : ''}${fullAccess() && mobilePane === 'apps' ? phoneAppPolicy() : bulk(mobileScope,false) + deviceGrid(scope(mobileScope)) + (fullAccess() ? `<h3>جدولة السماح</h3><select id="phoneDay" aria-label="اليوم">${options(days)}</select>${timeRange('phoneFrom', 'phoneTo', '16:00', '20:00')}${btn('حفظ الفترة','phone-schedule-save','','primary')}${(state.schedules || []).filter((s) => s.t === mobileScope).map((s) => `<p>${esc(s.day)} ${esc(s.from)}–${esc(s.to)}</p>`).join('')}` : '')}</div></div>`;
   return `<div class="phone"><div class="phonehead"><span class="brand-mark"><img alt="شعار فاميلي نيتو المعتمد" src="${esc(logo())}"></span><h3>فاميلي نيتو</h3><small>واجهة الجوال • ${esc(currentMode())}</small></div>${modeBar()}${child ? childAccessView() : ''}<div class="tools phone-sections">${menu.map(([id,label]) => btn(label,'mobile-page',id,mobilePage === id ? 'active' : '')).join('')}</div>${content}</div>`;
 }
 
