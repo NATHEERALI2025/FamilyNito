@@ -194,44 +194,40 @@ function quickOwnerControl() {
     : !link?.configured ? 'التحكم يحتاج ربط موصل الراوتر على كمبيوتر البيت أولًا.'
     : !link.ready ? link.status || 'موصل الراوتر غير متصل.'
     : !link.capabilities?.pause ? 'موصل الراوتر الحالي لا يتيح إيقاف الإنترنت وتشغيله للأجهزة.' : '';
-  if (unavailable) {
-    const action = state.backupReview ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary')
-      : btn('ربط الشبكات', 'mobile-section', 7, 'primary');
-    return `<section class="card quick-control" aria-label="التحكم السريع"><p role="status">${esc(unavailable)}</p><div class="tools">${action}${scan}</div></section>`;
-  }
+  const banner = unavailable ? `<div class="banner warn-banner quick-banner" role="status"><span aria-hidden="true">⚠</span><p>${esc(unavailable)}</p>${state.backupReview
+    ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary') : btn('ربط الشبكات', 'mobile-section', 7, 'primary')}</div>` : '';
   if (!devices().length) {
-    return `<section class="card quick-control" aria-label="التحكم السريع"><p>الراوتر متصل. اختر الأجهزة المكتشفة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
-      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, 'primary')}${scan}</div></section>`;
+    return `<section class="card quick-control" aria-label="التحكم السريع">${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
+      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div></section>`;
   }
-  const members = people().map((p) => ({ target: `p${p.id}`, name: p.n }));
-  if (quickScope !== 'all' && !members.some(({ target }) => target === quickScope)) quickScope = 'all';
-  const options = option('all', 'جميع الأجهزة', quickScope)
-    + members.map(({ target, name }) => option(target, name, quickScope)).join('');
-  const rows = scope(quickScope).map((d) => {
+  const restrictionOf = (d) => {
     const member = person(d.p);
-    const restriction = d.protected ? 'جهاز إدارة مستثنى'
+    return d.protected ? 'جهاز إدارة مستثنى'
       : d.verified === false ? 'التحكم غير متاح حتى يؤكّد الراوتر هوية الجهاز'
-      : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ'
-      : '';
-    return { d, restriction };
-  });
-  const group = rows.some(({ restriction }) => !restriction)
-    ? `<div class="tools quick-group-actions">${btn('تشغيل إنترنت المجموعة', 'allow', quickScope, 'primary')}${btn('إيقاف إنترنت المجموعة', 'pause', quickScope, 'danger')}</div>`
-    : '';
-  const list = rows.map(({ d, restriction }) => {
+      : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ' : '';
+  };
+  const deviceRow = (d) => {
     const result = checkDeviceState(d);
-    const title = `<strong>${esc(d.n)}</strong><small>${esc(pname(d.p))}</small>`;
-    const label = `<p class="${result.confirmed ? ['on', 'warn', 'off', 'warn'][d.state] : 'warn'}">${esc(result.name)}</p>`;
+    const restriction = restrictionOf(d);
     const target = `d${d.id}`;
-    const controls = restriction ? `<small>${esc(restriction)}</small>`
-      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل الإنترنت', 'allow', target, 'primary')}${btn('إيقاف الإنترنت', 'pause', target, 'danger')}</div>`;
-    return `<div class="device quick-device"><div>${title}${label}</div>${controls}</div>`;
-  }).join('');
-  return `<section class="card quick-control" aria-label="التحكم السريع">
-    <label for="quick-scope">الأجهزة المستهدفة</label>
-    <select id="quick-scope" data-select-scope="quick">${options}</select>
-    ${group}${scan ? `<div class="tools">${scan}</div>` : ''}<div class="quick-devices">${list || empty('لا توجد أجهزة في هذا الاختيار.')}</div>
-    </section>`;
+    const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
+    const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
+      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
+    return `<div class="device quick-device"><span class="big" aria-hidden="true">${esc(icons[types.indexOf(d.type)] || '◇')}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)}</small>${status}</div>${controls}</div>`;
+  };
+  const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
+    { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
+    .filter((b) => b.list.length);
+  const kid = ({ id, name, adult, list }) => {
+    const controllable = !unavailable && id && list.some((d) => !restrictionOf(d));
+    const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('إيقاف الكل', 'pause', id, 'danger')}</div>` : '';
+    return `<section class="kid-block"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3><small>${list.length === 1 ? 'جهاز واحد' : list.length === 2 ? 'جهازان' : `${list.length} أجهزة`}${adult ? ' • بالغ' : ''}</small></div>${actions}</header>
+      <div class="quick-devices">${list.map(deviceRow).join('')}</div></section>`;
+  };
+  const all = !unavailable && devices().some((d) => !restrictionOf(d))
+    ? `<div class="tools quick-all">${btn('تشغيل إنترنت الجميع', 'allow', 'all', 'primary')}${btn('إيقاف إنترنت الجميع', 'pause', 'all', 'danger')}</div>` : '';
+  return `<section class="quick-control" aria-label="التحكم السريع">${banner}${all}${scan ? `<div class="tools">${scan}</div>` : ''}
+    <div class="quick-kids">${blocks.map(kid).join('')}</div></section>`;
 }
 
 function dashboardView() {
