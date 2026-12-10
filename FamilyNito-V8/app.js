@@ -10,8 +10,8 @@ const phoneMedia = globalThis.matchMedia?.('(max-width: 850px), (hover: none) an
 const homeScreen = globalThis.FamilyNitoHomeScreen;
 const mobileViewKey = 'familynito.owner-mobile-view';
 const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة'];
-const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر'];
-const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇'];
+const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر','لابتوب'];
+const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇','💻'];
 const states = ['متاح','حجب جزئي','حجب كامل','حجب زمني'];
 const days = ['كل يوم','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const modeNames = ['عادي','نوم','مذاكرة','ترفيه'];
@@ -295,10 +295,35 @@ function routerDeviceType(device, memberDevice) {
   return !routerChosenType(device, memberDevice) && ['name', 'browser', 'fing'].includes(device.typeSource) ? `${type} (تقديري)` : type;
 }
 
+const typeGroups = [
+  ['جوال', '📱', ['جوال']], ['لابتوب', '💻', ['لابتوب']], ['كمبيوتر', '🖥', ['كمبيوتر']],
+  ['آيباد ولوحي', '▣', ['آيباد', 'لوحي']], ['بلايستيشن وألعاب', '🎮', ['بلايستيشن', 'ألعاب']],
+  ['تلفزيون وبث', '📺', ['تلفزيون', 'جهاز بث']], ['ساعة وسماعة', '⌚', ['ساعة ذكية', 'سماعة']],
+  ['طابعة وكاميرا', '🖨', ['طابعة', 'كاميرا']], ['أخرى', '◇', ['راوتر', 'أخرى']],
+];
+
+function typeInGroup(type, filter) {
+  if (!filter) return true;
+  if (filter === 'unknown') return !type;
+  const group = typeGroups.find(([name]) => name === filter);
+  return group ? group[2].includes(type) : type === filter;
+}
+
 function matchesInventoryType(device, assigned) {
-  if (!inventoryTypeFilter) return true;
-  const type = routerDeviceCategory(device, assigned.get(device.mac));
-  return inventoryTypeFilter === 'unknown' ? !type : type === inventoryTypeFilter;
+  return typeInGroup(routerDeviceCategory(device, assigned.get(device.mac)), inventoryTypeFilter);
+}
+
+function inventoryTypeChips(list, assigned) {
+  const typeOf = (device) => routerDeviceCategory(device, assigned.get(device.mac));
+  const chips = [['', '✦', 'الكل', list.length], ...typeGroups.map(([name, icon]) => [name, icon, name, list.filter((d) => typeInGroup(typeOf(d), name)).length]),
+    ['unknown', '?', 'غير معروف', list.filter((d) => !typeOf(d)).length]]
+    .filter(([key, , , count]) => !key || count || key === inventoryTypeFilter);
+  return `<div class="type-chips" role="group" aria-label="فرز حسب نوع الجهاز">${chips.map(([key, icon, label, count]) =>
+    `<button type="button" class="type-chip${key === inventoryTypeFilter ? ' active' : ''}" data-act="inventory-type" data-value="${esc(key)}" aria-pressed="${key === inventoryTypeFilter}"><span aria-hidden="true">${esc(icon)}</span>${esc(label)}<b>${esc(count)}</b></button>`).join('')}</div>`;
+}
+
+function typeIcon(type) {
+  return icons[types.indexOf(String(type).replace(' (تقديري)', ''))] || '◇';
 }
 
 function canRecordRouterReview(inventory) {
@@ -323,6 +348,8 @@ function routerInventoryResults(inventory, assigned, discovered) {
   const available = current ? inventory.devices : inventory.devices.filter((device) => device.lastSeenAt !== null)
     .map((device) => ({ ...device, presence: 'unknown' }));
   const devices = available.filter((device) => matchesInventoryType(device, assigned));
+  const chipBase = available.filter((device) => inventoryView === 'connected' ? device.presence === 'connected'
+    : inventoryView === 'offline' ? device.presence === 'offline' : device.lastSeenAt !== null);
   const groups = {
     connected: devices.filter((device) => device.presence === 'connected'),
     offline: devices.filter((device) => device.presence === 'offline'),
@@ -350,14 +377,17 @@ function routerInventoryResults(inventory, assigned, discovered) {
       network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing' }[device.typeSource];
     const review = canReviewRouterDevice(inventory, device)
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
-    return `<div class="device"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small>
-      <p><span class="pill">${esc(routerDeviceType(device, memberDevice))}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</p><p>${statuses[device.presence]}</p>
-      <small>${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
+    const typeLabel = routerDeviceType(device, memberDevice);
+    const unknown = !routerDeviceCategory(device, memberDevice);
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big">${esc(unknown ? '?' : typeIcon(typeLabel))}</span><div class="device-id"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small></div></div>
+      <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
+      <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
+      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
   }).join('');
   const status = current ? (inventory.capturedAt ? `<p><small>آخر قراءة ${esc(timeLabel(inventory.capturedAt))}</small></p>` : '')
     : '<p role="status">بانتظار قراءة حديثة من الراوتر. تعرض القائمة آخر ظهور محفوظ.</p>';
-  const list = cards ? `<div class="grid">${cards}</div>` : empty(query || inventoryTypeFilter ? 'لا أجهزة تطابق البحث أو النوع المختار.' : 'لا أجهزة في هذه القائمة.');
-  return `${status}${query ? '' : `<div class="personTabs">${tabs}</div>`}${list}`;
+  const list = cards ? `<div class="grid inv-grid">${cards}</div>` : empty(query || inventoryTypeFilter ? 'لا أجهزة تطابق البحث أو النوع المختار.' : 'لا أجهزة في هذه القائمة.');
+  return `${status}${query ? '' : `<div class="personTabs">${tabs}</div>`}${inventoryTypeChips(query ? available : chipBase, assigned)}${list}`;
 }
 
 function routerDeviceLabelForm() {
@@ -492,8 +522,7 @@ function manageDevicesView() {
     if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ</label>${btn('إضافة فرد','person-add','','primary')}`);
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
-      const kindFilter = `<label>نوع الجهاز <select id="router-inventory-kind">${option('', 'كل الأنواع', inventoryTypeFilter)}${option('جوال','الجوالات',inventoryTypeFilter)}${options(types.filter((type) => type !== 'جوال'), inventoryTypeFilter)}${option('unknown', 'غير معروف', inventoryTypeFilter)}</select></label>`;
-      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${kindFilter}${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
       return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
@@ -1791,6 +1820,10 @@ function handleAction(action, selected) {
       refreshTimeRange(fromInput.closest?.('[data-time-range]'));
       return;
     }
+    case 'inventory-type':
+      inventoryTypeFilter = selected;
+      updateRouterDevices();
+      return;
     case 'schedule-save': return saveSchedule(false);
     case 'phone-schedule-save': return saveSchedule(true);
     case 'schedule-remove':
