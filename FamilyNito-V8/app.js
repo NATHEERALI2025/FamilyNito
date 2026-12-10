@@ -140,16 +140,24 @@ function contentStatus(d) {
   return label ? `<p class="${d.contentStatus === 'applied' ? 'on' : 'warn'}">${esc(label)}</p>` : '';
 }
 
-function deviceCard(d) {
+function deviceCard(d, shared = {}) {
   const result = checkDeviceState(d);
   const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
   const wifi = isOwner() && person(d.p)?.adult === false && !d.protected
     ? `<label><input type="checkbox" data-wifi-alert="${esc(d.id)}"${d.wifiAlert ? ' checked' : ''}> تنبيه غياب الواي فاي أثناء التقييد</label>` : '';
-  return `<div class="device"><span class="big">${icons[types.indexOf(d.type)] || '◇'}</span><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small><p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>${d.protected ? '<p>جهاز إدارة مستثنى</p>' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
+  return `<div class="device"><span class="big">${icons[types.indexOf(d.type)] || '◇'}</span><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
 }
 
 function deviceGrid(rows) {
-  return `<div class="grid">${rows.map(deviceCard).join('') || 'لا أجهزة مسندة'}</div>`;
+  const many = rows.length > 1;
+  const shared = {
+    unconfirmed: many && rows.every((d) => !checkDeviceState(d).confirmed),
+    unsupported: many && rows.every((d) => d.protected || (d.contentStatus === 'unsupported' && !d.contentMessage)),
+  };
+  const reasons = [shared.unconfirmed && 'حالة الأجهزة غير مؤكدة لأن موصل الراوتر لم يؤكد التنفيذ بعد.',
+    shared.unsupported && 'فلترة المحتوى غير متاحة لهذه الأجهزة عبر الموصل الحالي.'].filter(Boolean);
+  const banner = reasons.length ? `<div class="banner warn-banner" role="note"><span aria-hidden="true">⚠</span><p>${reasons.map(esc).join('<br>')}</p>${isOwner() && !phoneViewport() ? btn('الربط والشبكات', 'tab', 7, 'primary') : ''}</div>` : '';
+  return `<div class="device-area">${banner}<div class="grid device-grid">${rows.map((d) => deviceCard(d, shared)).join('') || '<p class="empty-note">لا أجهزة مسندة</p>'}</div></div>`;
 }
 
 function filtered() {
@@ -229,7 +237,7 @@ function quickOwnerControl() {
 function dashboardView() {
   const values = [['الأجهزة',devices().length], ...states.map((label, i) => [label, devices().filter((d) => checkDeviceState(d).confirmed && d.state === i).length]),
     ['غير مؤكدة',devices().filter((d) => !checkDeviceState(d).confirmed).length]];
-  return `<div class="grid">${values.map(([label, count]) => card(esc(label) + `<h2>${count}</h2>`)).join('')}</div>`
+  return `<div class="grid stats">${values.map(([label, count], i) => `<div class="card stat stat-${i}"><span>${esc(label)}</span><h2>${count}</h2></div>`).join('')}</div>`
     + card(`<h3>الوضع الحالي: ${esc(currentMode())}</h3><h3 class="scopeTitle">${esc(scopeName(dashScope))}</h3>${bulk(dashScope)}`)
     + card(`<div class="controlSplit">${peopleNavigation('dash',dashScope,'memberRail')}${deviceGrid(scope(dashScope))}</div>`);
 }
@@ -755,7 +763,7 @@ function networkView() {
     ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
   const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
   const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
-  return routerDetectionView(link) + hotspotFilterView(link.windowsFilter) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 style="margin-top:20px">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><div class="grid">${rows.map(([name,flag]) => `<div class="device">${esc(name)}<p>${esc(capability(flag))}</p></div>`).join('')}</div><h3>٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`);
+  return routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + hotspotFilterView(link.windowsFilter);
 }
 
 function reportsView() {
@@ -1022,7 +1030,7 @@ function render() {
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
   const content = quick ? quickOwnerControl()
-    : `${tab === 10 && (mobile || isChild()) ? '' : modeBar()}<h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small>${loginId}${consent}${views[tab]()}`;
+    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
   if (!quick && tab === 10 && mobilePage === 'share' && isOwner() && state.canConfigurePhone && !phoneSetupLoaded) {
     phoneSetupLoaded = true;

@@ -340,3 +340,111 @@ body:not(.night) .phonehead .brand-mark img { filter: brightness(1.03); }
   .mobile-layout article .memberRail button { width: auto; margin: 0; }
   .mobile-layout .phone-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ===== تحسين التصميم والترتيب (v8.0.34) ===== */
+:root { --fn-radius: 14px; --fn-shadow: 0 1px 2px #10354f0f, 0 4px 14px #10354f0d; --fn-line: #dde8ec; }
+body { line-height: 1.6; }
+.card { border-color: var(--fn-line); border-radius: var(--fn-radius); box-shadow: var(--fn-shadow); }
+.night .card { box-shadow: none; }
+.grid > .card, .grid > .device { margin: 0; }
+h2 { font-size: 22px; }
+h3 { font-size: 17px; }
+
+/* رأس الصفحة على الكمبيوتر: شعار واحد وأزرار هادئة */
+body:not(.mobile-layout) .app-header { padding: 10px 24px; gap: 16px; }
+body:not(.mobile-layout) .app-header .brand-mark { width: 220px; aspect-ratio: 1536 / 914; overflow: hidden; }
+body:not(.mobile-layout) .app-header .brand-name { display: none; }
+body:not(.mobile-layout) .app-header .brand-copy small { font-size: 14px; }
+body:not(.mobile-layout) .header-actions button { background: transparent; color: #fff; border-color: #ffffff47; padding: 8px 14px; }
+body:not(.mobile-layout) .header-actions button:hover { background: #ffffff1f; }
+body:not(.mobile-layout) .header-actions [data-act="logout"] { border-color: #ffffff80; }
+
+/* القائمة الجانبية */
+body:not(.mobile-layout) aside { padding: 14px 10px; }
+body:not(.mobile-layout) aside button { border: 0; border-radius: 10px; padding: 11px 14px; margin-bottom: 4px; background: transparent; color: #d7e9ef; }
+body:not(.mobile-layout) aside button:hover { background: #ffffff14; color: #fff; }
+body:not(.mobile-layout) aside button.active { background: #087f80; color: #fff; font-weight: bold; box-shadow: inset -4px 0 0 #7fe0d4; }
+body:not(.mobile-layout) article { padding: 24px 28px; }
+
+/* عنوان القسم مع وضع العائلة بجانبه */
+.section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.section-head h2 { margin-bottom: 2px; }
+.family-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.family-mode > span { font-size: 13px; color: #607989; }
+.night .family-mode > span { color: #c4d6e5; }
+.family-mode .modebar { margin: 0; }
+
+/* بطاقات الأرقام */
+.grid.stats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stat { padding: 14px 16px; }
+.stat span { display: block; font-size: 13px; color: #607989; }
+.night .stat span { color: #c4d6e5; }
+.stat h2 { margin: 4px 0 0; font-size: 28px; }
+.stat-1 h2 { color: #087f65; } .stat-3 h2 { color: #b74646; } .stat-5 h2 { color: #a56b16; }
+@media (max-width: 1200px) { .grid.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.mobile-layout article .grid.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mobile-layout .stat { padding: 10px; }
+.mobile-layout .stat h2 { font-size: 22px; }
+
+/* تنبيه موحّد بدل تكرار التحذير في كل بطاقة */
+.banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin: 0 0 12px; border-radius: 10px; }
+.banner p { flex: 1 1 220px; margin: 0; }
+.warn-banner { background: #fdf4e3; border: 1px solid #f0d9a8; color: #7a4f0e; }
+.night .warn-banner { background: #3d3522; border-color: #6b5a33; color: #ffe0a3; }
+.banner button { padding: 8px 14px; }
+
+/* بطاقات الأجهزة */
+.device-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.device { border-color: var(--fn-line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 4px; background: #fff; }
+.night .device { background: #243e55; border-color: #466278; }
+.device .big { font-size: 26px; line-height: 1; }
+.device strong { margin: 6px 0 0; font-size: 16px; }
+.device p { margin: 4px 0; }
+.device select { margin-top: auto; width: 100%; }
+.device label { font-size: 13px; margin: 6px 0 0; }
+.status-chip { align-self: flex-start; font-size: 12px; padding: 2px 10px; border-radius: 20px; background: #eef2f4; color: #607989; }
+.night .status-chip { background: #314b65; color: #c4d6e5; }
+.empty-note { color: #607989; }
+
+/* أعضاء العائلة على يمين بطاقات الأجهزة */
+.memberRail button { border-radius: 10px; }
+
+/* صفحة الربط والشبكات */
+.step-title { margin-top: 22px; }
+.capabilities { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 18px; }
+.capabilities li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--fn-line); }
+.capabilities small { white-space: nowrap; }
+.night .capabilities li { border-color: #466278; }
+
+/* الفلاتر والجداول */
+.tools input, .tools select { min-height: 42px; }
+.tools input[data-filter="query"] { flex: 1 1 220px; }
+th { font-size: 13px; color: #607989; font-weight: bold; }
+
+/* شريط أقسام الجوال: إشارة أن هناك أقسامًا أخرى عند التمرير */
+.mobile-layout #nav .mobile-nav-tabs { -webkit-mask-image: linear-gradient(to left, #000 85%, transparent); mask-image: linear-gradient(to left, #000 85%, transparent); padding-inline-end: 28px; }
+.mobile-layout .section-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+.mobile-layout .family-mode { width: 100%; }
+.mobile-layout .family-mode .modebar { flex: 1; }
+
+/* صفحة الدخول */
+.login-header { justify-content: center; padding: 14px; }
+.login-header .brand-mark { width: 230px; aspect-ratio: 1536 / 914; overflow: hidden; }
+.login-main { display: block; max-width: 480px; margin: 0 auto; padding: 18px 12px 40px; }
+.login-main article { padding: 0; }
+.login-main input:not([type="checkbox"]):not([type="radio"]) { display: block; width: 100%; min-height: 46px; font-size: 16px; }
+.login-main form button { display: block; width: 100%; margin-top: 14px; min-height: 46px; font-weight: bold; }
+.login-main #delegate-restart { background: white; color: #17394e; }
+.login-main h2 { font-size: 20px; }
+.login-option { padding: 0; }
+.login-option summary { cursor: pointer; padding: 15px 18px; font-weight: bold; }
+.login-option details[open] { padding: 0 18px 18px; }
+.login-option details[open] summary { padding-inline: 0; }
+.login-divider { display: flex; align-items: center; gap: 10px; color: #607989; font-size: 13px; margin: 22px 4px 6px; }
+.login-divider::before, .login-divider::after { content: ""; flex: 1; border-top: 1px solid #cbdce3; }
+.device-area { min-width: 0; }
+.banner { padding: 10px 14px; }
+.mobile-layout .family-mode { flex-direction: column; align-items: stretch; gap: 4px; }
+.mobile-layout .family-mode .modebar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+body[data-mode="مذاكرة"]:not(.mobile-layout) aside button.active { background: #2f7a5a; }
+body[data-mode="ترفيه"]:not(.mobile-layout) aside button.active { background: #6a4c99; }
