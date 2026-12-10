@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("مثبّت FamilyNito V8")]
 [assembly: AssemblyProduct("FamilyNito V8")]
-[assembly: AssemblyVersion("8.0.33.0")]
+[assembly: AssemblyVersion("8.0.34.0")]
 
 internal static class WindowsInstaller
 {

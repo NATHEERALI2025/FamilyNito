@@ -1,6 +1,6 @@
 param(
     [string]$RuntimeArchive = (Join-Path ([IO.Path]::GetTempPath()) 'FamilyNito-node-v24.23.0-win-x64.zip'),
-    [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) 'FamilyNito-V8-Setup-8.0.33.exe')
+    [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) 'FamilyNito-V8-Setup-8.0.34.exe')
 )
 
 $ErrorActionPreference = 'Stop'
