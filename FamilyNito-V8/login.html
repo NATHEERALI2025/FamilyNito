@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الدخول إلى FamilyNito</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/login.js" defer></script>
+</head>
+<body data-mode="عادي">
+  <header><div class="brand-logo"><span class="brand-mark"><img alt="شعار فاميلي نيتو" src="/logo.png"></span></div><strong>FamilyNito</strong></header>
+  <main><article>
+    <section class="card" data-owner-setup-view="local">
+      <h2>أنشئ كلمة مرور المالك</h2>
+      <p>اختر كلمة مرور من 8 خانات على الأقل للدخول من الكمبيوتر أو الجوال. يمكنك استخدام الأرقام فقط.</p>
+      <form id="owner-setup-form" method="post">
+        <label for="owner-setup-password">كلمة مرور FamilyNito الجديدة</label>
+        <input id="owner-setup-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+        <label for="owner-setup-confirmation">أعد كتابة كلمة المرور</label>
+        <input id="owner-setup-confirmation" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+        <button class="primary" type="submit">حفظ كلمة المرور والدخول</button>
+      </form>
+    </section>
+    <section class="card" data-owner-setup-view="remote">
+      <h2>أكمل إعداد FamilyNito على الكمبيوتر</h2>
+      <p>افتح FamilyNito على الكمبيوتر الذي ثبّتّه عليه واختر كلمة مرور المالك. بعدها حدّث هذه الصفحة وسجّل الدخول بالكلمة التي اخترتها.</p>
+      <a href="/">تحديث الصفحة</a>
+    </section>
+    <section class="card" data-normal-login>
+      <h2>دخول المالك</h2>
+      <form id="owner-login" method="post">
+        <label for="owner-password">كلمة مرور FamilyNito</label>
+        <input id="owner-password" type="password" required maxlength="128" autocomplete="current-password">
+        <div id="owner-factor-group" hidden>
+          <label for="owner-factor">رمز تطبيق المصادقة</label>
+          <input id="owner-factor" dir="ltr" inputmode="numeric" pattern="[0-9٠-٩۰-۹]{6}" maxlength="6" autocomplete="one-time-code">
+        </div>
+        <button class="primary" type="submit">دخول</button>
+      </form>
+    </section>
+    <section class="card" data-normal-login>
+      <h2>دخول المفوّض</h2>
+      <form id="delegate-login" method="post">
+        <label for="delegate-id">معرّف المفوّض</label>
+        <input id="delegate-id" dir="ltr" required maxlength="40" autocomplete="username" autocapitalize="characters" spellcheck="false">
+        <label for="delegate-password">كلمة مرور المفوّض</label>
+        <input id="delegate-password" type="password" required maxlength="128" autocomplete="current-password">
+        <label for="delegate-factor">رمز تطبيق مصادقة المفوّض</label>
+        <input id="delegate-factor" dir="ltr" required inputmode="numeric" pattern="[0-9٠-٩۰-۹]{6}" maxlength="6" autocomplete="one-time-code">
+        <button class="primary" type="submit">دخول المفوّض</button>
+      </form>
+    </section>
+    <section class="card" id="phone-pairing" data-normal-login>
+      <h2>اقتران جهاز أو قبول تفويض</h2>
+      <form id="invite-login" method="post">
+        <label for="invite-code">رمز الاقتران من المالك</label>
+        <input id="invite-code" dir="ltr" required maxlength="128" autocomplete="off">
+        <div id="invite-factor-group" hidden>
+          <label for="invite-factor">رمز تطبيق مصادقة المالك</label>
+          <input id="invite-factor" dir="ltr" inputmode="numeric" pattern="[0-9٠-٩۰-۹]{6}" maxlength="6" autocomplete="one-time-code">
+        </div>
+        <button class="primary" type="submit">متابعة الاقتران</button>
+      </form>
+    </section>
+    <section class="card" data-normal-login>
+      <details>
+        <summary>استعادة حساب المالك</summary>
+        <form id="owner-recovery" method="post">
+          <p>استخدم أحد رموز الاستعادة التي حفظتها. ينهي تغيير كلمة المرور الجلسات والتفويضات الحالية ويتطلب إعادة تفعيل المصادقة.</p>
+          <label for="recovery-code">رمز الاستعادة</label>
+          <input id="recovery-code" dir="ltr" required maxlength="80" autocomplete="off">
+          <label for="new-owner-password">كلمة مرور جديدة، 8 خانات على الأقل. يمكنك استخدام الأرقام فقط.</label>
+          <input id="new-owner-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+          <button class="primary" type="submit">استعادة الحساب</button>
+        </form>
+      </details>
+    </section>
+    <section class="card" id="delegate-enrollment" hidden>
+      <h2>إعداد حساب المفوّض</h2>
+      <p>فعّل المصادقة بخطوتين على حسابك قبل استخدام صلاحيات التفويض.</p>
+      <form id="delegate-begin" method="post">
+        <label for="delegate-new-password">كلمة مرور خاصة بك، 16 حرفًا على الأقل</label>
+        <input id="delegate-new-password" type="password" required minlength="16" maxlength="128" autocomplete="new-password">
+        <button class="primary" type="submit">إعداد المصادقة بخطوتين</button>
+      </form>
+      <form id="delegate-confirm" method="post" hidden>
+        <input id="delegate-challenge" type="hidden">
+        <p>أضف حسابًا يعتمد على الوقت في تطبيق المصادقة باستخدام هذا المفتاح.</p>
+        <label for="delegate-secret">مفتاح إعداد المصادقة</label>
+        <input id="delegate-secret" readonly dir="ltr" autocomplete="off" spellcheck="false">
+        <label for="delegate-enroll-factor">الرمز الذي يظهر في تطبيق المصادقة</label>
+        <input id="delegate-enroll-factor" dir="ltr" required inputmode="numeric" pattern="[0-9٠-٩۰-۹]{6}" maxlength="6" autocomplete="one-time-code">
+        <button class="primary" type="submit">تأكيد المصادقة</button>
+        <button id="delegate-restart" type="button">إعادة الإعداد</button>
+      </form>
+      <div id="delegate-ready" hidden>
+        <p>حُفظ حسابك. استخدم هذا المعرّف مع كلمة مرورك ورمز المصادقة في مرات الدخول التالية.</p>
+        <label for="delegate-ready-id">معرّف المفوّض</label>
+        <input id="delegate-ready-id" readonly dir="ltr" spellcheck="false">
+        <p><a href="/">فتح FamilyNito</a></p>
+      </div>
+      <form id="delegate-enrollment-logout" method="post">
+        <button type="submit">تسجيل الخروج</button>
+      </form>
+    </section>
+    <p id="notice" role="status" hidden></p>
+  </article></main>
+</body>
+</html>

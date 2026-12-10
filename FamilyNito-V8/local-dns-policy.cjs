@@ -1,0 +1,284 @@
+'use strict';
+
+const dgram = require('node:dgram');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { promisify } = require('node:util');
+const { domainToASCII } = require('node:url');
+const { onLinkCandidates } = require('./device-identification.cjs');
+const { normalizeMac } = require('./gateway.cjs');
+const { failure } = require('./access.cjs');
+const { homeNetworkContains } = require('./remote-access.cjs');
+const { openDnsFilter } = require('./local-dns-filter.cjs');
+
+const SETTINGS = { enabled: false, rules: [] };
+const SERVICES = {
+  whatsapp: ['whatsapp.com', 'whatsapp.net'],
+  snapchat: ['snapchat.com', 'sc-cdn.net', 'snapkit.com', 'snapads.com'],
+  youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com'],
+};
+
+function validDomain(value) {
+  if (typeof value !== 'string' || value.length > 253) return null;
+  const input = value.trim().toLowerCase().replace(/\.$/, '');
+  if (/[^\p{L}\p{M}\p{N}.-]/u.test(input)) return null;
+  const domain = domainToASCII(input);
+  const labels = domain.split('.');
+  return labels.length > 1 && domain.length <= 253 && /[a-z]/.test(labels.at(-1))
+    && labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ? domain : null;
+}
+
+function sanitizeRules(rows) {
+  const invalid = () => failure(400, 'تحقق من الأجهزة والتطبيقات والنطاقات المختارة.');
+  if (!Array.isArray(rows) || rows.length > 16) throw invalid();
+  const seen = new Set();
+  const rules = rows.map(row => {
+    const mac = normalizeMac(row?.mac);
+    const domains = row?.domains ?? [];
+    if (!mac || seen.has(mac) || !Array.isArray(row.services) || row.services.length > 3
+        || row.services.some(key => typeof key !== 'string' || !Object.hasOwn(SERVICES, key))
+        || !Array.isArray(domains) || domains.length > 12) throw invalid();
+    const services = [...new Set(row.services)].sort();
+    const normalized = [...new Set(domains.map(validDomain))].sort();
+    if (normalized.includes(null) || (!services.length && !normalized.length)) throw invalid();
+    seen.add(mac);
+    return { mac, services, domains: normalized };
+  }).sort((a, b) => a.mac.localeCompare(b.mac));
+  if (Buffer.byteLength(JSON.stringify(rules)) > 7500) throw invalid();
+  return rules;
+}
+
+function privateAddress(address) {
+  if (!net.isIPv4(address)) return false;
+  const [a, b] = address.split('.').map(Number);
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+async function discover() {
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const { stdout } = await promisify(execFile)(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(__dirname, 'Read-LocalFilterPeers.ps1')], { windowsHide: true, timeout: 6000, maxBuffer: 131072 });
+  return JSON.parse(stdout);
+}
+
+function observedSnapshot(result, interfaces) {
+  const { address, gateway, prefixLength } = result || {};
+  if (result?.status !== 'available' || !privateAddress(address) || !privateAddress(gateway)
+      || !Number.isInteger(prefixLength) || prefixLength < 8 || prefixLength > 30
+      || !homeNetworkContains({ address, prefixLength }, gateway) || address === gateway) return null;
+  const localAddresses = new Set(Object.values(interfaces()).flat().filter(Boolean).map(row => row.address));
+  if (!localAddresses.has(address)) return null;
+  const upstream = [...new Set([...(Array.isArray(result.servers) ? result.servers : []), gateway])]
+    .filter(ip => net.isIPv4(ip) && !localAddresses.has(ip) && !/^(?:0\.|127\.)/.test(ip)
+      && Number(ip.split('.')[0]) < 224).slice(0, 2);
+  if (!upstream.length) return null;
+  const rows = (Array.isArray(result.devices) ? result.devices : []).slice(0, 4096)
+    .map(row => ({ address: row?.address, mac: normalizeMac(row?.mac) })).filter(row => row.address !== gateway);
+  const clients = onLinkCandidates(address, rows, interfaces);
+  return { address, gateway, prefixLength, clients, upstream, capturedAt: Date.now() };
+}
+
+function upstreamQuery(query, protocol, address, localAddress) {
+  return new Promise((resolve, reject) => {
+    const tcp = protocol === 'tcp';
+    const socket = tcp ? net.createConnection({ host: address, port: 53, localAddress }) : dgram.createSocket('udp4');
+    let finished = false;
+    let input = Buffer.alloc(0);
+    const timer = setTimeout(() => finish(), 1400);
+    function finish(result) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (tcp) socket.destroy();
+      else { try { socket.close(); } catch {} }
+      if (result) resolve(result);
+      else reject(new Error('Resolver unavailable'));
+    }
+    socket.on('error', () => finish());
+    if (tcp) {
+      socket.on('connect', () => {
+        const header = Buffer.alloc(2);
+        header.writeUInt16BE(query.length);
+        socket.write(Buffer.concat([header, query]));
+      });
+      socket.on('end', () => finish());
+      socket.on('data', chunk => {
+        if (input.length + chunk.length > 65537) return finish();
+        input = Buffer.concat([input, chunk]);
+        if (input.length < 2) return;
+        const length = input.readUInt16BE(0);
+        if (input.length >= length + 2) finish(input.subarray(2, length + 2));
+      });
+    } else {
+      socket.on('message', response => finish(response));
+      socket.bind({ address: localAddress, port: 0 }, () => {
+        if (finished) return;
+        socket.connect(53, address, () => { if (!finished) socket.send(query, error => { if (error) finish(); }); });
+      });
+    }
+  });
+}
+
+async function resolveUpstream(query, protocol, snapshot) {
+  for (const server of snapshot.upstream) {
+    try { return await upstreamQuery(query, protocol, server, snapshot.address); } catch { continue; }
+  }
+  throw new Error('No DNS response');
+}
+
+const rulesVersion = rules => createHash('sha256').update(JSON.stringify(rules)).digest('hex');
+const networkBinding = ({ address, gateway, prefixLength }) => `${address}/${prefixLength}|${gateway}`;
+
+function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
+  interfaces = os.networkInterfaces, available = process.platform === 'win32' } = {}) {
+  db.exec('CREATE TABLE IF NOT EXISTS local_dns_filter (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)');
+  const read = db.prepare('SELECT settings FROM local_dns_filter WHERE id=1');
+  const save = db.prepare('INSERT INTO local_dns_filter VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings');
+  let settings = SETTINGS;
+  try {
+    const saved = JSON.parse(read.get()?.settings || 'null');
+    if (saved) settings = { enabled: saved.enabled === true, rules: sanitizeRules(saved.rules), binding: saved.binding };
+  } catch { /* Only valid persisted rules can take effect. */ }
+  let snapshot;
+  let listener;
+  let pendingRefresh;
+  let pendingStart;
+  let closed = false;
+  let status = settings.enabled ? 'waiting' : 'off';
+  let message = settings.enabled ? 'بانتظار اتصال كمبيوتر البيت بالشبكة.' : 'فلترة DNS متوقفة.';
+  const dnsSeen = new Map();
+  let policyByMac = new Map();
+
+  function compileRules() {
+    policyByMac = new Map(settings.rules.map(rule => [rule.mac,
+      new Set([...rule.domains, ...rule.services.flatMap(service => SERVICES[service])])]));
+  }
+  compileRules();
+
+  function report(local, names = new Map()) {
+    const devices = [...(snapshot?.clients || [])].map(([address, mac]) => ({ address, mac, name: names.get(mac) || '' }));
+    return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
+      enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
+      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices,
+      rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
+        const address = devices.find(row => row.mac === rule.mac)?.address;
+        const last = dnsSeen.get(rule.mac);
+        return { ...rule, applied: Boolean(listener && address && last?.address === address && Date.now() - last.at < 180000) };
+      }) };
+  }
+
+  function shouldBlock(address, domain) {
+    if (!snapshot || Date.now() - snapshot.capturedAt > 15000) return false;
+    const mac = snapshot.clients.get(address);
+    const domains = policyByMac.get(mac);
+    if (!domains) return false;
+    dnsSeen.set(mac, { address, at: Date.now() });
+    let target = domain;
+    while (target.includes('.')) {
+      if (domains.has(target)) return true;
+      target = target.slice(target.indexOf('.') + 1);
+    }
+    return false;
+  }
+
+  async function stop() {
+    const previous = listener;
+    listener = undefined;
+    dnsSeen.clear();
+    await previous?.close();
+  }
+
+  function activate() {
+    if (pendingStart) return pendingStart;
+    if (closed || listener || !snapshot || !settings.enabled) return Promise.resolve();
+    const { address } = snapshot;
+    pendingStart = (async () => {
+      try {
+        const server = await openListener({ address, shouldBlock,
+          allowClient: ip => snapshot?.address === address && homeNetworkContains(snapshot, ip),
+          resolveQuery: (query, protocol) => {
+            if (snapshot?.address !== address) throw new Error('Network changed');
+            return resolve(query, protocol, snapshot);
+          },
+          onError: () => {
+            status = 'error';
+            message = 'توقفت خدمة DNS. أعد تشغيلها من FamilyNito.';
+            void stop();
+          },
+        });
+        if (closed || !settings.enabled || snapshot?.address !== address) { await server.close(); return; }
+        listener = server;
+        status = 'ready';
+        message = 'خادم DNS جاهز. استخدم عنوانه في إعدادات Wi-Fi للجهاز الذي تريد فلترته.';
+      } catch (error) {
+        status = 'error';
+        message = error.code === 'EADDRINUSE' ? 'المنفذ 53 مستخدم على هذا الكمبيوتر. أوقف خدمة DNS الأخرى ثم أعد المحاولة.'
+          : 'تعذّر فتح خدمة DNS على عنوان الكمبيوتر.';
+      }
+    })().finally(() => { pendingStart = null; });
+    return pendingStart;
+  }
+
+  function refresh() {
+    if (!available || closed) return Promise.resolve();
+    if (pendingRefresh) return pendingRefresh;
+    pendingRefresh = (async () => {
+      const previous = snapshot;
+      try { snapshot = observedSnapshot(await readNetwork(), interfaces); }
+      catch { snapshot = null; }
+      if (closed) return;
+      if (!snapshot) {
+        await stop();
+        status = settings.enabled ? 'waiting' : 'off';
+        message = 'تعذّر تحديد عنوان كمبيوتر البيت على شبكة الراوتر.';
+        return;
+      }
+      if (listener && (snapshot.address !== previous?.address || snapshot.gateway !== previous?.gateway
+          || snapshot.prefixLength !== previous?.prefixLength)) {
+        await stop();
+        status = 'waiting';
+        message = 'تغيّر عنوان الشبكة. فعّل الخدمة من الكمبيوتر وحدّث عنوان DNS على الأجهزة.';
+      } else if (!settings.enabled) {
+        message = 'فلترة DNS متوقفة.';
+      } else if (!listener && !previous && status === 'waiting') {
+        if (networkBinding(snapshot) === settings.binding) await activate();
+        else message = 'فعّل الخدمة من كمبيوتر البيت على الشبكة الحالية، ثم تأكد من عنوان DNS في الجهاز.';
+      }
+    })().finally(() => { pendingRefresh = null; });
+    return pendingRefresh;
+  }
+
+  async function configure(fields, local) {
+    if (!available || closed) throw failure(503, 'محرك DNS غير متاح.');
+    if (typeof fields.enabled !== 'boolean') throw failure(400, 'حدّد حالة فلترة DNS.');
+    if (!local && !settings.enabled) throw failure(403, 'شغّل محرك DNS أولًا من كمبيوتر البيت.');
+    if (fields.rules !== undefined && fields.rulesVersion !== rulesVersion(settings.rules)) {
+      throw failure(409, 'تغيّرت قواعد DNS. حدّث القائمة ثم أعد المحاولة.');
+    }
+    if (fields.rules !== undefined || (fields.enabled && !listener)) await refresh();
+    const rules = fields.rules === undefined ? settings.rules : sanitizeRules(fields.rules);
+    const eligible = new Set([...settings.rules.map(row => row.mac), ...(snapshot?.clients.values() || [])]);
+    if (rules.some(rule => !eligible.has(rule.mac))) throw failure(409, 'اختر جهازًا ظهر على شبكة البيت.');
+    const binding = fields.enabled && local && snapshot ? networkBinding(snapshot) : settings.binding;
+    const next = { enabled: fields.enabled, rules, binding };
+    save.run(JSON.stringify(next));
+    settings = next;
+    compileRules();
+    if (!next.enabled) {
+      await stop();
+      status = 'off';
+      message = 'فلترة DNS متوقفة.';
+    } else if (local && !listener) await activate();
+  }
+
+  return { report, configure, refresh, async close() {
+    closed = true;
+    await stop();
+    await pendingStart;
+  } };
+}
+
+module.exports = { createWindowsDnsFilter, sanitizeRules };

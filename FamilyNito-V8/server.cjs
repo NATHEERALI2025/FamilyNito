@@ -1,0 +1,1154 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const https = require('node:https');
+const { spawn } = require('node:child_process');
+const { createHash, randomBytes } = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+const { pipeline } = require('node:stream/promises');
+const qrcode = require('qrcode-generator');
+const { Engine } = require('./engine.cjs');
+const { Access, failure } = require('./access.cjs');
+const { FamilyCommunication } = require('./family-communication.cjs');
+const { createGateway, routerIdentity } = require('./gateway.cjs');
+const { Notifications } = require('./push.cjs');
+const { configuredPhoneOrigin, configuredHomeAccess, homeNetworkContains, requestOrigin, tailnetUrl, HOME_PORT } = require('./remote-access.cjs');
+const { FamilyBackup, MAX_BACKUP } = require('./backup.cjs');
+const { WifiPresence } = require('./presence.cjs');
+const { configureWindowsPhone } = require('./phone-setup.cjs');
+const { catalogEntries, identifyRouter } = require('./router-catalog.cjs');
+const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
+const { createRouterVerifier } = require('./router-auth.cjs');
+const { createRouterService } = require('./router-service.cjs');
+const { DEVICE_TYPES, matchInventoryPeer, onLinkCandidates } = require('./device-identification.cjs');
+const { detectAdvertisedTypes } = require('./device-dns-sd.cjs');
+const { detectUpnpTypes } = require('./device-upnp.cjs');
+const { readFingTypes, validFingKey } = require('./device-fing.cjs');
+const { createWindowsDnsFilter } = require('./local-dns-policy.cjs');
+
+const ASSETS = {
+  '/index.html': ['index.html', 'text/html; charset=utf-8'],
+  '/login.html': ['login.html', 'text/html; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/mobile-install.js': ['mobile-install.js', 'text/javascript; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/login.js': ['login.js', 'text/javascript; charset=utf-8'],
+  '/logo.png': ['logo.png', 'image/png'],
+  '/app-icon-192.png': ['app-icon-192.png', 'image/png'],
+  '/app-icon-512.png': ['app-icon-512.png', 'image/png'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+};
+const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
+  'wifi.events.clear', 'settings.update',
+  'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
+  'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove',
+  'network.configureWindowsFilter', 'network.refreshWindowsFilter',
+  'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
+  'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
+const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
+const FULL = new Set(['schedule.save', 'schedule.remove', 'rule.save', 'rule.remove', 'mode.set']);
+const CHILD = new Set(['request.create', 'chat.send', 'chat.urgent', 'person.consent']);
+const CHAT = new Set(['chat.toggle', 'chat.send', 'chat.urgent', 'chat.schedule.save', 'chat.schedule.clear']);
+const SECURITY = new Set(['security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
+const OWNER_SETUP = '/api/owner/setup';
+const MOBILE_QR = '/api/mobile-qr';
+const HOME_CERTIFICATE = '/api/home-ca';
+const PHONE_SETUP = '/api/phone-setup';
+const ROUTER_TOOL = '/api/router-tool';
+const ROUTER_TOOL_FILES = new Map([
+  ['openwrt', 'FamilyNito-V8-OpenWrt-8.0.31.zip'],
+]);
+const ROUTER_CHECKS = new Set(['network.inspect', 'network.verifyRouter', 'network.connectRouter']);
+const FING_KEY_LABEL = 'device-identification:fing-local-api';
+const ROUTER_LOGIN_FAILURES = new Map([
+  ['identityMismatch', [409, 'الراوتر لم يؤكد الموديل المحدد. راجع الموديل وعنوان الإدارة.']],
+  ['loginFailed', [422, 'لم يقبل الراوتر بيانات الإدارة. تحقق من اسم المستخدم وكلمة مرور الإدارة، ثم أعد المحاولة.']],
+  ['unavailable', [503, 'تعذر تأكيد استجابة الراوتر أو قراءة قائمة الأجهزة. افتح صفحة إدارته وتحقق من الاتصال.']],
+  ['invalidInput', [400, 'تحقق من عنوان الراوتر والموديل وبيانات الإدارة.']],
+]);
+const DELEGATE_ENROLLMENT = '/api/delegate/enrollment';
+const PUSH = new Set(['push.subscribe', 'push.unsubscribe']);
+const CONTENT_CHANGES = new Set(['rule.save', 'rule.remove', 'settings.update']);
+const EFFECTS = new Set([...SHARED, 'schedule.save', 'schedule.remove', 'mode.set', 'device.add',
+  'device.assign', 'person.remove', 'person.consent', 'network.refresh', 'backup.resume', ...CONTENT_CHANGES]);
+const TRANSPORT_FAILURES = new Set(['gatewayTimeout', 'gatewayUnavailable', 'gatewayAuth']);
+const LINK_FAILURE_STATUS = {
+  gatewayAuth: 'موصل الراوتر ردّ، لكنه رفض بيانات الدخول. راجع حساب إدارة الموصل.',
+  gatewayTimeout: 'لم يستجب موصل الراوتر في الوقت المحدد.',
+  gatewayUnavailable: 'موصل الراوتر غير متصل. تحقق من تشغيله على كمبيوتر البيت.',
+  gatewayUnsupported: 'استجاب عنوان الربط، لكن FamilyNito لم يتحقق من وجود موصل تشغيل مدعوم.',
+};
+
+function allowed(actor, action) {
+  if (PUSH.has(action)) return actor.role === 'owner' || actor.role === 'child';
+  if (actor.role === 'child') return CHILD.has(action);
+  if (actor.role === 'delegate') return action === 'person.consent' || SHARED.has(action) || (actor.rights === 'full' && FULL.has(action));
+  return actor.role === 'owner' && (OWNER.has(action) || SHARED.has(action) || FULL.has(action) || action === 'chat.send');
+}
+
+function persistentKey(directory) {
+  const filename = path.join(directory, 'private.key');
+  try { fs.writeFileSync(filename, randomBytes(32), { mode: 0o600, flag: 'wx' }); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const key = fs.readFileSync(filename);
+  if (key.length !== 32) throw failure(503, 'مفتاح التخزين المحلي غير صالح.');
+  return key;
+}
+
+function cookie(token, secure) {
+  const attrs = `Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+  return token ? `family_nito=${token}; ${attrs}` : `family_nito=; ${attrs}; Max-Age=0`;
+}
+
+function incomingToken(req) {
+  return /(?:^|;\s*)family_nito=([A-Za-z0-9_-]+)(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+}
+
+async function readInput(req, limit = 8192) {
+  const type = req.headers['content-type']?.split(';', 1)[0].trim();
+  if (type !== 'application/json') throw failure(415, 'صيغة الطلب غير متاحة.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw failure(413, 'الطلب أكبر من الحد المسموح.');
+    chunks.push(chunk);
+  }
+  let fields;
+  try { fields = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw failure(400, 'بيانات الطلب غير صالحة.'); }
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw failure(400, 'بيانات الطلب غير صالحة.');
+  return fields;
+}
+
+function start(options) {
+  const { directory, origin, bind, tls, gatewayConfig, password } = options;
+  const website = new URL(origin);
+  const secure = website.protocol === 'https:';
+  if (!['http:', 'https:'].includes(website.protocol) || website.href !== `${website.origin}/`
+    || (secure && !tls) || (!secure && (website.hostname !== '127.0.0.1' || bind !== '127.0.0.1'))) {
+    throw failure(503, 'الاتصال خارج الكمبيوتر يحتاج HTTPS وعنوانًا مطابقًا للشهادة.');
+  }
+  let tailnet = options.phoneOrigin ? tailnetUrl(options.phoneOrigin) : null;
+  if (tailnet && (secure || bind !== '127.0.0.1')) throw failure(503, 'ربط Tailscale يتطلب تشغيل خادم FamilyNito المحلي.');
+  const initialHome = secure ? undefined : options.homeAccess;
+  let homeAccess = options.homeAccessError ? { ready: false, message: options.homeAccessError } : null;
+  if (initialHome) homeAccess = { ready: false, message: 'بانتظار تشغيل رابط البيت.' };
+  else if (options.homeAccess) homeAccess = { ready: false, message: 'إعداد رابط البيت يحتاج وضع تشغيل الكمبيوتر الافتراضي.' };
+  let remoteMobileUrl = (tailnet || (secure ? website : null))?.origin;
+  let mobileUrl = remoteMobileUrl;
+  let homeService;
+  let closing = false;
+  let startupHome = Promise.resolve();
+  let setup = { mode: null, status: 'idle', message: '' };
+  let setupAbort;
+  const mobileQrImages = new Map();
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(directory, 'family-nito.sqlite'));
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;');
+  const engine = new Engine(db);
+  const storageKey = persistentKey(directory);
+  const access = new Access(db, password, storageKey);
+  const communication = new FamilyCommunication(db, storageKey);
+  const backup = new FamilyBackup(db, engine, communication);
+  const presence = new WifiPresence(db, options.presenceOptions);
+  const windowsFilter = createWindowsDnsFilter(db, options.windowsFilter || { available: false });
+  let notifications = new Notifications(db, mobileUrl || initialHome?.origin.origin, options.pushProvider);
+  db.exec(`CREATE TABLE IF NOT EXISTS access_notices (
+    device_id INTEGER PRIMARY KEY, assignment INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS fing_local_api (id INTEGER PRIMARY KEY CHECK (id = 1), encrypted TEXT NOT NULL)`);
+  const findFingKey = db.prepare('SELECT encrypted FROM fing_local_api WHERE id = 1');
+  const saveFingKey = db.prepare(`INSERT INTO fing_local_api VALUES (1, ?)
+    ON CONFLICT(id) DO UPDATE SET encrypted = excluded.encrypted`);
+  const removeFingKey = db.prepare('DELETE FROM fing_local_api WHERE id = 1');
+  const findNotice = db.prepare('SELECT kind,at FROM access_notices WHERE device_id=? AND assignment=?');
+  const saveNotice = db.prepare(`INSERT INTO access_notices VALUES (?, ?, ?, ?)
+    ON CONFLICT(device_id) DO UPDATE SET assignment=excluded.assignment, kind=excluded.kind, at=excluded.at`);
+  let gateway = options.gateway || createGateway(gatewayConfig);
+  const checkRouter = options.inspectRouter || inspectRouter;
+  const verifyRouter = options.verifyRouter || createRouterVerifier();
+  const routerAuthTarget = options.routerAuthTarget || validateRouterAuthTarget;
+  const routerService = options.routerService ?? (!options.gateway && !gatewayConfig?.url
+    ? createRouterService(directory, storageKey, routerAuthTarget) : null);
+  const toolsRoot = options.routerToolsDirectory || path.join(__dirname, 'router-tools');
+  const routerTools = new Map([...ROUTER_TOOL_FILES].map(([type, filename]) => {
+    const file = path.join(toolsRoot, filename);
+    return [type, { file, filename }];
+  }).filter(([, tool]) => fs.statSync(tool.file, { throwIfNoEntry: false })?.isFile()));
+  const routerToolLinks = Object.fromEntries([...routerTools].map(([type]) => [type, `${ROUTER_TOOL}?type=${type}`]));
+  let inspectionPending = false;
+  const assets = new Map(Object.entries(ASSETS).map(([route, [file, type]]) => {
+    const body = fs.readFileSync(path.join(__dirname, file));
+    const etag = type.startsWith('text/html') ? null : `"${createHash('sha256').update(body).digest('base64url')}"`;
+    return [route, { body, type, etag }];
+  }));
+  let network = {
+    configured: Boolean(gatewayConfig?.url || options.gateway || routerService?.configured()),
+    ready: false, status: 'بانتظار اتصال موصل الراوتر.',
+    capabilities: { pause: false, applicationFiltering: false, siteFiltering: false },
+  };
+  let managedAttached = false;
+  let inventoryBinding = null;
+  let peerInventory = null;
+  let advertisedInventory = null;
+  let fingInventory = null;
+  if (!network.configured) network.status = 'لم يُضبط موصل الراوتر بعد.';
+  let updates = Promise.resolve();
+  let confirmedContent = new Map();
+  let confirmedContentRevision = null;
+  let pendingContent = new Set();
+  let contentUnconfirmed = false;
+  let contentScopeUnknown = false;
+  let tickPending = false;
+  const wifiArmed = new Map();
+  const deliveries = new Set();
+  const loginAttempts = new Map();
+
+  function serialize(fn) {
+    const next = updates.then(fn);
+    updates = next.catch(() => {});
+    return next;
+  }
+
+  function observe(report, resetInventory = false) {
+    network = { ...network, ...report, inventoryCapturedAt: report.inventoryCapturedAt ?? null,
+      status: report.ready ? 'متصل بالراوتر.' : 'حالة الراوتر غير مؤكدة.' };
+    delete network.devices;
+    network.wifiPresence = report.wifiPresence ? {
+      configured: report.wifiPresence.configured, ready: report.ready && report.wifiPresence.ready,
+    } : null;
+    peerInventory = null;
+    if (resetInventory || !report.ready) {
+      advertisedInventory = null;
+      fingInventory = null;
+    }
+    if (!report.ready) return engine.observe(null);
+    const router = routerIdentity(report);
+    const inventoryRouter = inventoryBinding?.router === router ? inventoryBinding.id : null;
+    if (inventoryRouter && report.inventoryCapturedAt) {
+      peerInventory = { capturedAt: report.inventoryCapturedAt, binding: inventoryRouter,
+        devices: report.devices.filter((device) => device.presence === 'connected' && device.inventoryAddress)
+          .map(({ mac, inventoryAddress }) => ({ mac, address: inventoryAddress })) };
+    }
+    engine.observe(report.devices.map((d) => ({
+      mac: d.mac, name: d.name, paused: d.currentPaused, explicitPaused: d.explicitPaused, canControl: d.canControl,
+      connected: d.known, router, presence: d.presence, hostname: d.hostname, typeHint: d.typeHint,
+      typeHints: d.typeHints, modelHints: d.modelHints, osHints: d.osHints,
+    })), Date.now(), { router: inventoryRouter, capturedAt: report.inventoryCapturedAt, reset: resetInventory });
+  }
+
+  function activateRouter(connection, resetInventory = false) {
+    gateway = connection.gateway;
+    managedAttached = true;
+    const router = routerIdentity(connection.report);
+    inventoryBinding = router ? { router, id: connection.inventoryId || router, localAddress: connection.localAddress } : null;
+    confirmedContent.clear();
+    confirmedContentRevision = null;
+    pendingContent.clear();
+    contentUnconfirmed = false;
+    contentScopeUnknown = false;
+    resetWifi();
+    observe(connection.report, resetInventory);
+  }
+
+  function applyAdvertisedTypes(devices) {
+    if (!peerInventory) return devices;
+    const now = Date.now();
+    const evidenceFor = (inventory) => inventory?.binding === peerInventory.binding
+      && now - inventory.capturedAt < 30 * 60_000 ? inventory.devices : null;
+    const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory);
+    if (!local && !fing) return devices;
+    const peers = new Map(peerInventory.devices.map((device) => [device.mac, device.address]));
+    return devices.map((device) => {
+      const address = peers.get(device.mac);
+      if (!address || device.presence !== 'connected' || (device.type && device.typeSource !== 'name')) return device;
+      const announced = local?.get(device.mac);
+      const evidence = announced?.address === address ? announced : fing?.get(device.mac);
+      if (!evidence?.type || evidence.address !== address) return device;
+      return { ...device, type: evidence.type, typeSource: evidence.source };
+    });
+  }
+
+  async function fingEvidence(configuration, peers) {
+    try {
+      const key = access.decryptSecret(configuration.encrypted, FING_KEY_LABEL).toString('utf8');
+      return await (options.readFingTypes || readFingTypes)(key, peers);
+    } catch {
+      return { status: 'unavailable', devices: [] };
+    }
+  }
+
+  async function restoreRouter() {
+    if (!routerService?.configured() || network.ready || closing) return false;
+    try {
+      const restored = await routerService.restore();
+      if (!restored || closing) return false;
+      activateRouter(restored);
+      return true;
+    } catch {
+      loseLegacyLink('تعذرت استعادة ربط الراوتر. تحقق من شبكة الكمبيوتر أو أعد الربط من هذه الصفحة.');
+      return false;
+    }
+  }
+
+  function resetWifi() {
+    wifiArmed.clear();
+    presence.clearTracking();
+    if (network.wifiPresence) network.wifiPresence.ready = false;
+  }
+
+  function sampleWifi(report) {
+    const wifi = report?.wifiPresence;
+    const now = options.wifiNow?.() ?? Date.now();
+    if (!report?.ready || !wifi?.ready || !Number.isSafeInteger(wifi.capturedAt) || !Array.isArray(wifi.associatedMacs)
+        || wifi.capturedAt > now + 2000 || now - wifi.capturedAt > 45_000) {
+      resetWifi();
+      return;
+    }
+    const current = new Map(engine.wifiWatchTargets().map((device) => [device.id, device]));
+    const linked = new Set(wifi.associatedMacs);
+    const reported = new Map(report.devices.map((device) => [device.mac, device]));
+    for (const [id, assignment] of wifiArmed) {
+      if (current.get(id)?.assignmentVersion !== assignment) wifiArmed.delete(id);
+    }
+    for (const device of current.values()) {
+      if (!linked.has(device.mac)) continue;
+      const firewall = confirmedContent.get(device.id);
+      const contents = report.content?.ready && firewall?.assignmentVersion === device.assignmentVersion
+        && (firewall.blockAll || firewall.allowlistOnly);
+      const paused = reported.get(device.mac)?.canControl && reported.get(device.mac)?.currentPaused === true;
+      if (contents || paused) wifiArmed.set(device.id, device.assignmentVersion);
+      else wifiArmed.delete(device.id);
+    }
+    const eligible = [...current.values()].filter((device) => wifiArmed.get(device.id) === device.assignmentVersion);
+    try {
+      const events = presence.observe({ confirmed: true, capturedAt: wifi.capturedAt, associatedMacs: wifi.associatedMacs, eligible }, Math.max(now, wifi.capturedAt));
+      if (events.length) dispatch('owner', 'wifi', 'ظهر تنبيه غياب جهاز عن الواي فاي أثناء فترة التقييد. افتح FamilyNito للاطلاع.');
+    } catch { resetWifi(); }
+  }
+
+  function dispatch(account, topic, message) {
+    const delivery = notifications.send(account, topic, message).catch(() => {});
+    deliveries.add(delivery);
+    delivery.finally(() => deliveries.delete(delivery));
+  }
+
+  const noticeMessages = {
+    paused: 'أوقف ولي الأمر الإنترنت لهذا الجهاز. يمكنك طلب السماح إذا بقيت صفحة FamilyNito متاحة.',
+    limited: 'تُطبق سياسة تقييد الإنترنت على هذا الجهاز.',
+    available: 'عاد السماح بالإنترنت لهذا الجهاز.',
+  };
+
+  function knownProfile(device) {
+    const profile = confirmedContent.get(device.id);
+    return profile?.assignmentVersion === device.assignmentVersion && network.ready && !contentUnconfirmed ? profile : null;
+  }
+
+  function waitingForContent(device) {
+    return !device.protected && (contentScopeUnknown || pendingContent.has(device.id));
+  }
+
+  function deviceState(device) {
+    if (device.state !== 2 && waitingForContent(device)) return null;
+    const profile = knownProfile(device);
+    if (device.state === null || device.state === 2 || !profile) return device.state;
+    return profile.blockAll && profile.allowDomains.length === 0 ? 2 : 1;
+  }
+
+  function legacyMatches(report, intent) {
+    const observed = report.devices.find((d) => d.mac === intent.mac);
+    return report.ready && observed?.known && observed.canControl
+      && observed.currentPaused === intent.paused && observed.explicitPaused === intent.paused;
+  }
+
+  function loseLegacyLink(status) {
+    engine.observe(null);
+    network = { ...network, ready: false, status };
+  }
+
+  async function applyLegacy(report, intents, { cleanup = false, permitApproval = true } = {}) {
+    let confirmed = 0;
+    let failed = 0;
+    for (const intent of intents) {
+      const observed = report.devices.find((d) => d.mac === intent.mac);
+      if (!observed?.known || !observed.canControl) continue;
+      const router = routerIdentity(report);
+      if (cleanup && (router !== intent.router || typeof observed.currentPaused !== 'boolean'
+        || observed.currentPaused !== observed.explicitPaused)) continue;
+      try {
+        if (legacyMatches(report, intent)) {
+          if (cleanup && intent.alreadyRestored) backup.confirmCleanup(intent);
+          continue;
+        }
+        if (!cleanup && !engine.beginLegacyWrite(intent, permitApproval)) continue;
+        const verified = await gateway.setPaused(intent.mac, intent.paused, report, router);
+        if (!legacyMatches(verified, intent) || routerIdentity(verified) !== router) {
+          throw failure(503, 'تعذر تأكيد تنفيذ الأمر على الراوتر.');
+        }
+        report = verified;
+        observe(report);
+        if (cleanup) backup.confirmCleanup(intent);
+        confirmed++;
+      } catch (error) {
+        failed++;
+        if (TRANSPORT_FAILURES.has(error?.code)) {
+          loseLegacyLink(LINK_FAILURE_STATUS[error.code]);
+          break;
+        }
+        try {
+          report = await gateway.read();
+          observe(report);
+        } catch (readError) {
+          loseLegacyLink(LINK_FAILURE_STATUS[readError?.code] || 'تعذر تأكيد التنفيذ على الراوتر.');
+        }
+        if (!network.ready) break;
+      }
+    }
+    return { report, confirmed, failed };
+  }
+
+  function publishAccessNotices() {
+    const model = engine.state();
+    if (!model.settings.notify || !network.ready) return;
+    for (const device of model.devices) {
+      const status = deviceState(device);
+      if (!device.verified || device.protected || status === null) continue;
+      const kind = status === 2 ? 'paused' : status === 1 ? 'limited' : 'available';
+      const prior = findNotice.get(device.id, device.assignmentVersion);
+      if (prior?.kind === kind) continue;
+      saveNotice.run(device.id, device.assignmentVersion, kind, new Date().toISOString());
+      if (prior || kind !== 'available') dispatch(`child:${device.id}`, 'access', noticeMessages[kind]);
+    }
+  }
+
+  async function enforceContent(report) {
+    const autonomousExpiry = report.content?.autonomousExpiry === true && typeof gateway.contentPlanRevision === 'function';
+    const plan = engine.contentPlanWithExpiry(Date.now(), autonomousExpiry);
+    const { policies } = plan;
+    const revision = gateway.contentRevision(plan);
+    const planRevision = autonomousExpiry ? gateway.contentPlanRevision(plan) : null;
+    const matches = observed => observed.content?.ready && observed.content.revision === revision
+      && (!planRevision || observed.content.planRevision === planRevision);
+    pendingContent = new Set([...confirmedContent.keys(), ...policies.map(policy => policy.deviceId),
+      ...(plan.expirations || []).map(expiration => expiration.fallback.deviceId)]);
+    try {
+      const result = matches(report) ? report : await gateway.setContent(plan, report);
+      if (!result.ready || !matches(result)) {
+        throw failure(503, 'تعذر تأكيد قواعد المحتوى.');
+      }
+      observe(result);
+      confirmedContent = new Map(policies.map((policy) => [policy.deviceId, policy]));
+      confirmedContentRevision = result.content.revision;
+      contentUnconfirmed = false;
+      contentScopeUnknown = false;
+      pendingContent.clear();
+      const { report: verified, failed } = await applyLegacy(result, engine.legacyRestorePlan());
+      publishAccessNotices();
+      if (!failed) sampleWifi(verified);
+      else resetWifi();
+      return { confirmed: result.changed ? policies.length : 0, failed, connected: network.ready, content: true };
+    } catch {
+      contentUnconfirmed = true;
+      resetWifi();
+      return { confirmed: 0, failed: 1, connected: network.ready, content: true };
+    }
+  }
+
+  async function reconcile() {
+    if (backup.review() || !network.configured || (routerService?.configured() && !managedAttached)) {
+      resetWifi();
+      return { confirmed: 0, failed: 0, connected: false, review: Boolean(backup.review()) };
+    }
+    let confirmed = 0;
+    let failed = 0;
+    let report;
+    try {
+      report = await gateway.read();
+      observe(report);
+      if (!report.ready) {
+        resetWifi();
+        return { confirmed, failed, connected: false };
+      }
+      const cleanup = await applyLegacy(report, backup.cleanupIntents(report), { cleanup: true });
+      report = cleanup.report;
+      failed = cleanup.failed;
+      if (!network.ready) {
+        resetWifi();
+        return { confirmed, failed, connected: false };
+      }
+      if (report.content) contentScopeUnknown = !confirmedContentRevision || report.content.revision !== confirmedContentRevision;
+      if (report.capabilities.contentPolicy && typeof gateway.setContent === 'function') {
+        const result = await enforceContent(report);
+        return { ...result, failed: failed + result.failed };
+      }
+      if (report.content) {
+        pendingContent = new Set([...confirmedContent.keys(), ...engine.contentPlan().map((policy) => policy.deviceId)]);
+        contentUnconfirmed = true;
+        resetWifi();
+        network.status = 'موصل الفلترة ظاهر، وتعذر تأكيد حالة قواعد المحتوى.';
+        return { confirmed, failed: failed + 1, connected: true, content: true };
+      }
+      confirmedContent.clear();
+      confirmedContentRevision = null;
+      pendingContent.clear();
+      contentUnconfirmed = false;
+      contentScopeUnknown = false;
+      // Every device assignment and approval uses this same queue, including scheduled writes.
+      const legacy = await applyLegacy(report, engine.desired(undefined, false), { permitApproval: false });
+      report = legacy.report;
+      confirmed = legacy.confirmed;
+      failed += legacy.failed;
+    } catch (error) {
+      engine.observe(null);
+      network = { ...network, ready: false,
+        status: LINK_FAILURE_STATUS[error?.code] || 'تعذر الاتصال بواجهة الراوتر أو التحقق من بياناتها.' };
+    }
+    publishAccessNotices();
+    if (network.ready && !failed) sampleWifi(report);
+    else resetWifi();
+    return { confirmed, failed, connected: network.ready };
+  }
+
+  function presented(actor, model = engine.state(), localSetup = false, homeIdentity = false) {
+    if (!['owner', 'child', 'delegate'].includes(actor.role)) throw failure(403, 'أكمل تسجيل المصادقة لحساب التفويض.');
+    const chats = communication.state(actor, undefined, model.settings.timezone, model.people);
+    const channel = { mobileUrl, pushPublicKey: notifications.publicKey(actor) };
+    const devices = model.devices.map((device) => {
+      const applied = knownProfile(device);
+      const contentStatus = waitingForContent(device) ? (contentUnconfirmed ? 'failed' : 'pending')
+        : applied ? 'applied' : network.capabilities.contentPolicy ? undefined : 'unsupported';
+      return { ...device, state: deviceState(device), contentStatus };
+    });
+    const eligibleConsent = model.people.some((p) => p.id === actor.personId && p.adult && !p.consentedAt);
+    if (actor.role === 'child') {
+      const device = devices.find((d) => d.id === actor.deviceId);
+      const notice = model.settings.notify && network.ready && device && device.state !== null
+        && findNotice.get(device.id, device.assignmentVersion);
+      const accessNotice = notice ? { ...notice, message: noticeMessages[notice.kind] } : null;
+      return { actor, eligibleConsent, accessNotice, ...channel, mode: device?.mode ?? 'عادي', people: model.people.filter((p) => p.id === actor.personId),
+        devices: device ? [device] : [], requests: model.requests.filter((q) => q.requesterId === actor.personId),
+        schedules: [], rules: [], blocks: [], events: [], grants: [], settings: {}, ...chats };
+    }
+    if (actor.role === 'delegate') {
+      const allowedPerson = (id) => actor.scope === 'all' || actor.scope?.personId === id;
+      const scopedDevices = devices.filter((d) => allowedPerson(d.p));
+      const allowsTarget = (target) => actor.scope === 'all' || target === `p${actor.scope?.personId}` || scopedDevices.some((d) => target === `d${d.id}`);
+      const modePolicies = model.modePolicies.filter((policy) => policy.target === 'all' || allowsTarget(policy.target));
+      const modePolicy = modePolicies.find((policy) => policy.target === `p${actor.scope?.personId}`) ?? model.modePolicy;
+      return { ...model, ...chats, ...channel, events: [], grants: [], settings: {}, actor, eligibleConsent,
+        mode: modePolicy?.mode ?? 'عادي', modePolicy, modePolicies,
+        discovered: [], deviceInventory: null, devices: scopedDevices, people: model.people.filter((p) => allowedPerson(p.id)),
+        requests: model.requests.filter((r) => allowedPerson(r.requesterId)),
+        schedules: model.schedules.filter((s) => allowsTarget(s.t)), rules: model.rules.filter((r) => allowsTarget(r.t)),
+        blocks: model.blocks.filter((b) => allowsTarget(b.t)),
+        network: { configured: network.configured, ready: network.ready, capabilities: network.capabilities },
+      };
+    }
+    const savedInventory = model.deviceInventory;
+    const inventoryCurrent = Boolean(network.ready && network.inventoryCapturedAt && savedInventory?.current
+      && savedInventory.router === inventoryBinding?.id && inventoryBinding.router === routerIdentity(network));
+    const deviceInventory = savedInventory && (!inventoryBinding || savedInventory.router === inventoryBinding.id) ? {
+      current: inventoryCurrent,
+      router: savedInventory.router,
+      canRecordReview: inventoryCurrent,
+      capturedAt: savedInventory.capturedAt,
+      reviewedUnseen: savedInventory.reviewedUnseen || [],
+      devices: inventoryCurrent ? applyAdvertisedTypes(savedInventory.devices) : savedInventory.devices
+        .filter((device) => device.lastSeenAt !== null).map((device) => ({ ...device, presence: 'unknown' })),
+    } : null;
+    const filterNames = new Map([...(deviceInventory?.devices || []), ...devices]
+      .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
+    return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
+      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()),
+      network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
+        canConnectRouter: Boolean(localSetup && routerService),
+        routerModelId: identifyRouter(network.router?.model).model,
+        catalog: catalogEntries(), tools: localSetup ? routerToolLinks : {} }, homeAccess,
+      canConfigurePhone: Boolean(localSetup && options.configurePhone), grants: access.listGrants(),
+      security: access.mfaStatus(), backupReview: backup.review(), backupCleanup: backup.cleanupSummary(network), wifiAlerts: presence.list() };
+  }
+
+  function checkRate(address) {
+    const now = Date.now();
+    for (const [address, item] of loginAttempts) if (item.end <= now) loginAttempts.delete(address);
+    const item = loginAttempts.get(address) || { count: 0, end: now + 5 * 60 * 1000 };
+    if (item.count >= 12) throw failure(429, 'انتظر خمس دقائق قبل إعادة المحاولة.');
+    item.count++;
+    loginAttempts.set(address, item);
+  }
+
+  function send(res, status, data, type = 'application/json; charset=utf-8', headers = {}) {
+    const body = type.startsWith('application/json') ? Buffer.from(JSON.stringify(data)) : data;
+    res.writeHead(status, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      ...headers });
+    res.end(body);
+  }
+
+  function asset(req, res, route) {
+    const { body, type, etag } = assets.get(route);
+    if (!etag) return send(res, 200, body, type);
+    const cache = { ETag: etag, 'Cache-Control': 'private, no-cache' };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, cache);
+      return res.end();
+    }
+    return send(res, 200, body, type, cache);
+  }
+
+  function authorizePhoneSetup(token, localSetup) {
+    const actor = access.session(token, engine.state());
+    if (!actor) throw failure(401, 'سجّل الدخول لإعداد رابط الجوال.');
+    if (actor.role !== 'owner' || !localSetup || !options.configurePhone) {
+      throw failure(403, 'إعداد رابط الجوال متاح للمالك من صفحة FamilyNito على الكمبيوتر.');
+    }
+  }
+
+  function startPhoneSetup(mode, firewall = false) {
+    if (mode !== 'home' && mode !== 'remote') throw failure(400, 'اختر الربط داخل البيت أو خارجه.');
+    if (typeof firewall !== 'boolean' || (firewall && mode !== 'home')) throw failure(400, 'طلب إعداد اتصال الجوال غير صالح.');
+    if (setup.status === 'running') throw failure(409, 'إعداد رابط الجوال قيد التنفيذ.');
+    const controller = new AbortController();
+    setupAbort = controller;
+    setup = { mode, firewall, status: 'running',
+      message: firewall ? 'جارٍ إعداد سماح الشبكة. وافق على طلب ويندوز إذا ظهر.'
+        : mode === 'home' ? 'جارٍ تجهيز رابط البيت.' : 'جارٍ إعداد رابط Tailscale الخاص.' };
+    Promise.resolve().then(async () => {
+      const result = await options.configurePhone(mode, controller.signal, firewall);
+      if (closing) return;
+      if (result.status === 'done' || result.activate) {
+        if (mode === 'home') {
+          await startupHome;
+          if (closing) return;
+          const configuration = configuredHomeAccess(directory);
+          if (!configuration) throw failure(503, 'تعذر قراءة شهادة رابط البيت.');
+          await activateHome(configuration);
+        } else {
+          const address = configuredPhoneOrigin(directory, process.env);
+          if (!address) throw failure(503, 'لم يُحفظ رابط Tailscale الخاص.');
+          tailnet = tailnetUrl(address);
+          refreshMobileLinks();
+        }
+      }
+      setup = { mode, status: result.status, message: result.message, helpUrl: result.helpUrl };
+    }).catch((error) => {
+      if (!closing) setup = { mode, status: 'error', message: error.status ? error.message : 'تعذّر تفعيل رابط الجوال. أعد المحاولة.' };
+    }).finally(() => { if (setupAbort === controller) setupAbort = undefined; });
+    return setup;
+  }
+
+  async function route(req, res, home) {
+    if (home && !homeNetworkContains(home, req.socket.remoteAddress)) {
+      throw failure(403, 'رابط FamilyNito المحلي متاح للأجهزة على نفس شبكة البيت.');
+    }
+    const requestWebsite = home ? requestOrigin(req, home.origin) : requestOrigin(req, website, tailnet);
+    const secureRequest = requestWebsite.protocol === 'https:';
+    const localSetup = requestWebsite === website && website.hostname === '127.0.0.1'
+      && req.socket.remoteAddress === '127.0.0.1';
+    const homeIdentity = () => Boolean(home && req.socket.encrypted && inventoryBinding?.localAddress === home.address);
+    const presentState = (actor, current) => presented(actor, current, localSetup, homeIdentity());
+    const url = new URL(req.url, requestWebsite);
+    const name = url.pathname;
+    const token = incomingToken(req);
+    if (req.method === 'GET') {
+      if (name === ROUTER_TOOL) {
+        if (!localSetup || access.session(token, engine.state())?.role !== 'owner') {
+          throw failure(403, 'أدوات الربط متاحة للمالك من صفحة الكمبيوتر.');
+        }
+        const tool = routerTools.get(url.searchParams.get('type'));
+        if (!tool) throw failure(404, 'أداة الربط غير موجودة في هذه الحزمة.');
+        const handle = await fs.promises.open(tool.file, 'r');
+        try {
+          const { size } = await handle.stat();
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': size,
+            'Content-Disposition': `attachment; filename="${tool.filename}"`, 'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff' });
+          await pipeline(handle.createReadStream({ autoClose: false }), res);
+        } finally { await handle.close(); }
+        return;
+      }
+      if (name === PHONE_SETUP) {
+        authorizePhoneSetup(token, localSetup);
+        return send(res, 200, { setup });
+      }
+      if (name === '/' && !access.hasOwner()) {
+        const { body, type } = assets.get('/login.html');
+        const setup = localSetup ? 'local' : 'remote';
+        return send(res, 200, body.toString('utf8').replace('<body data-mode="عادي">', `<body data-mode="عادي" data-owner-setup="${setup}">`), type);
+      }
+      if (name === '/' || name === DELEGATE_ENROLLMENT) {
+        const actor = token ? access.session(token, engine.state()) : null;
+        const enrollment = actor?.role === 'delegateEnrollment';
+        if (name === DELEGATE_ENROLLMENT) return send(res, 200, { enrollment });
+        return asset(req, res, actor && !enrollment ? '/index.html' : '/login.html');
+      }
+      if (name === '/api/state' || name === '/api/report' || name === MOBILE_QR || name === HOME_CERTIFICATE) {
+        const model = engine.state();
+        const actor = access.session(token, model);
+        if (!actor) throw failure(401, 'سجّل الدخول أو اقترن بجهاز موثق.');
+        if (name === HOME_CERTIFICATE) {
+          if (actor.role !== 'owner') throw failure(403, 'شهادة رابط البيت متاحة للمالك.');
+          if (!homeAccess?.ready) throw failure(404, 'لم يُضبط رابط البيت بعد.');
+          return send(res, 200, homeService.configuration.certificate, 'application/pkix-cert',
+            { 'Content-Disposition': 'attachment; filename="FamilyNito-Home-CA.cer"' });
+        }
+        if (name === MOBILE_QR) {
+          if (actor.role !== 'owner') throw failure(403, 'رمز فتح رابط الجوال متاح للمالك.');
+          const address = url.searchParams.get('access') === 'remote' ? remoteMobileUrl : mobileUrl;
+          if (!address) throw failure(404, 'اضبط رابط الجوال أولًا.');
+          if (!mobileQrImages.has(address)) {
+            const qr = qrcode(0, 'M');
+            qr.addData(new URL('/#phone-pairing', address).href);
+            qr.make();
+            mobileQrImages.set(address, Buffer.from(qr.createDataURL(4, 16).split(',')[1], 'base64'));
+          }
+          return send(res, 200, mobileQrImages.get(address), 'image/gif');
+        }
+        if (name === '/api/report') {
+          if (actor.role !== 'owner') throw failure(403, 'التقرير الإداري متاح للمالك.');
+          return send(res, 200, { events: model.events, wifiAlerts: presence.list() }, 'application/json; charset=utf-8',
+            { 'Content-Disposition': 'attachment; filename="family-nito-audit.json"' });
+        }
+        return send(res, 200, { state: presentState(actor, model) });
+      }
+      if (name === '/index.html' || name === '/login.html') {
+        res.writeHead(303, { Location: '/', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (assets.has(name)) return asset(req, res, name);
+      throw failure(404, 'الصفحة غير موجودة.');
+    }
+    if (req.method !== 'POST' || req.headers.origin !== requestWebsite.origin || req.headers['x-familynito'] !== '1') {
+      throw failure(403, 'استخدم صفحة FamilyNito من عنوانها المعتمد.');
+    }
+    if (name === PHONE_SETUP) {
+      authorizePhoneSetup(token, localSetup);
+      const { mode, firewall } = await readInput(req);
+      return send(res, 202, { setup: startPhoneSetup(mode, firewall) });
+    }
+    if (name === OWNER_SETUP) {
+      if (!localSetup) throw failure(403, 'أنشئ كلمة مرور المالك من صفحة FamilyNito على الكمبيوتر.');
+      const { password, confirmation } = await readInput(req);
+      const session = access.enrollOwner(password, confirmation);
+      return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'Set-Cookie': cookie(session, secureRequest) });
+    }
+    const requester = requestWebsite === tailnet ? `ts:${req.headers['tailscale-user-login']}` : req.socket.remoteAddress;
+    const backupRoute = name === '/api/backup/save' || name === '/api/backup/restore';
+    if (backupRoute && access.session(token, engine.state())?.role !== 'owner') throw failure(403, 'إدارة النسخ الاحتياطية متاحة للمالك.');
+    const fields = await readInput(req, name === '/api/backup/restore' ? Math.ceil(MAX_BACKUP * 4 / 3) + 8192 : undefined);
+    if (name === '/api/login' || name === '/api/join' || name === '/api/recover' || name === '/api/delegate/login') {
+      if (!access.hasOwner()) throw failure(409, 'أنشئ كلمة مرور المالك من صفحة FamilyNito على الكمبيوتر.');
+      checkRate(requester);
+      if (name === '/api/recover') {
+        await serialize(() => {
+          access.recover(fields.recoveryCode, fields.newPassword);
+          notifications.clearAll();
+        });
+        loginAttempts.delete(requester);
+        return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'Set-Cookie': cookie(null, secureRequest) });
+      }
+      let session;
+      if (name === '/api/login') session = access.login(fields.password, undefined, fields.factor);
+      else if (name === '/api/delegate/login') session = access.delegateLogin(fields.loginId, fields.password, fields.factor, engine.state());
+      else session = access.redeem(fields.code, engine.state(), undefined, fields.factor);
+      loginAttempts.delete(requester);
+      return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'Set-Cookie': cookie(session, secureRequest) });
+    }
+    const { action } = fields;
+    const handleAction = async () => {
+      const model = engine.state();
+      const actor = access.session(token, model);
+      if (!actor) throw failure(401, 'سجّل الدخول أو اقترن بجهاز موثق.');
+      if (name === `${DELEGATE_ENROLLMENT}/begin` || name === `${DELEGATE_ENROLLMENT}/confirm`) {
+        if (actor.role !== 'delegateEnrollment') throw failure(403, 'لا يوجد تسجيل تفويض معلّق لهذا الحساب.');
+        checkRate(requester);
+        if (name.endsWith('/begin')) {
+          const enrollment = access.beginDelegate(token, fields.password, model);
+          loginAttempts.delete(requester);
+          return send(res, 200, enrollment);
+        }
+        const { session, loginId } = access.confirmDelegate(token, fields.challenge, fields.factor, model);
+        loginAttempts.delete(requester);
+        return send(res, 200, { ok: true, loginId }, 'application/json; charset=utf-8', { 'Set-Cookie': cookie(session, secureRequest) });
+      }
+      if (name === '/api/logout') {
+        notifications.removeSession(token);
+        access.logout(token);
+        return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'Set-Cookie': cookie(null, secureRequest) });
+      }
+      if (backupRoute) {
+        if (actor.role !== 'owner') throw failure(403, 'إدارة النسخ الاحتياطية متاحة للمالك.');
+        checkRate(requester);
+        access.confirmOwner(fields.password, fields.factor);
+        if (name === '/api/backup/save') {
+          const file = await backup.save(fields.passphrase);
+          loginAttempts.delete(requester);
+          return send(res, 200, file, 'application/octet-stream', { 'Content-Disposition': 'attachment; filename="FamilyNito-backup.fnv8"' });
+        }
+        if (typeof fields.file !== 'string' || !/^[\w-]+$/.test(fields.file)) throw failure(400, 'اختر ملف نسخة احتياطية صالحًا.');
+        const restored = await backup.restore(Buffer.from(fields.file, 'base64url'), fields.passphrase);
+        confirmedContent.clear();
+        confirmedContentRevision = null;
+        pendingContent.clear();
+        contentUnconfirmed = false;
+        contentScopeUnknown = false;
+        network = { ...network, ready: false, status: 'تحتاج السياسات المستعادة إلى مراجعة قبل استئناف تنفيذها.' };
+        presence.erase();
+        resetWifi();
+        loginAttempts.delete(requester);
+        return send(res, 200, { ...restored, state: presentState(actor) });
+      }
+      if (name !== '/api/action') throw failure(404, 'الإجراء غير موجود.');
+      if (!allowed(actor, action)) throw failure(403, 'هذا الحساب لا يملك هذه الصلاحية.');
+      if (action === 'network.configureWindowsFilter' || action === 'network.refreshWindowsFilter') {
+        if (action === 'network.configureWindowsFilter') await windowsFilter.configure(fields, localSetup);
+        else await windowsFilter.refresh();
+        return send(res, 200, { state: presentState(actor) });
+      }
+      if (ROUTER_CHECKS.has(action)) {
+        if (!localSetup) throw failure(403, 'افتح FamilyNito على كمبيوتر البيت لفحص الراوتر.');
+        if (inspectionPending) throw failure(409, 'فحص الراوتر قيد التنفيذ.');
+        inspectionPending = true;
+        try {
+          let result;
+          if (action === 'network.inspect') {
+            const inspection = await checkRouter({ address: fields.address, model: fields.model });
+            result = { inspection };
+          } else {
+            const binding = action === 'network.connectRouter';
+            if (binding ? !routerService : !verifyRouter) throw failure(503, 'أداة ربط الراوتر غير متاحة في هذا التشغيل.');
+            const target = routerAuthTarget(fields);
+            if (!target) {
+              throw failure(400, 'اختر B315s-936 أو H138-380 وأدخل عنوانه على نفس شبكة الكمبيوتر.', 'invalidRouterTarget');
+            }
+            const { username, password } = fields;
+            if (typeof username !== 'string' || !username.trim() || username.trim().length > 64
+              || typeof password !== 'string' || !password || password.length > 256
+              || /[\u0000-\u001f\u007f]/u.test(username + password)) {
+              throw failure(400, 'أدخل اسم مستخدم وكلمة مرور إدارة صالحين.', 'invalidRouterCredentials');
+            }
+            if (network.ready && network.router?.host === target.address && identifyRouter(network.router.model).model === target.model) {
+              throw failure(409, 'موصل هذا الراوتر يعمل بالفعل. استخدم صفحة الأجهزة للتحقق من الربط.', 'routerAlreadyConnected');
+            }
+            const credentials = { ...target, username: username.trim(), password };
+            if (binding) {
+              result = await serialize(async () => {
+                const currentOwner = () => !closing && access.session(token, engine.state())?.role === 'owner';
+                if (!currentOwner()) throw failure(401, 'سجّل الدخول إلى حساب المالك.');
+                let connection;
+                try { connection = await routerService.connect(credentials, currentOwner); }
+                catch (error) {
+                  if (!currentOwner()) throw failure(401, 'سجّل الدخول إلى حساب المالك.');
+                  const code = ROUTER_LOGIN_FAILURES.has(error?.code) ? error.code : 'unavailable';
+                  const [status, message] = ROUTER_LOGIN_FAILURES.get(code);
+                  throw failure(status, message, code);
+                }
+                activateRouter(connection, true);
+                return { verification: { address: target.address, model: target.model,
+                  name: identifyRouter(target.model).name, deviceCount: connection.report.devices.filter((d) => d.known).length,
+                  connected: true } };
+              });
+            } else {
+              const checked = await verifyRouter(credentials);
+              if (checked?.ok !== true || checked.model !== target.model || !Number.isInteger(checked.deviceCount)
+                || checked.deviceCount < 0 || checked.deviceCount > 4096) {
+                const code = ROUTER_LOGIN_FAILURES.has(checked?.code) ? checked.code : 'unavailable';
+                const [status, message] = ROUTER_LOGIN_FAILURES.get(code);
+                throw failure(status, message, code);
+              }
+              result = { verification: { address: target.address, model: target.model,
+                name: identifyRouter(target.model).name, deviceCount: checked.deviceCount } };
+            }
+          }
+          const current = engine.state();
+          if (access.session(token, current)?.role !== 'owner') throw failure(401, 'سجّل الدخول إلى حساب المالك.');
+          return send(res, 200, { ...result, state: presentState(actor, current) });
+        } finally { inspectionPending = false; }
+      }
+      let result = {};
+      if (SECURITY.has(action)) {
+        checkRate(requester);
+        if (action === 'security.mfa.begin') result = access.beginMfa(fields.password, token);
+        if (action === 'security.mfa.confirm') result = access.confirmMfa(fields.challenge, fields.factor, token);
+        if (action === 'security.mfa.disable') access.disableMfa(fields.password, fields.factor, token);
+        if (action === 'security.recovery.codes') result = access.regenerateRecoveryCodes(fields.password, fields.factor, token);
+        if (action === 'security.mfa.confirm' || action === 'security.mfa.disable') notifications.pruneSessions();
+        loginAttempts.delete(requester);
+      } else if (action === 'network.deviceReview') {
+        if (!network.ready || !inventoryBinding || fields.binding !== inventoryBinding.id) {
+          throw failure(409, 'حدّث قائمة الأجهزة على الراوتر المربوط حاليًا.', 'staleInventory');
+        }
+        result = engine.act(action, fields, actor);
+      } else if (action === 'network.identifyDevice') {
+        if (!homeIdentity()) throw failure(403, 'افتح رابط البيت من الجهاز الذي تريد تحديد نوعه وهو متصل بواي فاي البيت.');
+        const match = network.ready && matchInventoryPeer(peerInventory, req.socket.remoteAddress, req.headers);
+        if (!match) throw failure(409, 'تعذر مطابقة هذا الجهاز مع قراءة حديثة من الراوتر. جرّب مجددًا بعد تحديث القائمة.');
+        result = engine.act(action, { ...match, binding: peerInventory.binding }, actor);
+      } else if (action === 'network.fing.save' || action === 'network.fing.remove') {
+        if (!localSetup) throw failure(403, 'اضبط Fing من صفحة المالك على كمبيوتر البيت.');
+        if (action === 'network.fing.save') {
+          const key = typeof fields.apiKey === 'string' ? fields.apiKey.trim() : '';
+          if (!validFingKey(key)) throw failure(400, 'اكتب مفتاح Fing من ٨ إلى ٦٤ خانة دون مسافات.');
+          saveFingKey.run(access.encryptSecret(Buffer.from(key), FING_KEY_LABEL));
+        } else removeFingKey.run();
+        fingInventory = null;
+      } else if (action === 'network.detectDeviceTypes') {
+        if (!network.ready) throw failure(409, 'اربط الراوتر أو حدّث الاتصال قبل فحص الأنواع.');
+        const report = await gateway.read();
+        observe(report);
+        if (!report.ready) throw failure(409, 'بانتظار قراءة حديثة من الراوتر.');
+        const observedPeers = peerInventory;
+        const observedAge = Date.now() - (observedPeers?.capturedAt ?? 0);
+        const currentPeers = observedAge >= -2000 && observedAge < 25_000 ? observedPeers?.devices || [] : [];
+        const address = inventoryBinding?.localAddress;
+        const fingAllowed = localSetup || secureRequest;
+        const eligible = fingAllowed && address ? onLinkCandidates(address, currentPeers, options.inventoryInterfaces) : new Map();
+        const scanPeers = currentPeers.filter((device) => eligible.get(device.address) === device.mac);
+        const fingConfig = fingAllowed ? findFingKey.get() : null;
+        let fingStatus = fingAllowed && !fingConfig ? 'notConfigured' : 'notRun';
+        let dnsMatches = 0, upnpMatches = 0, localMatches = 0, fingReadAt = null;
+        if (scanPeers.length) {
+          const [dns, upnp, fing] = await Promise.allSettled([
+            localSetup ? (options.detectAdvertisedTypes || detectAdvertisedTypes)(address, scanPeers) : [],
+            localSetup ? (options.detectUpnpTypes || detectUpnpTypes)(address, scanPeers) : [],
+            fingConfig ? fingEvidence(fingConfig, scanPeers) : null,
+          ]);
+          if (closing || access.session(token, engine.state())?.role !== 'owner') {
+            throw failure(401, 'سجّل الدخول إلى حساب المالك.');
+          }
+          const accepted = (entries) => entries.filter((entry) =>
+            DEVICE_TYPES.includes(entry.type) && eligible.get(entry.address) === entry.mac);
+          if (localSetup) {
+            const dnsTypes = dns.status === 'fulfilled' ? accepted(dns.value) : [];
+            const upnpTypes = upnp.status === 'fulfilled' ? accepted(upnp.value) : [];
+            dnsMatches = dnsTypes.length;
+            upnpMatches = upnpTypes.length;
+            const types = new Map();
+            for (const entry of [...dnsTypes, ...upnpTypes]) {
+              if (!types.has(entry.mac)) types.set(entry.mac, { ...entry, source: 'network' });
+              else if (types.get(entry.mac).type !== entry.type) types.set(entry.mac, { address: entry.address, type: null });
+            }
+            localMatches = [...types.values()].filter((entry) => entry.type).length;
+            advertisedInventory = { binding: observedPeers.binding, capturedAt: Date.now(), devices: types };
+          }
+          if (fingConfig) {
+            const reading = fing.status === 'fulfilled' ? fing.value : null;
+            fingStatus = reading?.status ?? 'unavailable';
+            fingReadAt = fingStatus === 'ready' ? Date.now() : null;
+            fingInventory = fingReadAt ? { binding: observedPeers.binding, capturedAt: fingReadAt,
+              devices: new Map(accepted(reading.devices).map((entry) => [entry.mac, { ...entry, source: 'fing' }])) } : null;
+          }
+        }
+        const refreshed = presentState(actor);
+        const listed = refreshed.deviceInventory?.devices || refreshed.discovered;
+        result = { deviceCount: listed.length, identifiedCount: listed.filter((device) => device.userType || device.type).length,
+          typeScan: { at: Date.now(), localSetup, fingAllowed, connected: refreshed.deviceInventory
+            ? listed.filter((device) => device.presence === 'connected').length : refreshed.discovered.length,
+            routerAddresses: currentPeers.length, eligible: scanPeers.length, dnsMatches, upnpMatches, localMatches,
+            fingStatus, fingReadAt, fingMatches: fingReadAt ? listed.filter((device) => !device.userType && device.typeSource === 'fing').length : 0 } };
+      } else if (action === 'backup.resume') backup.resume();
+      else if (action === 'wifi.events.clear') presence.erase();
+      else if (action === 'push.subscribe') {
+        if (!secureRequest) throw failure(403, 'فعّل الإشعارات من رابط FamilyNito الآمن.');
+        notifications.subscribe(actor, token, fields.subscription);
+      } else if (action === 'push.unsubscribe') notifications.unsubscribe(actor, fields.endpoint);
+      else if (action === 'grant.create') result = { invite: access.createInvite('delegate', fields, model) };
+      else if (action === 'pair.create') {
+        if (!['owner', 'child'].includes(fields.kind)) throw failure(400, 'نوع الاقتران غير صالح.');
+        result = { invite: access.createInvite(fields.kind, fields, engine.state()) };
+      } else if (action === 'grant.revoke') access.revokeGrant(fields.id);
+      else if (CHAT.has(action)) result = communication.act(action, fields, actor, model.people, undefined, model.settings.timezone);
+      else if (action === 'request.decide') result = engine.act(action, {
+        ...fields, preventTimedApproval: !network.ready || network.capabilities.autonomousExpiry !== true,
+      }, actor) || {};
+      else if (action !== 'network.refresh') result = engine.act(action, fields, actor) || {};
+      if (action === 'device.wifiAlert' || (action === 'device.assign' && result.assignmentVersion)) {
+        const id = Number(fields.id);
+        wifiArmed.delete(id);
+        presence.forget(id);
+        if (action === 'device.assign') notifications.releaseDevice(id);
+      }
+      if (action === 'person.remove') {
+        access.revokeDeletedPerson(result.id, result.reassignedDeviceIds);
+        communication.removePerson(result.id);
+        for (const deviceId of result.reassignedDeviceIds) {
+          notifications.releaseDevice(deviceId);
+          wifiArmed.delete(deviceId);
+          presence.forget(deviceId);
+        }
+      }
+      if (!result.duplicate && action === 'chat.urgent') dispatch('owner', 'urgent', 'وصل طلب مساعدة عائلية. افتح FamilyNito للاطلاع.');
+      if (!result.duplicate && action === 'chat.send') {
+        if (actor.role === 'child') dispatch('owner', 'chat', 'وصلت رسالة عائلية جديدة.');
+        else for (const device of model.devices.filter((d) => d.p === fields.personId)) {
+          dispatch(`child:${device.id}`, 'chat', 'وصلتك رسالة من ولي الأمر.');
+        }
+      }
+      if (!result.duplicate && action === 'request.create') dispatch('owner', 'request', 'وصل طلب سماح جديد بالإنترنت.');
+      if (!result.stale && action === 'request.decide') {
+        const request = model.requests.find((q) => q.id === Number(fields.id));
+        if (request) dispatch(`child:${request.d}`, 'request', 'وصل قرار ولي الأمر على طلب السماح.');
+      }
+      const needsNetwork = EFFECTS.has(action) && (!CONTENT_CHANGES.has(action) || network.capabilities.contentPolicy || network.content);
+      const restored = action === 'network.refresh' && await restoreRouter();
+      const enforcement = restored ? { confirmed: 0, failed: 0, connected: true }
+        : needsNetwork ? await reconcile() : undefined;
+      return send(res, 200, { ...result, enforcement, state: presentState(actor) });
+    };
+    // Session checks and chat are local and do not change the router policy or device assignment.
+    if (name === '/api/logout' || (name === '/api/action' && (CHAT.has(action) || PUSH.has(action) || ROUTER_CHECKS.has(action)))) {
+      return handleAction();
+    }
+    await serialize(handleAction);
+  }
+
+  const handler = (req, res, home) => route(req, res, home).catch((error) => {
+    if (res.headersSent || res.destroyed) return;
+    const status = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return send(res, status, { error: status === 500 ? 'تعذر إتمام الطلب.' : error.message, code: status < 500 ? error.code : undefined });
+  });
+  const server = secure ? https.createServer({ ...tls, minVersion: 'TLSv1.2' }, handler) : http.createServer(handler);
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  const homeListeners = new Set();
+
+  function refreshMobileLinks() {
+    const homeUrl = homeService?.configuration.origin.origin;
+    remoteMobileUrl = (tailnet || (secure ? website : null))?.origin;
+    mobileUrl = homeUrl || remoteMobileUrl;
+    mobileQrImages.clear();
+    if (homeUrl) homeAccess = { ready: true, ...(remoteMobileUrl && { remoteUrl: remoteMobileUrl }) };
+    const subject = remoteMobileUrl || homeUrl;
+    if (notifications.subject !== subject) notifications = new Notifications(db, subject, options.pushProvider);
+  }
+
+  async function activateHome(configuration) {
+    const previous = homeService;
+    const tlsOptions = { ...configuration.tls, minVersion: 'TLSv1.2' };
+    if (previous?.configuration.address === configuration.address) {
+      previous.listener.setSecureContext(tlsOptions);
+      previous.configuration = configuration;
+      refreshMobileLinks();
+      return;
+    }
+    const next = { configuration };
+    try {
+      next.listener = https.createServer(tlsOptions, (req, res) => handler(req, res, next.configuration));
+    } catch {
+      throw failure(503, 'تعذّر فتح شهادة رابط البيت. شغّل إعداد الربط المحلي مجددًا.');
+    }
+    const { listener } = next;
+    listener.requestTimeout = server.requestTimeout;
+    listener.headersTimeout = server.headersTimeout;
+    await new Promise((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(HOME_PORT, configuration.address, () => {
+        listener.removeListener('error', reject);
+        resolve();
+      });
+    }).catch(() => { throw failure(503, 'تعذّر فتح رابط البيت على عنوان الكمبيوتر. تأكد من اتصال ويندوز بشبكة البيت.'); });
+    homeListeners.add(listener);
+    listener.once('close', () => homeListeners.delete(listener));
+    if (closing) { listener.close(); return; }
+    homeService = next;
+    refreshMobileLinks();
+    if (previous) previous.listener.close();
+  }
+
+  if (initialHome) server.once('listening', () => {
+    startupHome = activateHome(initialHome).catch((error) => {
+      homeAccess = { ready: false, message: error.status ? error.message : 'تعذر تشغيل رابط البيت.' };
+    });
+  });
+  if (routerService?.configured()) server.once('listening', () => { serialize(restoreRouter).catch(() => {}); });
+  server.once('listening', () => { void windowsFilter.refresh(); });
+  const dnsTimer = setInterval(() => {
+    if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
+  }, 6000);
+  dnsTimer.unref();
+  const timer = setInterval(() => {
+    if (tickPending) return;
+    tickPending = true;
+    serialize(async () => {
+      communication.expire();
+      await reconcile();
+    }).catch(() => {}).finally(() => { tickPending = false; });
+  }, 8000);
+  timer.unref();
+  const closed = new Promise((resolve) => server.once('close', resolve)).then(async () => {
+    closing = true;
+    setupAbort?.abort();
+    clearInterval(timer);
+    clearInterval(dnsTimer);
+    await windowsFilter.close();
+    await routerService?.close();
+    await startupHome;
+    await Promise.all([...homeListeners].map((listener) => new Promise((resolve) => listener.close(resolve))));
+    await updates;
+    await Promise.allSettled(deliveries);
+    db.close();
+  });
+  return { server, closed, engine, access, bind, port: Number(website.port || (secure ? 443 : 80)) };
+}
+
+function optionsFromEnvironment() {
+  const env = process.env;
+  const directory = env.FAMILYNITO_DATA || path.join(env.LOCALAPPDATA || env.HOME || __dirname, 'FamilyNito');
+  const password = env.FAMILYNITO_OWNER_PASSWORD || undefined;
+  const origin = env.FAMILYNITO_URL || 'http://127.0.0.1:8817';
+  const bind = env.FAMILYNITO_BIND || '127.0.0.1';
+  const tls = env.FAMILYNITO_TLS_CERT && env.FAMILYNITO_TLS_KEY ? {
+    cert: fs.readFileSync(env.FAMILYNITO_TLS_CERT), key: fs.readFileSync(env.FAMILYNITO_TLS_KEY),
+  } : null;
+  const gatewayConfig = env.FAMILYNITO_GATEWAY ? {
+    url: env.FAMILYNITO_GATEWAY, password: env.FAMILYNITO_GATEWAY_PASSWORD,
+    protectedMacs: (env.FAMILYNITO_PROTECTED_MACS || '').split(',').filter(Boolean),
+    ca: env.FAMILYNITO_GATEWAY_CA ? fs.readFileSync(env.FAMILYNITO_GATEWAY_CA) : undefined,
+  } : undefined;
+  let homeAccess, homeAccessError;
+  try { homeAccess = configuredHomeAccess(directory); }
+  catch { homeAccessError = 'تعذر قراءة شهادة رابط البيت. شغّل إعداد ربط الجوال داخل البيت مجددًا.'; }
+  const configurePhone = process.platform === 'win32' && new URL(origin).origin === 'http://127.0.0.1:8817' && bind === '127.0.0.1'
+    ? (mode, signal, firewall) => configureWindowsPhone(directory, mode, signal, firewall) : undefined;
+  return { directory, origin, bind, tls, gatewayConfig, password, homeAccess, homeAccessError, configurePhone,
+    windowsFilter: { available: process.platform === 'win32' },
+    phoneOrigin: configuredPhoneOrigin(directory, env) };
+}
+
+if (require.main === module) {
+  try {
+    const options = optionsFromEnvironment();
+    const { server, bind, port } = start(options);
+    server.on('error', (error) => {
+      const message = error.code === 'EADDRINUSE'
+        ? 'العنوان المحلي مستخدم. أغلق نافذة FamilyNito السابقة ثم افتح النسخة من قائمة ابدأ.'
+        : 'تعذر بدء الاستماع على العنوان المعتمد.';
+      process.stderr.write(`${message}\n`);
+      process.exitCode = 1;
+    });
+    server.listen(port, bind, () => {
+      process.stdout.write(`FamilyNito ${options.origin}\n`);
+      if (process.argv.includes('--managed')) {
+        // The Windows launcher closes this pipe on Stop or if its process exits.
+        process.stdin.once('end', () => server.close());
+        process.stdin.resume();
+      }
+      if (process.platform === 'win32' && process.argv.includes('--open')) {
+        const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
+        const browser = spawn(shell, ['url.dll,FileProtocolHandler', new URL(options.origin).href], { windowsHide: true, stdio: 'ignore' });
+        browser.on('error', () => process.stderr.write('افتح عنوان FamilyNito من المتصفح.\n'));
+        browser.unref();
+      }
+    });
+    for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());
+  } catch (error) {
+    process.stderr.write(`${error.status ? error.message : 'تعذر بدء FamilyNito. تحقق من إعدادات الخادم.'}\n`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { start };

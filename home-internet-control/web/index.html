@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6f2">
+  <title>مواعيد النت</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">⌂</span><strong>مواعيد النت</strong></div>
+      <div class="top-actions" id="admin-actions" hidden>
+        <button id="phone-button" class="secondary" type="button">مشاركة الجوال</button>
+        <button id="router-button" class="secondary" type="button">إدارة الراوتر</button>
+      </div>
+      <button id="save-phone" class="secondary" type="button" hidden>حفظ على الشاشة الرئيسية</button>
+    </header>
+    <section class="hero">
+      <div id="router-status" class="network"><span aria-hidden="true"></span><b>جارٍ قراءة الراوتر</b></div>
+      <h1>التحكم بإنترنت البيت</h1>
+      <p>حدّد أوقات الدراسة والراحة لكل جهاز.</p>
+      <div class="orbit" aria-hidden="true"><div></div><div></div><div></div></div>
+    </section>
+    <p role="status" id="notice" class="notice" hidden></p>
+    <section aria-labelledby="devices-heading">
+      <div class="section-head">
+        <div><h2 id="devices-heading">الأجهزة</h2><p id="count">جارٍ التحميل…</p></div>
+        <button id="refresh" type="button" class="secondary">تحديث القائمة</button>
+      </div>
+      <div id="devices" class="devices"></div>
+      <p id="empty" class="empty" hidden>ستظهر هنا أجهزة الشبكة عندما يتعرّف عليها الراوتر.</p>
+    </section>
+  </main>
+  <dialog id="save-phone-dialog" aria-labelledby="save-phone-title">
+    <header class="dialog-head"><h2 id="save-phone-title">حفظ الاختصار على الجوال</h2><button class="icon-button" type="button" data-close aria-label="إغلاق">×</button></header>
+    <p class="router-details"><strong>iPhone</strong> · افتح الصفحة في Safari، ثم اضغط «مشاركة» واختر «إضافة إلى الشاشة الرئيسية».</p>
+    <p class="router-details"><strong>Android</strong> · افتح قائمة المتصفح واختر «إضافة إلى الشاشة الرئيسية».</p>
+  </dialog>
+  <dialog id="editor" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <header class="dialog-head"><h2 id="edit-title">إعدادات الجهاز</h2><button class="icon-button" type="button" data-close aria-label="إغلاق">×</button></header>
+      <label class="field">اسم الجهاز<input id="device-name" maxlength="60" autocomplete="off" placeholder="مثال، آيباد خالد"></label>
+      <div id="schedule-fields">
+        <div class="section-head dialog-section"><div><h3>فترات قطع الإنترنت</h3><p>تتكرر أسبوعيًا حسب ساعة الراوتر.</p></div></div>
+        <div id="periods"></div>
+        <button class="secondary add" id="add-period" type="button">＋ إضافة فترة</button>
+      </div>
+      <p class="form-error" id="edit-error" role="alert"></p>
+      <button type="submit" class="primary wide">حفظ الإعدادات</button>
+    </form>
+  </dialog>
+  <dialog id="phone-dialog" aria-labelledby="phone-title">
+    <header class="dialog-head"><h2 id="phone-title">مشاركة الجوال</h2><button class="icon-button" type="button" data-close aria-label="إغلاق">×</button></header>
+    <section id="owner-phone-section" class="dialog-section" aria-labelledby="owner-phone-title" hidden>
+      <h3 id="owner-phone-title">رابط المالك</h3>
+      <p class="router-details">وصّل جوالك بشبكة راوتر OpenWrt وثبّت شهادة الاتصال من صفحة الإعداد. افتح الرابط وسجّل باسم <code>admin</code> وكلمة مرور إدارة «مواعيد النت». بعدها تقدر تضيف الصفحة إلى الشاشة الرئيسية.</p>
+      <label class="field">رابط إدارة المالك<input id="owner-phone-url" dir="ltr" readonly></label>
+      <button id="copy-owner-url" class="secondary wide" type="button">نسخ رابط المالك</button>
+      <p id="owner-phone-status" class="router-details" role="status" hidden></p>
+    </section>
+    <section class="dialog-section" aria-labelledby="delegated-phone-title">
+      <h3 id="delegated-phone-title">رابط القطع والإرجاع</h3>
+      <p id="phone-help" class="router-details">حساب الجوال يعرض الأجهزة ويتيح إيقاف الإنترنت وإعادته.</p>
+      <label class="field">رابط الجوال<input id="phone-url" dir="ltr" readonly></label>
+      <button id="copy-url" class="secondary wide" type="button">نسخ الرابط</button>
+      <p id="phone-status" class="router-details" role="status"></p>
+      <section id="phone-credentials" hidden aria-label="بيانات دخول الجوال">
+        <p>اسم المستخدم <code>phone</code></p>
+        <label class="field">كلمة مرور الجوال<input id="phone-password" dir="ltr" readonly></label>
+        <p class="help">تظهر كلمة المرور هنا عند إصدارها. احفظها وأرسلها للمالك بصورة خاصة.</p>
+      </section>
+      <p class="form-error" id="phone-error" role="alert"></p>
+      <div class="device-actions">
+        <button id="phone-grant" class="primary" type="button">منح الصلاحية</button>
+        <button id="phone-revoke" class="secondary" type="button">إلغاء الصلاحية</button>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="router-dialog" aria-labelledby="router-title">
+    <header class="dialog-head"><h2 id="router-title">إدارة الراوتر</h2><button class="icon-button" type="button" data-close aria-label="إغلاق">×</button></header>
+    <p id="detected-router" class="router-details" role="status">جارٍ التحقق من الراوتر</p>
+    <button id="detect" class="secondary wide" type="button">اكتشاف الراوتر</button>
+    <form id="router-form">
+      <label class="field" for="router-address">عنوان الراوتر البديل</label>
+      <input id="router-address" type="text" dir="ltr" inputmode="url" placeholder="192.168.1.1" autocomplete="off" spellcheck="false" required>
+      <p class="help">استخدم عنوان صفحة «مواعيد النت» على الراوتر الجديد، أو عنوان صفحة الإدارة الأصلية.</p>
+      <p class="form-error" id="router-error" role="alert"></p>
+      <button class="primary wide" type="submit">حفظ العنوان وفتحه</button>
+    </form>
+  </dialog>
+</body>
+</html>

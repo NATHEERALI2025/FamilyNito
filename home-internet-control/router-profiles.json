@@ -1,0 +1,6 @@
+[
+  {"model":"H138-380","vendor":"GHTelcom","revision":"","status":"supportedConnector","sourceUrl":"https://www.ghtelcom.com/support/","aliases":["DBG H138-380","Huawei H138-380"]},
+  {"model":"B315s-936","vendor":"Huawei","revision":"","status":"supportedConnector","sourceUrl":"","aliases":["Huawei B315s-936"]},
+  {"model":"H168-383","vendor":"Brovi / ZOWEE","revision":"","status":"identificationOnly","sourceUrl":"","aliases":["Brovi H168-383","ZOWEE H168-383"]},
+  {"model":"B535-932a","vendor":"Huawei","revision":"","status":"identificationOnly","sourceUrl":"","aliases":["Huawei B535-932a"]}
+]

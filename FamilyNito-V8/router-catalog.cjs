@@ -1,0 +1,100 @@
+'use strict';
+
+// This offline catalog reports compatibility. It never establishes a live router's
+// identity, grants control, or substitutes a guessed address for a detected gateway.
+const AX3_GUIDE = 'https://consumer.huawei.com/sa-en/support/content/en-us15934919/';
+const AX3_STEPS = [
+    'اتصل بشبكة الراوتر من كمبيوتر البيت.',
+    'افتح صفحة إدارة هواوي. العنوان المعتاد ‎192.168.3.1‎، ويمكن أن يختلف عن عنوان الراوتر الحالي.',
+    'أدخل كلمة مرور الإدارة في صفحة هواوي، ثم افتح «إدارة الأجهزة» (Manage Device).',
+    'اختر جهاز الواي فاي المقصود وأوقف مفتاح «الوصول إلى الإنترنت» إن ظهر. فعِّل المفتاح نفسه للإرجاع.',
+];
+
+const ROUTERS = [
+    {
+        id: 'huawei-ws7100-v2', name: 'Huawei WiFi AX3 — WS7100 V2', model: 'WS7100 V2', manufacturer: 'Huawei',
+        status: 'vendorPage', details: 'تتوفر إدارة هذا الراوتر من صفحة هواوي المحلية. موصل FamilyNito غير متحقق لهذا الإصدار.',
+        steps: AX3_STEPS, defaultAddress: '192.168.3.1', sourceUrl: AX3_GUIDE,
+        labels: ['WS7100 V2', 'WS7100-V2', 'WS7100V2', 'Huawei WS7100 V2', 'Huawei WS7100-V2',
+            'Huawei WiFi AX3 WS7100 V2', 'Huawei WiFi AX3 (WS7100 V2)'],
+    },
+    {
+        id: 'huawei-ax3-family', name: 'Huawei WiFi AX3', model: 'AX3', manufacturer: 'Huawei', status: 'vendorPage',
+        details: 'الاسم يشير إلى عائلة AX3. راجع رقم الموديل وإصدار العتاد على الملصق لتحديد النسخة.',
+        steps: AX3_STEPS, defaultAddress: '192.168.3.1', sourceUrl: AX3_GUIDE,
+        labels: ['AX3', 'WiFi AX3', 'Huawei AX3', 'Huawei WiFi AX3', 'WS7100', 'Huawei WS7100'], confidence: 'family',
+    },
+    {
+        id: 'huawei-b315s-936', name: 'Huawei B315s-936', model: 'B315s-936', manufacturer: 'Huawei',
+        status: 'connector', details: 'للموديل موصل للقطع والإرجاع. الجاهزية تتأكد بعد ربط النسخة المثبّتة وقراءة الأجهزة بنجاح.',
+        steps: ['اتصل بشبكة الراوتر المقصود.', 'شغّل مسار الربط للموديل، وأدخل كلمة مرور الإدارة داخل نافذة الإعداد المحلية.', 'تحقق من ظهور الأجهزة قبل استخدام القطع والإرجاع.'],
+        defaultAddress: '192.168.8.1', sourceUrl: 'https://consumer.huawei.com/ae-en/support/content/en-us00792459/',
+        labels: ['B315s-936', 'Huawei B315s-936', 'Huawei 4G Router B315s-936'],
+    },
+    {
+        id: 'ghtelcom-h138-380', name: 'GHTelcom H138-380', model: 'H138-380', manufacturer: 'GHTelcom',
+        status: 'connector', details: 'للموديل موصل للقطع والإرجاع. حالة الربط تعتمد على نسخة البرنامج الثابت واستجابة الراوتر الفعلي.',
+        steps: ['اتصل بشبكة الراوتر المقصود.', 'استخدم عنوان البوابة الذي يظهر في جهازك أو عنوان الملصق.', 'شغّل مسار الربط وأدخل كلمة مرور الإدارة محليًا، ثم اختبر ظهور الأجهزة.'],
+        defaultAddress: null, sourceUrl: 'https://www.ghtelcom.com/support/',
+        labels: ['H138-380', 'GHTelcom H138-380', 'DBG H138-380', 'Huawei H138-380', 'Huawei 5G CPE Pro 3 H138-380'],
+    },
+    {
+        id: 'brovi-h168-383', name: 'Brovi / ZOWEE H168-383', model: 'H168-383', manufacturer: 'Brovi / ZOWEE',
+        status: 'unknown', details: 'الموديل معروف في الدليل. لم يُتحقق من موصل تحكم لهذا الموديل.',
+        steps: ['استخدم عنوان البوابة الذي يظهر في جهازك، أو راجع ملصق الراوتر وواجهة إدارته.'],
+        defaultAddress: null, sourceUrl: null, labels: ['H168-383', 'Brovi H168-383', 'ZOWEE H168-383'],
+    },
+    {
+        id: 'huawei-b535-932a', name: 'Huawei B535-932a', model: 'B535-932a', manufacturer: 'Huawei',
+        status: 'unknown', details: 'الموديل معروف في الدليل. لم يُتحقق من موصل تحكم لهذا الموديل.',
+        steps: ['استخدم عنوان البوابة الذي يظهر في جهازك، أو راجع ملصق الراوتر وواجهة إدارته.'],
+        defaultAddress: null, sourceUrl: null, labels: ['B535-932a', 'Huawei B535-932a'],
+    },
+];
+
+const OPENWRT = {
+    id: 'openwrt', name: 'OpenWrt', model: 'OpenWrt', manufacturer: null, status: 'unknown',
+    details: 'يلزم التحقق من أن الراوتر يشغّل OpenWrt مع firewall4 قبل تركيب الموصل.',
+    steps: ['تحقق من النظام المثبّت وإصدار العتاد من صفحة إدارة الراوتر.', 'بعد تأكيد OpenWrt وfirewall4، استخدم مسار إعداد الموصل المحلي.'],
+    defaultAddress: null, sourceUrl: 'https://openwrt.org/supported_devices', confidence: 'unverified',
+};
+
+const UNKNOWN = {
+    id: 'unknown', name: 'راوتر غير معروف', model: null, manufacturer: null, status: 'unknown',
+    details: 'لم يطابق الاسم موديلًا محددًا في الدليل. الشركة أو عنوان IP وحده لا يحدد الموديل.',
+    steps: ['ابحث عن رقم الموديل وإصدار العتاد على ملصق الراوتر أو في صفحة إدارته.'],
+    defaultAddress: null, sourceUrl: null, confidence: 'unverified',
+};
+
+function identityKey(text) {
+    if (typeof text !== 'string' || text.length > 160) return '';
+    return text.normalize('NFKC').toLowerCase().trim()
+        .replace(/[‐‑‒–—−]/gu, '-')
+        .replace(/\s*-\s*/gu, '-')
+        .replace(/\s+/gu, ' ');
+}
+
+function publicEntry(entry, verified = false) {
+    const { labels, steps, confidence = 'exact', ...fields } = entry;
+    return { ...fields, steps: [...steps], verified, confidence };
+}
+
+const IDENTITIES = new Map(ROUTERS.flatMap(entry => entry.labels.map(label => [identityKey(label), entry])));
+
+function catalogEntries() {
+    return [...ROUTERS.map(entry => publicEntry(entry)), publicEntry(OPENWRT)];
+}
+
+function identifyRouter(text, { verifiedOpenWrt = false } = {}) {
+    if (verifiedOpenWrt === true) {
+        return publicEntry({ ...OPENWRT, status: 'connector', confidence: 'firmware',
+            details: 'تم التحقق من نظام OpenWrt مع firewall4. تأكد من اكتمال إعداد الموصل قبل التحكم.' }, true);
+    }
+    const key = identityKey(text);
+    const entry = IDENTITIES.get(key);
+    if (entry) return publicEntry(entry);
+    if (/^openwrt(?: [\da-z.\-]+)?$/u.test(key) || key === 'luci' || key === 'openwrt-luci') return publicEntry(OPENWRT);
+    return publicEntry(UNKNOWN);
+}
+
+module.exports = { catalogEntries, identifyRouter };

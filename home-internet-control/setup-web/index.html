@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إعداد مواعيد النت</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/setup.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top"><div class="brand"><span class="brand-icon" aria-hidden="true">⌂</span><strong>مواعيد النت</strong></div></header>
+    <section class="hero">
+      <h1>إعداد مواعيد النت</h1>
+      <p>يتعرّف مواعيد النت على الراوتر ويجهّز صفحة التحكم بعد الربط.</p>
+      <div class="orbit" aria-hidden="true"><div></div><div></div><div></div></div>
+    </section>
+    <section aria-labelledby="router-heading">
+      <div class="section-head"><h2 id="router-heading">ربط الراوتر</h2></div>
+      <form id="install-form" class="device router-form" method="post" autocomplete="off" novalidate>
+        <div>
+          <div id="huawei-settings" hidden>
+            <label class="field">اسم مستخدم إدارة الراوتر<input id="router-username" dir="ltr" value="admin" autocomplete="off" spellcheck="false"></label>
+            <label class="field">كلمة مرور إدارة الراوتر<input id="router-password" type="password" dir="ltr" autocomplete="off" aria-describedby="credentials-help"></label>
+            <p class="help" id="credentials-help">استخدم كلمة المرور التي تدخل بها إلى صفحة إدارة الراوتر.</p>
+          </div>
+          <details id="manual-settings">
+            <summary>إعدادات الربط اليدوي</summary>
+            <label class="field">عنوان الراوتر<input id="router-ip" dir="ltr" inputmode="decimal" placeholder="192.168.1.1" autocomplete="off"></label>
+            <label class="field">الموديل المكتوب على ملصق الراوتر<input id="expected-model" dir="ltr" maxlength="40" placeholder="B315s-936" autocomplete="off"></label>
+            <label class="field">منفذ SSH لراوتر OpenWrt<input id="ssh-port" type="number" dir="ltr" min="1" max="65535" value="22" required></label>
+            <div id="remote-settings" hidden>
+              <label class="field">اسم المضيف للتحكم من خارج البيت<input id="public-host" dir="ltr" inputmode="url" maxlength="253" placeholder="control.example.com" autocomplete="off"></label>
+              <p class="help">أدخل الاسم الذي ربطته بقناة Cloudflare Tunnel أو اتركه فارغًا للتحكم من الكمبيوتر.</p>
+            </div>
+            <p class="help" id="gateway-help">إذا كنت تستخدم راوتر إدارة خلف المودم، أدخل عنوان راوتر الإدارة هنا.</p>
+            <div class="device-actions">
+              <button id="discover" class="secondary" type="button">فحص الراوتر</button>
+              <button id="diagnose" class="secondary" type="button">تقرير التوافق</button>
+            </div>
+          </details>
+        </div>
+        <div class="device-actions">
+          <button id="install" class="primary" type="submit" disabled>ربط الراوتر</button>
+          <button id="stop" class="secondary" type="button" hidden>إيقاف الربط</button>
+        </div>
+      </form>
+      <p class="notice" id="router-status" role="status" hidden></p>
+      <p class="help" id="router-network" hidden></p>
+      <p class="notice" id="model-match" role="status" hidden></p>
+      <section id="compatibility" class="compatibility" aria-labelledby="compatibility-title" hidden>
+        <h3 id="compatibility-title">نتيجة فحص التوافق</h3>
+        <dl>
+          <dt>هوية الراوتر</dt><dd id="compat-model"></dd>
+          <dt>مصدر الهوية</dt><dd id="compat-source"></dd>
+          <dt>صفحة الإدارة</dt><dd id="compat-web"></dd>
+          <dt>اتصال SSH</dt><dd id="compat-ssh"></dd>
+        </dl>
+      </section>
+      <div id="router-fallback" hidden>
+        <a class="secondary" id="native-admin" target="_blank" rel="noopener noreferrer">فتح صفحة الراوتر</a>
+      </div>
+      <p id="catalog-assist" class="help" hidden><a href="#catalog-heading">ابحث عن هذا الموديل في دليل التوافق</a></p>
+      <p class="notice" id="status" role="status" hidden></p>
+    </section>
+    <section id="handoff" aria-labelledby="handoff-heading" hidden>
+      <div class="section-head"><h2 id="handoff-heading">فتح صفحة التحكم على الجوال</h2></div>
+      <ol class="device-copy">
+        <li id="certificate-step">نزّل شهادة الاتصال وثبّتها على الكمبيوتر وجوال المالك. تأكد من تطابق بصمتها مع البصمة الظاهرة في نافذة التركيب.</li>
+        <li id="admin-login-step">افتح رابط الإدارة من الكمبيوتر أو جوال المالك على شبكة OpenWrt. سجّل باسم <code>admin</code> وكلمة المرور التي ظهرت في نافذة التركيب أول مرة.</li>
+        <li id="local-admin-step" hidden>تفتح صفحة الإدارة من هذا الجهاز مباشرة بعد ربط المودم.</li>
+        <li id="phone-step">لإتاحة القطع والإرجاع من حساب جوال منفصل، اختر «مشاركة الجوال» ثم «منح الصلاحية».</li>
+      </ol>
+      <div class="device-actions">
+        <a class="secondary" id="download" href="/certificate">تنزيل شهادة الاتصال</a>
+        <a class="primary" id="open-admin">فتح صفحة الإدارة</a>
+      </div>
+      <p class="help" id="main-status" role="status"></p>
+      <p class="help" id="huawei-handoff" hidden>خدمة الربط تعمل في الخلفية. خلّ الكمبيوتر متصلًا بالراوتر أثناء استخدام الصفحة.</p>
+    </section>
+    <section aria-labelledby="catalog-heading">
+      <div class="section-head"><h2 id="catalog-heading">دليل توافق الراوترات</h2></div>
+      <form id="catalog-form" class="device" method="post" autocomplete="off">
+        <div>
+          <label class="field">موديل الراوتر وإصداره<input id="catalog-query" dir="auto" minlength="2" maxlength="120" required placeholder="مثل H138-380 أو Archer C7 v5" aria-describedby="catalog-help"></label>
+          <p class="help" id="catalog-help">يبحث في الدليل المدمج ويقترح الموديلات الأقرب بدون اتصال بالإنترنت.</p>
+        </div>
+        <div class="device-actions">
+          <button id="catalog-search" class="secondary" type="submit" aria-controls="catalog-results">بحث في الدليل</button>
+        </div>
+      </form>
+      <p class="notice" id="catalog-status" role="status" hidden></p>
+      <div class="devices" id="catalog-results" role="list" hidden></div>
+    </section>
+    <footer>بعد ربط OpenWrt، يستمر التحكم من الجوال على شبكة البيت حتى بعد إطفاء الكمبيوتر.</footer>
+  </main>
+</body>
+</html>
