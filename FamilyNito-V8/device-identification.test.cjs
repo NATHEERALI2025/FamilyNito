@@ -7,7 +7,7 @@ const { detectedType, matchInventoryPeer } = require('./device-identification.cj
 test('device recognition uses positive model or category evidence and declines generic or conflicting signals', () => {
   assert.deepEqual(detectedType({ name: 'HONOR' }), {});
   assert.deepEqual(detectedType({ name: 'HONOR', modelHints: ['unknown', 'HONOR 200 Pro'] }), { type: 'جوال', typeSource: 'model' });
-  assert.deepEqual(detectedType({ name: 'HONOR MagicBook X 14' }), { type: 'كمبيوتر', typeSource: 'name' });
+  assert.deepEqual(detectedType({ name: 'HONOR MagicBook X 14' }), { type: 'لابتوب', typeSource: 'name' });
   assert.deepEqual(detectedType({ name: 'iPad14,3' }), { type: 'آيباد', typeSource: 'name' });
   assert.deepEqual(detectedType({ name: 'PS5-Controller' }), {});
   assert.deepEqual(detectedType({ name: 'Fire TV Stick' }), { type: 'جهاز بث', typeSource: 'name' });

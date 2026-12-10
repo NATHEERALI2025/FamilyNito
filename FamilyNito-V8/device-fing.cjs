@@ -10,7 +10,7 @@ const TIMEOUT_MS = 2000;
 const MAX_BYTES = 1024 * 1024;
 const MAX_DEVICES = 4096;
 const CATEGORIES = new Map([
-  ['MOBILE', 'جوال'], ['TABLET', 'لوحي'], ['COMPUTER', 'كمبيوتر'], ['LAPTOP', 'كمبيوتر'], ['DESKTOP', 'كمبيوتر'],
+  ['MOBILE', 'جوال'], ['TABLET', 'لوحي'], ['COMPUTER', 'كمبيوتر'], ['LAPTOP', 'لابتوب'], ['DESKTOP', 'كمبيوتر'],
   ['TELEVISION', 'تلفزيون'], ['GAME_CONSOLE', 'ألعاب'], ['STREAMING_DONGLE', 'جهاز بث'], ['PRINTER', 'طابعة'],
   ['IP_CAMERA', 'كاميرا'], ['SMART_WATCH', 'ساعة ذكية'], ['ROUTER', 'راوتر'],
 ]);

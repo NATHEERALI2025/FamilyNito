@@ -4,11 +4,11 @@ const { isIPv4 } = require('node:net');
 const { networkInterfaces } = require('node:os');
 
 const DEVICE_TYPES = ['جوال', 'لوحي', 'كمبيوتر', 'ألعاب', 'تلفزيون', 'أخرى', 'آيباد', 'طابعة', 'بلايستيشن',
-  'جهاز بث', 'كاميرا', 'سماعة', 'ساعة ذكية', 'راوتر'];
+  'جهاز بث', 'كاميرا', 'سماعة', 'ساعة ذكية', 'راوتر', 'لابتوب'];
 const HINTS = new Map([
   ['phone', 'جوال'], ['mobile phone', 'جوال'], ['smartphone', 'جوال'], ['iphone', 'جوال'],
   ['smart phone', 'جوال'], ['cell phone', 'جوال'], ['handset', 'جوال'], ['android phone', 'جوال'],
-  ['tablet', 'لوحي'], ['ipad', 'آيباد'], ['computer', 'كمبيوتر'], ['pc', 'كمبيوتر'], ['laptop', 'كمبيوتر'],
+  ['tablet', 'لوحي'], ['ipad', 'آيباد'], ['computer', 'كمبيوتر'], ['pc', 'كمبيوتر'], ['laptop', 'لابتوب'], ['notebook', 'لابتوب'],
   ['television', 'تلفزيون'], ['smart tv', 'تلفزيون'], ['tv', 'تلفزيون'], ['printer', 'طابعة'],
   ['playstation', 'بلايستيشن'], ['game console', 'ألعاب'], ['gaming console', 'ألعاب'],
   ['streaming device', 'جهاز بث'], ['media streaming player', 'جهاز بث'], ['ip camera', 'كاميرا'],
@@ -24,7 +24,7 @@ const MODEL_RULES = [
   ['جوال', / (?:galaxy (?:[sa]\d{2}|z (?:fold|flip)\d*)|sm [asfmg]\d{3}[a-z0-9]{0,7}) /u],
   ['جوال', / (?:oppo reno\d{1,2}|oppo (?:find [xn]\d{1,2}|a\d{2,3}[a-z]?)|oneplus (?:nord \d{1,2}|\d{1,2})|vivo [yvx]\d{1,3}[a-z]?) /u],
   ['لوحي', / (?:galaxy tab|honor pad|magicpad\d*|redmi pad|poco pad|pixel tablet|sm [xtp]\d{3}[a-z0-9]{0,7}) /u],
-  ['كمبيوتر', / (?:macbook(?:air|pro)?\d*|chromebook|magicbook) /u],
+  ['لابتوب', / (?:macbook(?:air|pro)?\d*|chromebook|magicbook|thinkpad|ideapad|zenbook|vivobook|matebook) /u],
   ['تلفزيون', / (?:bravia|samsung smart tv|lg oled tv) /u],
   ['طابعة', / (?:laserjet|officejet|deskjet|ecotank|brother (?:mfc|dcp|hl) [a-z0-9]+) /u],
   ['بلايستيشن', / (?:playstation(?: [345])?|ps[345]|ps [345]) /u],
@@ -37,7 +37,7 @@ const MODEL_RULES = [
 ];
 const NAME_RULES = [
   ['آيباد', / (?:آيباد|ايباد) /u], ['جوال', / (?:smartphone|mobile phone|phone|جوال|هاتف|ايفون|آيفون) /u],
-  ['لوحي', / (?:tablet|لوحي) /u], ['كمبيوتر', / (?:computer|desktop|laptop|windows pc|كمبيوتر|حاسوب) /u],
+  ['لوحي', / (?:tablet|لوحي) /u], ['لابتوب', / (?:laptop|notebook|لابتوب|لاب توب) /u], ['كمبيوتر', / (?:computer|desktop|windows pc|كمبيوتر|حاسوب) /u],
   ['تلفزيون', / (?:tv|television|تلفزيون|تلفاز|شاشة ذكية) /u], ['طابعة', / (?:printer|طابعة) /u],
   ['بلايستيشن', / (?:بلايستيشن|بلاي ستيشن) /u], ['ألعاب', / (?:gaming console|game console|ألعاب) /u],
   ['كاميرا', / (?:كاميرا مراقبة|كاميرا شبكة) /u], ['راوتر', / (?:wi fi router|راوتر) /u],

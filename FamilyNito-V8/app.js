@@ -10,8 +10,8 @@ const phoneMedia = globalThis.matchMedia?.('(max-width: 850px), (hover: none) an
 const homeScreen = globalThis.FamilyNitoHomeScreen;
 const mobileViewKey = 'familynito.owner-mobile-view';
 const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة'];
-const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر'];
-const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇'];
+const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر','لابتوب'];
+const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇','💻'];
 const states = ['متاح','حجب جزئي','حجب كامل','حجب زمني'];
 const days = ['كل يوم','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const modeNames = ['عادي','نوم','مذاكرة','ترفيه'];
@@ -194,44 +194,40 @@ function quickOwnerControl() {
     : !link?.configured ? 'التحكم يحتاج ربط موصل الراوتر على كمبيوتر البيت أولًا.'
     : !link.ready ? link.status || 'موصل الراوتر غير متصل.'
     : !link.capabilities?.pause ? 'موصل الراوتر الحالي لا يتيح إيقاف الإنترنت وتشغيله للأجهزة.' : '';
-  if (unavailable) {
-    const action = state.backupReview ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary')
-      : btn('ربط الشبكات', 'mobile-section', 7, 'primary');
-    return `<section class="card quick-control" aria-label="التحكم السريع"><p role="status">${esc(unavailable)}</p><div class="tools">${action}${scan}</div></section>`;
-  }
+  const banner = unavailable ? `<div class="banner warn-banner quick-banner" role="status"><span aria-hidden="true">⚠</span><p>${esc(unavailable)}</p>${state.backupReview
+    ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary') : btn('ربط الشبكات', 'mobile-section', 7, 'primary')}</div>` : '';
   if (!devices().length) {
-    return `<section class="card quick-control" aria-label="التحكم السريع"><p>الراوتر متصل. اختر الأجهزة المكتشفة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
-      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, 'primary')}${scan}</div></section>`;
+    return `<section class="card quick-control" aria-label="التحكم السريع">${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
+      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div></section>`;
   }
-  const members = people().map((p) => ({ target: `p${p.id}`, name: p.n }));
-  if (quickScope !== 'all' && !members.some(({ target }) => target === quickScope)) quickScope = 'all';
-  const options = option('all', 'جميع الأجهزة', quickScope)
-    + members.map(({ target, name }) => option(target, name, quickScope)).join('');
-  const rows = scope(quickScope).map((d) => {
+  const restrictionOf = (d) => {
     const member = person(d.p);
-    const restriction = d.protected ? 'جهاز إدارة مستثنى'
+    return d.protected ? 'جهاز إدارة مستثنى'
       : d.verified === false ? 'التحكم غير متاح حتى يؤكّد الراوتر هوية الجهاز'
-      : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ'
-      : '';
-    return { d, restriction };
-  });
-  const group = rows.some(({ restriction }) => !restriction)
-    ? `<div class="tools quick-group-actions">${btn('تشغيل إنترنت المجموعة', 'allow', quickScope, 'primary')}${btn('إيقاف إنترنت المجموعة', 'pause', quickScope, 'danger')}</div>`
-    : '';
-  const list = rows.map(({ d, restriction }) => {
+      : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ' : '';
+  };
+  const deviceRow = (d) => {
     const result = checkDeviceState(d);
-    const title = `<strong>${esc(d.n)}</strong><small>${esc(pname(d.p))}</small>`;
-    const label = `<p class="${result.confirmed ? ['on', 'warn', 'off', 'warn'][d.state] : 'warn'}">${esc(result.name)}</p>`;
+    const restriction = restrictionOf(d);
     const target = `d${d.id}`;
-    const controls = restriction ? `<small>${esc(restriction)}</small>`
-      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل الإنترنت', 'allow', target, 'primary')}${btn('إيقاف الإنترنت', 'pause', target, 'danger')}</div>`;
-    return `<div class="device quick-device"><div>${title}${label}</div>${controls}</div>`;
-  }).join('');
-  return `<section class="card quick-control" aria-label="التحكم السريع">
-    <label for="quick-scope">الأجهزة المستهدفة</label>
-    <select id="quick-scope" data-select-scope="quick">${options}</select>
-    ${group}${scan ? `<div class="tools">${scan}</div>` : ''}<div class="quick-devices">${list || empty('لا توجد أجهزة في هذا الاختيار.')}</div>
-    </section>`;
+    const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
+    const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
+      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
+    return `<div class="device quick-device"><span class="big" aria-hidden="true">${esc(icons[types.indexOf(d.type)] || '◇')}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)}</small>${status}</div>${controls}</div>`;
+  };
+  const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
+    { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
+    .filter((b) => b.list.length);
+  const kid = ({ id, name, adult, list }) => {
+    const controllable = !unavailable && id && list.some((d) => !restrictionOf(d));
+    const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('إيقاف الكل', 'pause', id, 'danger')}</div>` : '';
+    return `<section class="kid-block"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3><small>${list.length === 1 ? 'جهاز واحد' : list.length === 2 ? 'جهازان' : `${list.length} أجهزة`}${adult ? ' • بالغ' : ''}</small></div>${actions}</header>
+      <div class="quick-devices">${list.map(deviceRow).join('')}</div></section>`;
+  };
+  const all = !unavailable && devices().some((d) => !restrictionOf(d))
+    ? `<div class="tools quick-all">${btn('تشغيل إنترنت الجميع', 'allow', 'all', 'primary')}${btn('إيقاف إنترنت الجميع', 'pause', 'all', 'danger')}</div>` : '';
+  return `<section class="quick-control" aria-label="التحكم السريع">${banner}${all}${scan ? `<div class="tools">${scan}</div>` : ''}
+    <div class="quick-kids">${blocks.map(kid).join('')}</div></section>`;
 }
 
 function dashboardView() {
@@ -295,10 +291,35 @@ function routerDeviceType(device, memberDevice) {
   return !routerChosenType(device, memberDevice) && ['name', 'browser', 'fing'].includes(device.typeSource) ? `${type} (تقديري)` : type;
 }
 
+const typeGroups = [
+  ['جوال', '📱', ['جوال']], ['لابتوب', '💻', ['لابتوب']], ['كمبيوتر', '🖥', ['كمبيوتر']],
+  ['آيباد ولوحي', '▣', ['آيباد', 'لوحي']], ['بلايستيشن وألعاب', '🎮', ['بلايستيشن', 'ألعاب']],
+  ['تلفزيون وبث', '📺', ['تلفزيون', 'جهاز بث']], ['ساعة وسماعة', '⌚', ['ساعة ذكية', 'سماعة']],
+  ['طابعة وكاميرا', '🖨', ['طابعة', 'كاميرا']], ['أخرى', '◇', ['راوتر', 'أخرى']],
+];
+
+function typeInGroup(type, filter) {
+  if (!filter) return true;
+  if (filter === 'unknown') return !type;
+  const group = typeGroups.find(([name]) => name === filter);
+  return group ? group[2].includes(type) : type === filter;
+}
+
 function matchesInventoryType(device, assigned) {
-  if (!inventoryTypeFilter) return true;
-  const type = routerDeviceCategory(device, assigned.get(device.mac));
-  return inventoryTypeFilter === 'unknown' ? !type : type === inventoryTypeFilter;
+  return typeInGroup(routerDeviceCategory(device, assigned.get(device.mac)), inventoryTypeFilter);
+}
+
+function inventoryTypeChips(list, assigned) {
+  const typeOf = (device) => routerDeviceCategory(device, assigned.get(device.mac));
+  const chips = [['', '✦', 'الكل', list.length], ...typeGroups.map(([name, icon]) => [name, icon, name, list.filter((d) => typeInGroup(typeOf(d), name)).length]),
+    ['unknown', '?', 'غير معروف', list.filter((d) => !typeOf(d)).length]]
+    .filter(([key, , , count]) => !key || count || key === inventoryTypeFilter);
+  return `<div class="type-chips" role="group" aria-label="فرز حسب نوع الجهاز">${chips.map(([key, icon, label, count]) =>
+    `<button type="button" class="type-chip${key === inventoryTypeFilter ? ' active' : ''}" data-act="inventory-type" data-value="${esc(key)}" aria-pressed="${key === inventoryTypeFilter}"><span aria-hidden="true">${esc(icon)}</span>${esc(label)}<b>${esc(count)}</b></button>`).join('')}</div>`;
+}
+
+function typeIcon(type) {
+  return icons[types.indexOf(String(type).replace(' (تقديري)', ''))] || '◇';
 }
 
 function canRecordRouterReview(inventory) {
@@ -323,6 +344,8 @@ function routerInventoryResults(inventory, assigned, discovered) {
   const available = current ? inventory.devices : inventory.devices.filter((device) => device.lastSeenAt !== null)
     .map((device) => ({ ...device, presence: 'unknown' }));
   const devices = available.filter((device) => matchesInventoryType(device, assigned));
+  const chipBase = available.filter((device) => inventoryView === 'connected' ? device.presence === 'connected'
+    : inventoryView === 'offline' ? device.presence === 'offline' : device.lastSeenAt !== null);
   const groups = {
     connected: devices.filter((device) => device.presence === 'connected'),
     offline: devices.filter((device) => device.presence === 'offline'),
@@ -350,14 +373,17 @@ function routerInventoryResults(inventory, assigned, discovered) {
       network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing' }[device.typeSource];
     const review = canReviewRouterDevice(inventory, device)
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
-    return `<div class="device"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small>
-      <p><span class="pill">${esc(routerDeviceType(device, memberDevice))}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</p><p>${statuses[device.presence]}</p>
-      <small>${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
+    const typeLabel = routerDeviceType(device, memberDevice);
+    const unknown = !routerDeviceCategory(device, memberDevice);
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big">${esc(unknown ? '?' : typeIcon(typeLabel))}</span><div class="device-id"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small></div></div>
+      <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
+      <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
+      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
   }).join('');
   const status = current ? (inventory.capturedAt ? `<p><small>آخر قراءة ${esc(timeLabel(inventory.capturedAt))}</small></p>` : '')
     : '<p role="status">بانتظار قراءة حديثة من الراوتر. تعرض القائمة آخر ظهور محفوظ.</p>';
-  const list = cards ? `<div class="grid">${cards}</div>` : empty(query || inventoryTypeFilter ? 'لا أجهزة تطابق البحث أو النوع المختار.' : 'لا أجهزة في هذه القائمة.');
-  return `${status}${query ? '' : `<div class="personTabs">${tabs}</div>`}${list}`;
+  const list = cards ? `<div class="grid inv-grid">${cards}</div>` : empty(query || inventoryTypeFilter ? 'لا أجهزة تطابق البحث أو النوع المختار.' : 'لا أجهزة في هذه القائمة.');
+  return `${status}${query ? '' : `<div class="personTabs">${tabs}</div>`}${inventoryTypeChips(query ? available : chipBase, assigned)}${list}`;
 }
 
 function routerDeviceLabelForm() {
@@ -492,12 +518,52 @@ function manageDevicesView() {
     if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ</label>${btn('إضافة فرد','person-add','','primary')}`);
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
-      const kindFilter = `<label>نوع الجهاز <select id="router-inventory-kind">${option('', 'كل الأنواع', inventoryTypeFilter)}${option('جوال','الجوالات',inventoryTypeFilter)}${options(types.filter((type) => type !== 'جوال'), inventoryTypeFilter)}${option('unknown', 'غير معروف', inventoryTypeFilter)}</select></label>`;
-      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${kindFilter}${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
       return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
   return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
+}
+
+const timePresets = [['بعد المدرسة', '16:00', '20:00'], ['المساء', '18:00', '21:00'], ['العصر', '15:00', '18:00'], ['اليوم كامل', '08:00', '22:00']];
+
+function timeText(value) {
+  const [h, m] = String(value || '').split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '—';
+  const hour = h % 12 || 12;
+  const part = h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً';
+  return `${hour}${m ? ':' + String(m).padStart(2, '0') : ''} ${part}`;
+}
+
+function durationText(from, to) {
+  const toMin = (v) => { const [h, m] = String(v || '').split(':').map(Number); return h * 60 + m; };
+  let span = toMin(to) - toMin(from);
+  if (!Number.isFinite(span)) return '';
+  if (span <= 0) span += 1440;
+  const h = Math.floor(span / 60), m = span % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h >= 3 && h <= 10 ? `${h} ساعات` : h ? `${h} ساعة` : '';
+  return [hours, m ? `${m} دقيقة` : ''].filter(Boolean).join(' و');
+}
+
+function timeRange(fromId, toId, from, to) {
+  return `<div class="time-range" data-time-range>
+    <label class="time-tile"><span>من</span><input id="${fromId}" type="time" value="${esc(from)}" data-time-input><b data-time-text="${fromId}">${esc(timeText(from))}</b></label>
+    <span class="time-arrow" aria-hidden="true">←</span>
+    <label class="time-tile"><span>إلى</span><input id="${toId}" type="time" value="${esc(to)}" data-time-input><b data-time-text="${toId}">${esc(timeText(to))}</b></label>
+    <p class="time-duration" data-time-duration>المدة: ${esc(durationText(from, to))}${to <= from ? ' (تمتد لليوم التالي)' : ''}</p>
+  </div>
+  <div class="time-presets"><small>اختيار سريع:</small>${timePresets.map(([name, f, t]) => `<button type="button" data-act="time-preset" data-value="${esc(`${fromId}|${toId}|${f}|${t}`)}"><b>${esc(name)}</b><small>${esc(timeText(f))} – ${esc(timeText(t))}</small></button>`).join('')}</div>`;
+}
+
+function refreshTimeRange(range) {
+  if (!range) return;
+  const [a, b] = range.querySelectorAll('[data-time-input]');
+  for (const input of [a, b]) {
+    const text = range.querySelector(`[data-time-text="${input.id}"]`);
+    if (text) text.textContent = timeText(input.value);
+  }
+  const duration = range.querySelector('[data-time-duration]');
+  if (duration) duration.textContent = `المدة: ${durationText(a.value, b.value)}${b.value <= a.value ? ' (تمتد لليوم التالي)' : ''}`;
 }
 
 function schedulesView() {
@@ -505,7 +571,10 @@ function schedulesView() {
   if (scheduleView === 'block') {
     html += card(`<h3>قطع الإنترنت لمدة محددة</h3>${targets('schedule',scheduleScope)}<div class="tools">${[1,3,7,30].map((n) => btn(n===1?'يوم':n===3?'ثلاثة أيام':n===7?'أسبوع':'شهر','timed-block',n,'danger')).join('')}</div><label>مدة مخصصة بالأيام <input id="blockdays" type="number" min="1" max="365" value="2"></label>${btn('تطبيق القطع المؤقت','timed-block','custom','danger')}`);
   } else if (scheduleView === 'allow') {
-    html += card(`<h3>إضافة فترة سماح</h3>${targets('schedule',scheduleScope)} <select id="day" aria-label="اليوم">${options(days)}</select><label>من <input id="from" type="time" value="16:00"> إلى <input id="to" type="time" value="20:00"></label>${btn('حفظ الجدول','schedule-save','','primary')}`);
+    html += card(`<h3>إضافة فترة سماح</h3><small>يكون الإنترنت متاحًا للأجهزة المختارة في هذه الفترة.</small>
+      <div class="sched-fields"><label>لمن؟ ${targets('schedule',scheduleScope)}</label><label>اليوم <select id="day" aria-label="اليوم">${options(days)}</select></label></div>
+      ${timeRange('from', 'to', '16:00', '20:00')}
+      <div class="sched-actions">${btn('حفظ الفترة','schedule-save','','primary')}</div>`);
   }
   const schedules = state.schedules || [];
   html += card(filterBar() + `<div class="scroll"><table><tr><th>الفرد</th><th>الجهاز</th><th>النوع</th><th>اليوم</th><th>من</th><th>إلى</th><th>إجراء</th></tr>${filtered().map((d) => {
@@ -1739,6 +1808,18 @@ function handleAction(action, selected) {
     }
     case 'allow': return setDevicePolicy(selected, 0);
     case 'pause': return setDevicePolicy(selected, 2);
+    case 'time-preset': {
+      const [fromId, toId, from, to] = String(selected).split('|');
+      const fromInput = $(fromId), toInput = $(toId);
+      if (!fromInput || !toInput) return;
+      fromInput.value = from; toInput.value = to;
+      refreshTimeRange(fromInput.closest?.('[data-time-range]'));
+      return;
+    }
+    case 'inventory-type':
+      inventoryTypeFilter = selected;
+      updateRouterDevices();
+      return;
     case 'schedule-save': return saveSchedule(false);
     case 'phone-schedule-save': return saveSchedule(true);
     case 'schedule-remove':
@@ -1932,6 +2013,10 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('input', (event) => {
   const control = event.target;
+  if (control.matches?.('[data-time-input]')) {
+    refreshTimeRange(control.closest('[data-time-range]'));
+    return;
+  }
   if (hotspotRuleDraft && control.id === 'hotspot-rule-domains') {
     hotspotRuleDraft.domains = control.value;
     return;
