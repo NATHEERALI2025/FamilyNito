@@ -76,6 +76,8 @@ function initializeLogin() {
   attachForm('invite-login', '/api/join', { code: 'invite-code' }, openHome, 'invite');
   if (location.hash === '#phone-pairing') {
     document.getElementById('invite-code').inputMode = 'numeric';
+    const pairing = document.getElementById('phone-pairing-details');
+    if (pairing) pairing.open = true;
   }
   attachForm('delegate-login', '/api/delegate/login', { loginId: 'delegate-id', password: 'delegate-password', factor: 'delegate-factor' }, openHome);
   attachForm('delegate-enrollment-logout', '/api/logout', {}, openHome);

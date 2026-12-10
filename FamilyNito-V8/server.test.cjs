@@ -1141,7 +1141,7 @@ test('V8 Chrome creates the owner, opens all 12 desktop sections, and controls a
             Math.abs(visible.height / size.height * img.naturalHeight - 914) < 1,
           background: getComputedStyle(img).backgroundColor,
           blend: getComputedStyle(mark).mixBlendMode };
-      })()`), { enlarged: true, artworkFits: true, background: 'rgba(0, 0, 0, 0)', blend: 'multiply' });
+      })()`), { enlarged: true, artworkFits: true, background: 'rgba(0, 0, 0, 0)', blend: 'screen' });
       assert.equal(await run(`(() => {
         const tagline = document.querySelector('.mobile-brand-tagline small');
         const box = tagline.getBoundingClientRect();
