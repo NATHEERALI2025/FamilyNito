@@ -145,7 +145,7 @@ function deviceCard(d, shared = {}) {
   const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
   const wifi = isOwner() && person(d.p)?.adult === false && !d.protected
     ? `<label><input type="checkbox" data-wifi-alert="${esc(d.id)}"${d.wifiAlert ? ' checked' : ''}> تنبيه غياب الواي فاي أثناء التقييد</label>` : '';
-  return `<div class="device"><span class="big">${icons[types.indexOf(d.type)] || '◇'}</span><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
+  return `<div class="device"><div class="device-top"><span class="big">${icons[types.indexOf(d.type)] || '◇'}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
 }
 
 function deviceGrid(rows) {
@@ -530,13 +530,39 @@ function ruleFields(prefix, index, rule) {
   return `<label>اليوم <select id="${prefix}d${index}">${options(days,rule?.day || 'كل يوم')}</select></label><label>من <input type="time" id="${prefix}f${index}" value="${esc(rule?.from || '16:00')}"></label><label>إلى <input type="time" id="${prefix}t${index}" value="${esc(rule?.to || '20:00')}"></label>`;
 }
 
+const ruleGroups = [
+  ['حماية أساسية', 'يُنصح بتفعيلها للأبناء', ['المواقع الإباحية','القمار','الاحتيال','VPN']],
+  ['التواصل الاجتماعي', '', ['Snapchat','TikTok','Instagram','Facebook']],
+  ['الفيديو والألعاب', '', ['YouTube','Netflix','Roblox']],
+];
+
+const ruleBadges = { 'المواقع الإباحية': '18+', 'القمار': '♠', 'الاحتيال': '!', 'VPN': '⇄' };
+
+function ruleRow(category, rules) {
+  const i = cats.indexOf(category);
+  const r = rules.find((rule) => rule.t === filterScope && rule.c === category);
+  const status = r ? `<span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>` : '<span class="rule-state open">مسموح</span>';
+  return `<li class="rule-row${r ? ' is-blocked' : ''}"><details data-keep="rule-${i}"><summary><span class="rule-badge" aria-hidden="true">${esc(ruleBadges[category] || String(category).slice(0, 1))}</span><span class="rule-name"><bdi>${esc(category)}</bdi></span>${status}<span class="rule-edit-label">${r ? 'تعديل' : 'حجب'}</span></summary>
+    <div class="rule-edit"><label>نوع الحجب <select id="rk${i}" aria-label="نوع الحجب">${options(['دائم','زمني'],r?.kind)}</select></label><div class="time-fields">${ruleFields('r',i,r)}</div>
+    <div class="rule-actions">${btn(r ? 'حفظ التعديل' : 'حجب','rule-save',i,'primary')}${r ? btn('إلغاء الحجب','rule-remove',i) : ''}</div></div></details></li>`;
+}
+
 function rulesView() {
   const rules = state.rules || [];
-  return card(peopleNavigation('filter',filterScope) + `<h3>${esc(scopeName(filterScope))}</h3><div class="personTabs">${scope(filterScope).map((d) => btn(d.n,'scope','filter:d' + d.id,filterScope === 'd' + d.id ? 'active' : '')).join('')}</div>`
-    + `<p>${esc(filteringDescription())}</p><div class="grid">${cats.map((category,i) => {
-      const r = rules.find((rule) => rule.t === filterScope && rule.c === category);
-      return `<div class="device"><strong>${esc(category)}</strong><p>${r ? esc(ruleSummary(r)) : 'لا قاعدة مباشرة'}</p><select id="rk${i}" aria-label="نوع الحجب">${options(['دائم','زمني'],r?.kind)}</select><div class="tools">${ruleFields('r',i,r)}</div>${btn('حفظ الحجب','rule-save',i,'primary')} ${btn('إزالة الحجب','rule-remove',i)}</div>`;
-    }).join('')}</div><div class="tools"><label>النطاق <input id="domain" dir="ltr" placeholder="example.com" maxlength="253"></label><select id="domain-kind" aria-label="نوع حجب النطاق">${options(['دائم','زمني'])}</select>${ruleFields('domain-',0)}${btn('حجب نطاق','domain-save')}</div>${rules.filter((r) => r.t === filterScope && !cats.includes(r.c)).map((r) => `<p><bdi>${esc(r.c)}</bdi> — ${esc(ruleSummary(r))} ${btn('إزالة','domain-remove',r.id)}</p>`).join('')}`);
+  const mine = rules.filter((r) => r.t === filterScope);
+  const custom = mine.filter((r) => !cats.includes(r.c));
+  const deviceChips = scope(filterScope).map((d) => btn(d.n,'scope','filter:d' + d.id,filterScope === 'd' + d.id ? 'active' : '')).join('');
+  const target = `<section class="card rule-target"><div class="rule-step"><span>١</span><div><h3>لمن تطبّق القواعد؟</h3><small>اختر فردًا أو جهازًا محددًا. القاعدة على جهاز تتقدّم على قاعدة الفرد.</small></div></div>
+    ${peopleNavigation('filter',filterScope)}${deviceChips ? `<div class="device-chips"><small>أو جهاز محدد:</small>${deviceChips}</div>` : ''}
+    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p></section>`;
+  const grouped = new Set(ruleGroups.flatMap((g) => g[2]));
+  const others = cats.filter((c) => !grouped.has(c));
+  const groups = [...ruleGroups, ...(others.length ? [['أخرى', '', others]] : [])].map(([title, hint, list]) => `<div class="rule-group"><h4>${esc(title)}${hint ? ` <small>${esc(hint)}</small>` : ''}</h4><ul class="rule-list">${list.map((c) => ruleRow(c, rules)).join('')}</ul></div>`).join('');
+  const apps = `<section class="card"><div class="rule-step"><span>٢</span><div><h3>التطبيقات والفئات</h3><small>اضغط على أي تطبيق لحجبه دائمًا أو في وقت محدد.</small></div></div>${groups}</section>`;
+  const domain = `<section class="card"><div class="rule-step"><span>٣</span><div><h3>حجب موقع بعينه</h3><small>اكتب اسم الموقع مثل example.com</small></div></div>
+    <div class="domain-form rule-edit"><label>الموقع <input id="domain" dir="ltr" placeholder="example.com" maxlength="253"></label><label>نوع الحجب <select id="domain-kind" aria-label="نوع حجب النطاق">${options(['دائم','زمني'])}</select></label><div class="time-fields">${ruleFields('domain-',0)}</div><div class="rule-actions">${btn('حجب الموقع','domain-save','','primary')}</div></div>
+    ${custom.length ? `<ul class="rule-list custom-list">${custom.map((r) => `<li class="rule-row is-blocked"><div class="rule-static"><span class="rule-badge" aria-hidden="true">⌁</span><span class="rule-name"><bdi>${esc(r.c)}</bdi></span><span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>${btn('إزالة','domain-remove',r.id)}</div></li>`).join('')}</ul>` : ''}</section>`;
+  return target + apps + domain + `<p class="rule-footnote">${esc(filteringDescription())}</p>`;
 }
 
 function domainListEditor(key, title, details) {
@@ -1031,7 +1057,15 @@ function render() {
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
   const content = quick ? quickOwnerControl()
     : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+  const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
+    [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
+  for (const [key, values] of kept) {
+    const open = target.querySelector?.(`details[data-keep="${CSS.escape(key)}"]`);
+    if (!open) continue;
+    open.open = true;
+    for (const [id, value] of values) { const field = open.querySelector(`#${CSS.escape(id)}`); if (field) field.value = value; }
+  }
   if (!quick && tab === 10 && mobilePage === 'share' && isOwner() && state.canConfigurePhone && !phoneSetupLoaded) {
     phoneSetupLoaded = true;
     void readPhoneSetup();
