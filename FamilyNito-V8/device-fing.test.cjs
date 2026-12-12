@@ -55,7 +55,8 @@ test('Fing uses one documented local GET and returns only IP and MAC matched cat
     fingRow(10, 'LAPTOP', { mac: peers[11].mac }),
   ] });
   assert.deepEqual(await readFingTypes(KEY, peers, fixture.options), {
-    status: 'ready', devices: ['جوال', 'آيباد', 'بلايستيشن', 'جهاز بث', 'جوال'].map((type, index) => ({ ...peers[index], type })),
+    status: 'ready', devices: [['جوال'], ['آيباد', 'iPad Air'], ['بلايستيشن', 'PlayStation 5'], ['جهاز بث', 'Chromecast'], ['جوال', 'Honor 400 Pro']]
+      .map(([type, model], index) => ({ ...peers[index], type, ...(model ? { model } : {}) })),
   });
   assert.equal(fixture.calls.length, 1);
   const [{ url, options }] = fixture.calls;

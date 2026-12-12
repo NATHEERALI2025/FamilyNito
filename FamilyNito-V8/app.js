@@ -65,6 +65,10 @@ const deviceArtScreen = (x, y, w, h, r = 2, a = '#1e6f8f', b = '#35b6a6') =>
 
 const deviceArt = {
   iphone: `<rect x="18" y="3" width="28" height="58" rx="8" fill="#3a3e45"/><rect x="18.8" y="3.8" width="26.4" height="56.4" rx="7.4" fill="none" stroke="#8a9099" stroke-width=".8"/>${deviceArtScreen(20.5, 5.5, 23, 53, 6, '#244a7a', '#6b8cff')}<rect x="27" y="8" width="10" height="3.2" rx="1.6" fill="#0d0f12"/><rect x="46" y="17" width="1.4" height="8" rx=".7" fill="#2a2d33"/><rect x="16.6" y="15" width="1.4" height="5" rx=".7" fill="#2a2d33"/>`,
+  'iphone-notch': `<rect x="18" y="3" width="28" height="58" rx="7.5" fill="#2f3338"/>${deviceArtScreen(20.5, 5.5, 23, 53, 5.5, '#c92a2a', '#ffa94d')}<path d="M26 5.5h12v2.2a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2Z" fill="#0d0f12"/><rect x="46" y="17" width="1.4" height="8" rx=".7" fill="#25282d"/>`,
+  'iphone-classic': `<rect x="19" y="3" width="26" height="58" rx="6" fill="#f1f3f5" stroke="#ced4da"/>${deviceArtScreen(21, 11, 22, 40, 1, '#1971c2', '#74c0fc')}<rect x="28" y="6.5" width="8" height="1.2" rx=".6" fill="#adb5bd"/><circle cx="32" cy="56" r="2.8" fill="none" stroke="#adb5bd" stroke-width="1.2"/>`,
+  'galaxy-fold': `<rect x="9" y="6" width="46" height="52" rx="4" fill="#1d2738"/>${deviceArtScreen(11, 8, 20.5, 48, 2, '#2c3e78', '#8e6cff')}${deviceArtScreen(32.5, 8, 20.5, 48, 2, '#2c3e78', '#8e6cff')}<path d="M32 7v50" stroke="#0f1520" stroke-width="1.4"/><circle cx="48" cy="11" r="1.2" fill="#0b0d10"/>`,
+  'galaxy-flip': `<rect x="20" y="3" width="24" height="58" rx="5" fill="#b197fc"/>${deviceArtScreen(21.6, 4.6, 20.8, 54.8, 3.5, '#2c3e78', '#e599f7')}<path d="M20 32h24" stroke="#7048e8" stroke-width="1.6"/><circle cx="32" cy="8" r="1.3" fill="#0b0d10"/>`,
   galaxy: `<rect x="18" y="3" width="28" height="58" rx="4.5" fill="#1d2738"/>${deviceArtScreen(19.6, 4.6, 24.8, 54.8, 3.5, '#2c3e78', '#8e6cff')}<circle cx="32" cy="8.6" r="1.5" fill="#0b0d10"/><rect x="46" y="16" width="1.3" height="10" rx=".6" fill="#141a26"/>`,
   android: `<rect x="18" y="3" width="28" height="58" rx="6" fill="#2b3640"/>${deviceArtScreen(20, 8, 24, 47, 2, '#11695c', '#5ad1a0')}<rect x="28" y="5" width="8" height="1.2" rx=".6" fill="#55626e"/><circle cx="32" cy="58" r="1.3" fill="#55626e"/>`,
   ipad: `<rect x="9" y="5" width="46" height="55" rx="6" fill="#d3d8df"/><rect x="11" y="7" width="42" height="51" rx="4" fill="#20242a"/>${deviceArtScreen(12.5, 8.5, 39, 48, 3, '#3b5bdb', '#f783ac')}<circle cx="32" cy="7.9" r=".7" fill="#555"/>`,
@@ -90,6 +94,7 @@ const deviceArt = {
 };
 
 const deviceArtNames = {
+  'iphone-notch': 'آيفون', 'iphone-classic': 'آيفون بزر', 'galaxy-fold': 'جالكسي فولد', 'galaxy-flip': 'جالكسي فليب',
   iphone: 'آيفون', galaxy: 'جالكسي', android: 'جوال أندرويد', ipad: 'آيباد', tablet: 'جهاز لوحي', macbook: 'ماك بوك', laptop: 'لابتوب',
   imac: 'آي ماك', desktop: 'كمبيوتر مكتبي', tv: 'تلفزيون', streamer: 'جهاز بث', playstation: 'بلايستيشن', xbox: 'إكس بوكس',
   switch: 'جهاز ألعاب محمول', gamepad: 'جهاز ألعاب', applewatch: 'ساعة أبل', watch: 'ساعة ذكية', earbuds: 'سماعات لاسلكية',
@@ -100,6 +105,16 @@ function deviceLook(type, ...names) {
   const text = ` ${names.filter(Boolean).join(' ').toLowerCase().replace(/[-_.()]+/g, ' ').replace(/\s+/g, ' ')} `;
   const kind = String(type || '').replace(' (تقديري)', '').trim();
   const has = (pattern) => pattern.test(text);
+  const iphone = text.match(/ iphone ?(\d{1,2}|se|x[rs]?)( pro| plus| mini|e)?/);
+  if (iphone) {
+    const [, gen, line = ''] = iphone;
+    if (gen === 'se' || /^[678]$/.test(gen)) return 'iphone-classic';
+    const n = Number(gen);
+    if (!Number.isFinite(n) || n < 14 || (n === 14 && !line.includes('pro'))) return 'iphone-notch';
+    return 'iphone';
+  }
+  if (has(/ galaxy z ?fold/)) return 'galaxy-fold';
+  if (has(/ galaxy z ?flip/)) return 'galaxy-flip';
   if (has(/ (?:iphone\w*|ايفون|آيفون) /)) return 'iphone';
   if (has(/ (?:ipad\w*|ايباد|آيباد) /) || kind === 'آيباد') return 'ipad';
   if (has(/ (?:macbook\w*|ماك ?بوك) /)) return 'macbook';
@@ -121,6 +136,10 @@ function deviceLook(type, ...names) {
     'لابتوب': 'laptop', 'كمبيوتر': 'desktop', 'ألعاب': 'gamepad', 'تلفزيون': 'tv', 'ساعة ذكية': 'watch', 'سماعة': 'speaker',
     'طابعة': 'printer', 'كاميرا': 'camera', 'راوتر': 'router',
   }[kind] || 'unknown';
+}
+
+function inventoryModel(mac) {
+  return (state.deviceInventory?.devices || []).find((device) => device.mac === mac)?.model || '';
 }
 
 function deviceArtSvg(look, label = '') {
@@ -216,7 +235,7 @@ function deviceCard(d, shared = {}) {
   const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
   const wifi = isOwner() && person(d.p)?.adult === false && !d.protected
     ? `<label><input type="checkbox" data-wifi-alert="${esc(d.id)}"${d.wifiAlert ? ' checked' : ''}> تنبيه غياب الواي فاي أثناء التقييد</label>` : '';
-  return `<div class="device"><div class="device-top"><span class="big art-tile">${deviceArtSvg(deviceLook(d.type, d.n))}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
+  return `<div class="device"><div class="device-top"><span class="big art-tile">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n), inventoryModel(d.mac))}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
 }
 
 function deviceGrid(rows) {
@@ -284,7 +303,7 @@ function quickOwnerControl() {
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
       : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
-    return `<div class="device quick-device"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)}</small>${status}</div>${controls}</div>`;
+    return `<div class="device quick-device"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}</small>${status}</div>${controls}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
@@ -430,7 +449,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
   const query = inventorySearch.trim().toLowerCase().replace(/أونر|اونر|هونر/g, 'honor');
   const macQuery = /^[a-f0-9:-]+$/.test(query) ? query.replace(/[:-]/g, '') : '';
   const results = query ? devices.filter((device) => (
-    [device.alias, isOwner() ? device.review?.name : '', assigned.get(device.mac)?.n, device.name, routerDeviceType(device, assigned.get(device.mac))]
+    [device.alias, isOwner() ? device.review?.name : '', assigned.get(device.mac)?.n, device.name, device.model, routerDeviceType(device, assigned.get(device.mac))]
       .some((name) => name?.toLowerCase().includes(query))
     || (macQuery && device.mac.toLowerCase().replaceAll(':', '').includes(macQuery))
   )) : groups[current ? inventoryView : 'recent'];
@@ -449,7 +468,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
     const unknown = !routerDeviceCategory(device, memberDevice);
-    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.alias, memberDevice?.n, device.name))}</span><div class="device-id"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small></div></div>
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
       <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;

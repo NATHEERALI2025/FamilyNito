@@ -91,7 +91,7 @@ test('only one local legacy query and complete, current-peer model or explicit-n
   const found = await detectAdvertisedTypes(LOCAL, devices, { interfaces, socketFactory: () => socket });
   assert.deepEqual(calls, [['bind', 0, LOCAL], ['interface', LOCAL], ['ttl', 1], ['send', 5353, '224.0.0.251'], ['close']]);
   assert.deepEqual(found, [
-    { ...devices[0], type: 'طابعة' }, { ...devices[1], type: 'تلفزيون' }, { ...devices[3], type: 'جهاز بث' },
+    { ...devices[0], type: 'طابعة' }, { ...devices[1], type: 'تلفزيون' }, { ...devices[3], type: 'جهاز بث', model: 'Apple TV' },
     { ...devices[8], type: 'تلفزيون' },
   ]);
 });

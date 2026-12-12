@@ -3,7 +3,7 @@
 const { createSocket } = require('node:dgram');
 const { request } = require('node:http');
 const { networkInterfaces } = require('node:os');
-const { detectedType, onLinkCandidates } = require('./device-identification.cjs');
+const { detectedType, onLinkCandidates, modelName } = require('./device-identification.cjs');
 
 const MULTICAST = '239.255.255.250';
 const SSDP_PORT = 1900;
@@ -18,7 +18,7 @@ const MAX_LOCATIONS = 6;
 const MAX_REPLY_BYTES = 4096;
 const MAX_XML_BYTES = 32 * 1024;
 const DESCRIPTOR_PATH = /^\/(?:[a-z0-9_-]{1,32}\/){0,3}(?:desc(?:ription)?|root(?:desc(?:ription)?|device)?|device(?:[-_]?desc(?:ription)?)?|upnp(?:[-_]?desc(?:ription)?)?|dmr|dms)\.xml$/iu;
-const XML_FIELDS = new Set(['deviceType', 'modelName', 'modelNumber']);
+const XML_FIELDS = new Set(['deviceType', 'modelName', 'modelNumber', 'manufacturer']);
 const UPNP_XML_NAMESPACE = /^urn:schemas-upnp-org:device-1-[01]$/u;
 
 function descriptorLocation(packet, address) {
@@ -210,7 +210,9 @@ function classify(packet) {
     const type = types.values().next().value;
     const printer = /^urn:schemas-upnp-org:device:printer(?:basic|enhanced)?:/iu.test(fields.deviceType);
     const media = /^urn:schemas-upnp-org:device:media(?:renderer|server):/iu.test(fields.deviceType);
-    return (printer && type !== 'طابعة') || (media && type === 'طابعة') ? null : type;
+    if ((printer && type !== 'طابعة') || (media && type === 'طابعة')) return null;
+    const model = modelName([fields.modelName, fields.modelNumber].filter(Boolean), { make: fields.manufacturer || undefined });
+    return model ? { type, model } : { type };
   } catch { return null; }
 }
 
@@ -223,8 +225,8 @@ async function detectUpnpTypes(localAddress, activeDevices, {
   if (!candidates.size) return [];
   const locations = await discoverLocations(localAddress, candidates, socketFactory);
   const typed = await Promise.all(locations.map(async (target) => {
-    const type = classify(await readDescriptor(target, localAddress, requestFactory));
-    return type ? { mac: target.mac, address: target.address, type } : null;
+    const found = classify(await readDescriptor(target, localAddress, requestFactory));
+    return found ? { mac: target.mac, address: target.address, ...found } : null;
   }));
   return typed.filter(Boolean);
 }

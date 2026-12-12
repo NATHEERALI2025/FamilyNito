@@ -148,3 +148,67 @@ function onLinkCandidates(local, devices, interfaces = networkInterfaces) {
 }
 
 module.exports = { DEVICE_TYPES, detectedType, matchInventoryPeer, onLinkCandidates };
+
+// ---------- اسم الموديل المعروض ----------
+// يحوّل ما يعلنه الجهاز (معرّف أبل، رمز سامسونج، اسم Fing...) إلى اسم موديل مفهوم، ولا يخمّن إن لم يتعرّف عليه.
+const APPLE_IDS = new Map(Object.entries({
+  'iphone12,1': 'iPhone 11', 'iphone12,3': 'iPhone 11 Pro', 'iphone12,5': 'iPhone 11 Pro Max', 'iphone12,8': 'iPhone SE',
+  'iphone13,1': 'iPhone 12 mini', 'iphone13,2': 'iPhone 12', 'iphone13,3': 'iPhone 12 Pro', 'iphone13,4': 'iPhone 12 Pro Max',
+  'iphone14,4': 'iPhone 13 mini', 'iphone14,5': 'iPhone 13', 'iphone14,2': 'iPhone 13 Pro', 'iphone14,3': 'iPhone 13 Pro Max',
+  'iphone14,6': 'iPhone SE', 'iphone14,7': 'iPhone 14', 'iphone14,8': 'iPhone 14 Plus', 'iphone15,2': 'iPhone 14 Pro',
+  'iphone15,3': 'iPhone 14 Pro Max', 'iphone15,4': 'iPhone 15', 'iphone15,5': 'iPhone 15 Plus', 'iphone16,1': 'iPhone 15 Pro',
+  'iphone16,2': 'iPhone 15 Pro Max', 'iphone17,3': 'iPhone 16', 'iphone17,4': 'iPhone 16 Plus', 'iphone17,1': 'iPhone 16 Pro',
+  'iphone17,2': 'iPhone 16 Pro Max', 'iphone17,5': 'iPhone 16e',
+}));
+const SAMSUNG_CODES = new Map(Object.entries({
+  s901: 'Galaxy S22', s906: 'Galaxy S22+', s908: 'Galaxy S22 Ultra', s911: 'Galaxy S23', s916: 'Galaxy S23+', s918: 'Galaxy S23 Ultra',
+  s921: 'Galaxy S24', s926: 'Galaxy S24+', s928: 'Galaxy S24 Ultra', s931: 'Galaxy S25', s936: 'Galaxy S25+', s938: 'Galaxy S25 Ultra',
+  f936: 'Galaxy Z Fold4', f946: 'Galaxy Z Fold5', f956: 'Galaxy Z Fold6', f721: 'Galaxy Z Flip4', f731: 'Galaxy Z Flip5', f741: 'Galaxy Z Flip6',
+  a146: 'Galaxy A14', a156: 'Galaxy A15', a256: 'Galaxy A25', a346: 'Galaxy A34', a356: 'Galaxy A35', a546: 'Galaxy A54', a556: 'Galaxy A55',
+}));
+const title = (value) => value.replace(/\s+/g, ' ').trim();
+const cap = (word) => word ? word[0].toUpperCase() + word.slice(1).toLowerCase() : '';
+const MODEL_PATTERNS = [
+  [/\biphone ?((?:[6-9]|1[0-7]))(?: ?(pro max|pro|plus|mini)|(e))?\b/i,
+    (m) => title(`iPhone ${m[1]}${m[3] ? 'e' : m[2] ? ' ' + m[2].split(' ').map((w) => w.toLowerCase() === 'mini' ? 'mini' : cap(w)).join(' ') : ''}`)],
+  [/\biphone ?se\b/i, () => 'iPhone SE'],
+  [/\bipad ?(pro|air|mini)?\b/i, (m) => title(`iPad ${m[1] ? (m[1].toLowerCase() === 'mini' ? 'mini' : cap(m[1])) : ''}`)],
+  [/\bmacbook ?(air|pro)?\b/i, (m) => title(`MacBook ${cap(m[1])}`)],
+  [/\bimac\b/i, () => 'iMac'],
+  [/\bapple ?watch\b/i, () => 'Apple Watch'],
+  [/\bgalaxy ?(z ?fold|z ?flip|s|a|note|tab ?s|tab ?a) ?(\d{1,2})(\+| ?(?:ultra|plus|fe)\b)?/i, (m) => {
+    const line = m[1].toLowerCase().replace(/\s+/g, '');
+    const name = { zfold: 'Z Fold', zflip: 'Z Flip', s: 'S', a: 'A', note: 'Note', tabs: 'Tab S', taba: 'Tab A' }[line];
+    const extra = (m[3] || '').trim().toLowerCase();
+    return `Galaxy ${name}${m[2]}${extra === '+' || extra === 'plus' ? '+' : extra === 'ultra' ? ' Ultra' : extra === 'fe' ? ' FE' : ''}`;
+  }],
+  [/\bsm ?([sfa]\d{3})/i, (m) => SAMSUNG_CODES.get(m[1].toLowerCase()) || null],
+  [/\bpixel ?(\d{1,2})(?: ?(pro xl|pro fold|pro|xl)|(a))?\b/i, (m) => title(`Pixel ${m[1]}${m[3] ? 'a' : m[2] ? ' ' + m[2].split(' ').map((w) => w.toLowerCase() === 'xl' ? 'XL' : cap(w)).join(' ') : ''}`)],
+  [/\b(?:playstation ?|ps ?)([345])\b/i, (m) => `PlayStation ${m[1]}`],
+  [/\bxbox ?series ?([xs])\b/i, (m) => `Xbox Series ${m[1].toUpperCase()}`],
+  [/\bnintendo ?switch\b/i, () => 'Nintendo Switch'],
+  [/\bapple ?tv\b/i, () => 'Apple TV'], [/\bchromecast\b/i, () => 'Chromecast'], [/\bhomepod ?(mini)?\b/i, (m) => m[1] ? 'HomePod mini' : 'HomePod'],
+];
+
+function modelName(hints = [], { make } = {}) {
+  for (const raw of hints) {
+    if (typeof raw !== 'string' || !raw || raw.length > 120) continue;
+    const text = raw.replace(/[_-]+/g, ' ');
+    const apple = APPLE_IDS.get(text.trim().toLowerCase());
+    if (apple) return apple;
+    for (const [pattern, format] of MODEL_PATTERNS) {
+      const match = text.match(pattern);
+      const value = match && format(match);
+      if (value) return value.slice(0, 40);
+    }
+  }
+  // اسم صريح من Fing (الشركة + الموديل) يُعرض كما هو إذا كان نصًا نظيفًا قصيرًا
+  const [first] = hints;
+  if (make && typeof first === 'string' && /^[\p{L}\p{N} +.-]{2,32}$/u.test(first) && /^[\p{L}\p{N} &.-]{2,24}$/u.test(make)) {
+    const label = first.toLowerCase().startsWith(make.toLowerCase()) ? first : `${make} ${first}`;
+    return title(label).slice(0, 40);
+  }
+  return null;
+}
+
+module.exports.modelName = modelName;
