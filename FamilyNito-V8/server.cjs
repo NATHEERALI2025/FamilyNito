@@ -266,7 +266,8 @@ function start(options) {
       const address = peers.get(device.mac);
       if (!address || device.presence !== 'connected') return device;
       const fingEntry = fing?.get(device.mac);
-      const model = fingEntry?.address === address && fingEntry.model ? fingEntry.model : device.model;
+      const localEntry = local?.get(device.mac);
+      const model = (fingEntry?.address === address && fingEntry.model) || (localEntry?.address === address && localEntry.model) || device.model;
       const withModel = model && model !== device.model ? { ...device, model } : device;
       if (device.type && device.typeSource !== 'name') return withModel;
       const announced = local?.get(device.mac);
@@ -935,6 +936,7 @@ function start(options) {
             for (const entry of [...dnsTypes, ...upnpTypes]) {
               if (!types.has(entry.mac)) types.set(entry.mac, { ...entry, source: 'network' });
               else if (types.get(entry.mac).type !== entry.type) types.set(entry.mac, { address: entry.address, type: null });
+              else if (!types.get(entry.mac).model && entry.model) types.set(entry.mac, { ...types.get(entry.mac), model: entry.model });
             }
             localMatches = [...types.values()].filter((entry) => entry.type).length;
             advertisedInventory = { binding: observedPeers.binding, capturedAt: Date.now(), devices: types };

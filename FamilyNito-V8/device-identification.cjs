@@ -187,6 +187,7 @@ const MODEL_PATTERNS = [
   [/\b(?:playstation ?|ps ?)([345])\b/i, (m) => `PlayStation ${m[1]}`],
   [/\bxbox ?series ?([xs])\b/i, (m) => `Xbox Series ${m[1].toUpperCase()}`],
   [/\bnintendo ?switch\b/i, () => 'Nintendo Switch'],
+  [/\bapple ?tv\b/i, () => 'Apple TV'], [/\bchromecast\b/i, () => 'Chromecast'], [/\bhomepod ?(mini)?\b/i, (m) => m[1] ? 'HomePod mini' : 'HomePod'],
 ];
 
 function modelName(hints = [], { make } = {}) {

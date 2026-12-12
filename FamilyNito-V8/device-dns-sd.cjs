@@ -3,7 +3,7 @@
 const { randomInt } = require('node:crypto');
 const { createSocket } = require('node:dgram');
 const { networkInterfaces } = require('node:os');
-const { detectedType, onLinkCandidates } = require('./device-identification.cjs');
+const { detectedType, onLinkCandidates, modelName } = require('./device-identification.cjs');
 
 const MULTICAST = '224.0.0.251';
 const MDNS_PORT = 5353;
@@ -140,6 +140,7 @@ function inferredTypes(pointer, texts) {
 function responseTypes(packet, id, address) {
   const records = parseResponse(packet, id);
   const types = new Set();
+  const models = new Set();
   for (const pointer of records) {
     if (pointer.type !== PTR || !SERVICE_KEYS.has(pointer.owner)
       || labelKey(pointer.labels.slice(1)) !== pointer.owner) continue;
@@ -150,8 +151,12 @@ function responseTypes(packet, id, address) {
     const target = targets.values().next().value;
     const addresses = new Set(records.filter(({ type, owner }) => type === A && owner === target).map(({ value }) => value));
     if (addresses.size !== 1 || !addresses.has(address)) continue;
-    for (const type of inferredTypes(pointer, instance.filter(({ type }) => type === TXT))) if (type) types.add(type);
+    const texts = instance.filter(({ type }) => type === TXT);
+    for (const type of inferredTypes(pointer, texts)) if (type) types.add(type);
+    const model = modelName(texts.flatMap(({ value }) => value).filter(([key]) => MODEL_FIELDS.has(key)).map(([, value]) => value));
+    if (model) models.add(model);
   }
+  if (models.size === 1) types.model = models.values().next().value;
   return types;
 }
 
@@ -189,7 +194,7 @@ async function detectAdvertisedTypes(localAddress, activeDevices, {
         if (!types.size) return;
         const type = types.values().next().value;
         if (types.size > 1 || (found.has(mac) && found.get(mac)?.type !== type)) found.set(mac, null);
-        else if (!found.has(mac)) found.set(mac, { mac, address: peer.address, type });
+        else if (!found.has(mac)) found.set(mac, { mac, address: peer.address, type, ...(types.model ? { model: types.model } : {}) });
       } catch { /* DNS packets from malformed or unrecognized devices are ignored. */ }
     });
     try {

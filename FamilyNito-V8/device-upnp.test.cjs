@@ -126,3 +126,10 @@ test('off-link and ambiguous address or MAC inputs are rejected before opening U
   assert.deepEqual(await detectUpnpTypes('192.168.44.2', devices, options), []);
   assert.equal(opened, false);
 });
+
+test('a description with manufacturer and a recognised model also reports the model name', async () => {
+  const replies = [[devices[0].address, packet(location(0))]];
+  const descriptors = new Map([[devices[0].address, { body: description('MediaRenderer', 'Sony BRAVIA XR', '', '<manufacturer>Sony</manufacturer>') }]]);
+  const fake = fixture(replies, descriptors);
+  assert.deepEqual(await detectUpnpTypes(LOCAL, devices, fake.options), [{ ...devices[0], type: 'تلفزيون', model: 'Sony BRAVIA XR' }]);
+});
