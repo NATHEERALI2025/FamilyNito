@@ -19,7 +19,8 @@ $files = @('server.cjs', 'engine.cjs', 'access.cjs', 'gateway.cjs', 'family-comm
     'Enable-PhoneAccess.cmd', 'Enable-PhoneAccess.ps1',
     'Enable-HomePhoneAccess.cmd', 'Enable-HomePhoneAccess.ps1',
     'package.json', 'package-lock.json', 'backup.cjs', 'presence.cjs', 'update-package.cjs', 'update-launcher.cjs',
-    'update-public.pem', 'Apply-Signed-Update.cmd', 'Apply-Signed-Update.ps1')
+    'update-public.pem', 'Apply-Signed-Update.cmd', 'Apply-Signed-Update.ps1',
+    'fonts/IBMPlexSansArabic-Regular.ttf', 'fonts/IBMPlexSansArabic-Medium.ttf', 'fonts/IBMPlexSansArabic-SemiBold.ttf', 'fonts/IBMPlexSansArabic-Bold.ttf', 'fonts/OFL-IBMPlexSansArabic.txt')
 $routerTools = [ordered]@{
     'MawaeedAlNet-Setup-1.7.1.exe' = 'D4B92A3D441FC0CB3A8C0FC63340C51D939F0CA5266A03669C384643CAEBA452'
     'FamilyNito-V8-OpenWrt-8.0.31.zip' = '37AB85B68F2CFB7D7D9FBFCF02791808A03394D6A2D38BA0C6DF36E1EE5F2F38'

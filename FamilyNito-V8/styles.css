@@ -350,7 +350,7 @@ body:not(.night) .phonehead .brand-mark img { filter: brightness(1.03); }
   --fn-ok: #059669; --fn-warn: #b45309; --fn-danger: #dc2626; --fn-danger-bg: #fee2e2;
   --fn-side-ink: #ffffff; --fn-side-muted: #bcd0de; --fn-side-line: #ffffff1f; --fn-side-accent: #5eead4;
   --fn-radius: 16px; --fn-shadow: 0 1px 2px #14324a0d, 0 6px 18px #14324a0f;
-  --fn-font: "Segoe UI", Tahoma, Arial, sans-serif;
+  --fn-font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
 }
 body[data-mode="مذاكرة"] { --fn-accent: #16a34a; --fn-accent-soft: #16a34a1a; --fn-side: #14432f; --fn-side-accent: #86efac; }
 body[data-mode="ترفيه"] { --fn-accent: #7c3aed; --fn-accent-soft: #7c3aed1a; --fn-side: #3b2a66; --fn-side-accent: #c4b5fd; }
@@ -359,7 +359,7 @@ body[data-mode="نوم"] { --fn-accent: #4f46e5; --fn-accent-soft: #4f46e51a; --
 /* الأساس */
 body[data-mode] { background: var(--fn-bg); color: var(--fn-ink); font: 15px/1.65 var(--fn-font); }
 body[data-mode] h2, body[data-mode] h3, body[data-mode] h4 { color: var(--fn-ink); }
-body[data-mode] h2 { font-size: 24px; letter-spacing: -.01em; }
+body[data-mode] h2 { font-size: 24px; }
 body[data-mode] h3 { font-size: 17px; }
 body[data-mode] small, body[data-mode] .muted { color: var(--fn-muted); opacity: 1; }
 body[data-mode] a { color: var(--fn-accent); }
@@ -768,3 +768,30 @@ body.mobile-layout[data-mode] .inv-card .big.art-tile { width: 50px; height: 50p
 body[data-mode] .type-chip > span .device-art { width: 22px; height: 22px; }
 body[data-mode] .type-chip.active > span { background: #ffffffe6; }
 body[data-mode] .inv-model { font-size: 13px; font-weight: 600; color: var(--fn-accent); line-height: 1.4; }
+
+/* ---------- الخطوط: IBM Plex Sans Arabic (رخصة SIL OFL 1.1، الملفات الأصلية في fonts/) ---------- */
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/IBMPlexSansArabic-Regular.ttf") format("truetype"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/IBMPlexSansArabic-Medium.ttf") format("truetype"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/IBMPlexSansArabic-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/IBMPlexSansArabic-Bold.ttf") format("truetype"); }
+
+body[data-mode] { font: 15px/1.75 var(--fn-font); font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body[data-mode] :is(button, input, select, textarea) { font-family: inherit; }
+body[data-mode] h2 { font-size: 25px; font-weight: 700; line-height: 1.35; }
+body[data-mode] h3 { font-size: 17.5px; font-weight: 600; line-height: 1.45; }
+body[data-mode] h4 { font-weight: 600; }
+body[data-mode] strong, body[data-mode] b { font-weight: 600; }
+body[data-mode] small { font-size: 13px; line-height: 1.6; }
+body[data-mode] button { font-size: 14.5px; font-weight: 500; }
+body[data-mode] :is(.primary, .active, button.active, .danger) { font-weight: 600; }
+body[data-mode]:not(.mobile-layout) aside button { font-size: 15px; font-weight: 500; }
+body[data-mode]:not(.mobile-layout) aside button.active { font-weight: 600; }
+body[data-mode] .stat h2 { font-weight: 700; font-feature-settings: "tnum"; }
+body[data-mode] .stat span { font-weight: 500; }
+body[data-mode] .section-head small { font-size: 14.5px; }
+body[data-mode] .device-id strong, body[data-mode] .quick-id strong { font-weight: 600; }
+body[data-mode] .kid-block h3 { font-weight: 700; }
+body[data-mode] .rule-name { font-weight: 500; }
+body[data-mode] .time-tile > b { font-weight: 600; }
+body[data-mode] .inv-card .device-id small, body[data-mode] .inv-model { font-family: var(--fn-font); }
+body[data-mode] .inv-card .device-id small[dir="ltr"] { font-family: "IBM Plex Sans Arabic", Consolas, monospace; letter-spacing: .02em; }

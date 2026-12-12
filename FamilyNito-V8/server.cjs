@@ -40,6 +40,10 @@ const ASSETS = {
   '/app-icon-512.png': ['app-icon-512.png', 'image/png'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/fonts/IBMPlexSansArabic-Regular.ttf': ['fonts/IBMPlexSansArabic-Regular.ttf', 'font/ttf'],
+  '/fonts/IBMPlexSansArabic-Medium.ttf': ['fonts/IBMPlexSansArabic-Medium.ttf', 'font/ttf'],
+  '/fonts/IBMPlexSansArabic-SemiBold.ttf': ['fonts/IBMPlexSansArabic-SemiBold.ttf', 'font/ttf'],
+  '/fonts/IBMPlexSansArabic-Bold.ttf': ['fonts/IBMPlexSansArabic-Bold.ttf', 'font/ttf'],
 };
 const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
@@ -589,7 +593,7 @@ function start(options) {
     const body = type.startsWith('application/json') ? Buffer.from(JSON.stringify(data)) : data;
     res.writeHead(status, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       ...headers });
     res.end(body);
   }
