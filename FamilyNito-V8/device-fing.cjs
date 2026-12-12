@@ -2,7 +2,7 @@
 
 const { request } = require('node:http');
 const { isIPv4 } = require('node:net');
-const { detectedType } = require('./device-identification.cjs');
+const { detectedType, modelName } = require('./device-identification.cjs');
 const { normalizeMac } = require('./gateway.cjs');
 
 const FING_DEVICES = 'http://127.0.0.1:49090/1/devices';
@@ -62,7 +62,8 @@ function matchDevices(rows, peers) {
     const row = fingMacs.get(mac);
     if (!row || fingAddresses.get(address) !== row || peerMacs.get(mac) !== address) continue;
     const type = classify(row);
-    if (type) devices.push({ mac, address, type });
+    const model = typeof row.model === 'string' ? modelName([row.model], { make: typeof row.make === 'string' ? row.make : undefined }) : null;
+    if (type) devices.push({ mac, address, type, ...(model ? { model } : {}) });
   }
   return devices;
 }

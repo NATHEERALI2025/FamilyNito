@@ -264,11 +264,15 @@ function start(options) {
     const peers = new Map(peerInventory.devices.map((device) => [device.mac, device.address]));
     return devices.map((device) => {
       const address = peers.get(device.mac);
-      if (!address || device.presence !== 'connected' || (device.type && device.typeSource !== 'name')) return device;
+      if (!address || device.presence !== 'connected') return device;
+      const fingEntry = fing?.get(device.mac);
+      const model = fingEntry?.address === address && fingEntry.model ? fingEntry.model : device.model;
+      const withModel = model && model !== device.model ? { ...device, model } : device;
+      if (device.type && device.typeSource !== 'name') return withModel;
       const announced = local?.get(device.mac);
-      const evidence = announced?.address === address ? announced : fing?.get(device.mac);
-      if (!evidence?.type || evidence.address !== address) return device;
-      return { ...device, type: evidence.type, typeSource: evidence.source };
+      const evidence = announced?.address === address ? announced : fingEntry;
+      if (!evidence?.type || evidence.address !== address) return withModel;
+      return { ...withModel, type: evidence.type, typeSource: evidence.source };
     });
   }
 

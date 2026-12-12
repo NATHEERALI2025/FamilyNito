@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
-const { DEVICE_TYPES, detectedType } = require("./device-identification.cjs");
+const { DEVICE_TYPES, detectedType, modelName } = require("./device-identification.cjs");
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -112,6 +112,10 @@ function updateInventory(state, rows, now, { router, capturedAt, reset }) {
             mac, name: (typeof row.name === "string" && row.name.slice(0, 100)) || last?.name || "", presence: row.presence,
             reportedAt: capturedAt, lastSeenAt: row.presence === "connected" ? capturedAt : last?.lastSeenAt ?? null,
             ...detectedType(row),
+            ...(() => {
+                const model = modelName([...(Array.isArray(row.modelHints) ? row.modelHints : []), row.hostname, row.name]) || last?.model;
+                return model ? { model } : {};
+            })(),
             ...(last?.browserType ? { browserType: last.browserType } : {}),
             ...(last?.alias ? { alias: last.alias } : {}),
             ...(last?.userType ? { userType: last.userType } : {}),
@@ -358,8 +362,8 @@ class Engine {
             const reviews = new Map(this.readReviews.all(inventory.router).map(({ mac, ...review }) => [mac, review]));
             const devices = inventory.devices
                 .filter(device => (current && device.reportedAt === inventory.capturedAt) || (device.lastSeenAt !== null && device.lastSeenAt >= cutoff))
-                .map(({ mac, name, presence, reportedAt, lastSeenAt, type, typeSource, alias, userType, browserType }) => ({
-                    mac, name, lastSeenAt: lastSeenAt >= cutoff ? lastSeenAt : null,
+                .map(({ mac, name, presence, reportedAt, lastSeenAt, type, typeSource, alias, userType, browserType, model }) => ({
+                    mac, name, lastSeenAt: lastSeenAt >= cutoff ? lastSeenAt : null, ...(model ? { model } : {}),
                     presence: current && reportedAt === inventory.capturedAt ? presence : "unknown",
                     ...(type && (typeSource === "router" || typeSource === "model") ? { type, typeSource }
                         : browserType ? { type: browserType, typeSource: "browser" } : type ? { type, typeSource } : {}),

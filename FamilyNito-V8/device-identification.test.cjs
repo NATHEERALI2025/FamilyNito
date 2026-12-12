@@ -56,3 +56,16 @@ test('browser identification requires exactly one fresh inventory address and a 
   assert.equal(matchInventoryPeer({ ...inventory, capturedAt: now + 3000 }, address, headers, now), null);
   assert.equal(matchInventoryPeer({ ...inventory, devices: [...inventory.devices, { mac: '02:00:00:00:00:42', address }] }, address, headers, now), null);
 });
+
+test('model names come only from recognised identifiers, never from guesses', () => {
+  const { modelName } = require('./device-identification.cjs');
+  const cases = [
+    [['iPhone15,2'], 'iPhone 14 Pro'], [['iphone 15 pro max'], 'iPhone 15 Pro Max'], [['iPhone-13'], 'iPhone 13'],
+    [['SM-S928B'], 'Galaxy S24 Ultra'], [['galaxy z fold5'], 'Galaxy Z Fold5'], [['galaxy s24+'], 'Galaxy S24+'],
+    [['Pixel 8a'], 'Pixel 8a'], [['PS5'], 'PlayStation 5'], [['MacBook-Pro'], 'MacBook Pro'], [['iPad mini'], 'iPad mini'],
+    [['iPhone-2'], null], [['Ahmads-iPhone'], null], [['BC0000000'], null], [['DESKTOP-7Q2'], null], [[], null],
+  ];
+  for (const [hints, expected] of cases) assert.equal(modelName(hints), expected, hints.join());
+  assert.equal(modelName(['400 Pro'], { make: 'Honor' }), 'Honor 400 Pro');
+  assert.equal(modelName(['<b>x</b>'], { make: 'Evil' }), null);
+});

@@ -767,3 +767,4 @@ body[data-mode] .kid-block .quick-device .big.art-tile { width: 46px; height: 46
 body.mobile-layout[data-mode] .inv-card .big.art-tile { width: 50px; height: 50px; border-radius: 13px; padding: 4px; }
 body[data-mode] .type-chip > span .device-art { width: 22px; height: 22px; }
 body[data-mode] .type-chip.active > span { background: #ffffffe6; }
+body[data-mode] .inv-model { font-size: 13px; font-weight: 600; color: var(--fn-accent); line-height: 1.4; }
