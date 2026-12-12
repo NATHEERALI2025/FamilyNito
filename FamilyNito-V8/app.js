@@ -58,6 +58,77 @@ let autoRouterAttempted = false;
 let hotspotRuleDraft = null;
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// رسومات الأجهزة: رسمة لكل شكل جهاز، تُختار من النوع واسم الجهاز (بدون شعارات تجارية)
+const deviceArtScreen = (x, y, w, h, r = 2, a = '#1e6f8f', b = '#35b6a6') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${a}"/><path d="M${x + 1} ${y + h - 1}L${x + w - 1} ${y + h * 0.35}V${y + h - 1}Z" fill="${b}" opacity=".85"/><path d="M${x + 1} ${y + 1}h${w * 0.45}L${x + 1} ${y + h * 0.4}Z" fill="#fff" opacity=".14"/>`;
+
+const deviceArt = {
+  iphone: `<rect x="18" y="3" width="28" height="58" rx="8" fill="#3a3e45"/><rect x="18.8" y="3.8" width="26.4" height="56.4" rx="7.4" fill="none" stroke="#8a9099" stroke-width=".8"/>${deviceArtScreen(20.5, 5.5, 23, 53, 6, '#244a7a', '#6b8cff')}<rect x="27" y="8" width="10" height="3.2" rx="1.6" fill="#0d0f12"/><rect x="46" y="17" width="1.4" height="8" rx=".7" fill="#2a2d33"/><rect x="16.6" y="15" width="1.4" height="5" rx=".7" fill="#2a2d33"/>`,
+  galaxy: `<rect x="18" y="3" width="28" height="58" rx="4.5" fill="#1d2738"/>${deviceArtScreen(19.6, 4.6, 24.8, 54.8, 3.5, '#2c3e78', '#8e6cff')}<circle cx="32" cy="8.6" r="1.5" fill="#0b0d10"/><rect x="46" y="16" width="1.3" height="10" rx=".6" fill="#141a26"/>`,
+  android: `<rect x="18" y="3" width="28" height="58" rx="6" fill="#2b3640"/>${deviceArtScreen(20, 8, 24, 47, 2, '#11695c', '#5ad1a0')}<rect x="28" y="5" width="8" height="1.2" rx=".6" fill="#55626e"/><circle cx="32" cy="58" r="1.3" fill="#55626e"/>`,
+  ipad: `<rect x="9" y="5" width="46" height="55" rx="6" fill="#d3d8df"/><rect x="11" y="7" width="42" height="51" rx="4" fill="#20242a"/>${deviceArtScreen(12.5, 8.5, 39, 48, 3, '#3b5bdb', '#f783ac')}<circle cx="32" cy="7.9" r=".7" fill="#555"/>`,
+  tablet: `<rect x="9" y="5" width="46" height="55" rx="5" fill="#2a3139"/>${deviceArtScreen(12, 9, 40, 47, 2, '#1c6e8c', '#4dd4ac')}<circle cx="32" cy="7" r=".9" fill="#566"/>`,
+  macbook: `<rect x="10" y="9" width="44" height="31" rx="3" fill="#cfd4db"/><rect x="11.5" y="10.5" width="41" height="28" rx="1.6" fill="#15181d"/>${deviceArtScreen(12.8, 12, 38.4, 25, 1, '#5f3dc4', '#ff922b')}<rect x="29.5" y="10.5" width="5" height="2.2" rx="1" fill="#15181d"/><path d="M3 41h58l-2.5 5.5c-.4.9-1.2 1.5-2.2 1.5H7.7c-1 0-1.8-.6-2.2-1.5Z" fill="#bcc2cb"/><rect x="27" y="41" width="10" height="1.6" rx=".8" fill="#9aa2ad"/>`,
+  laptop: `<rect x="10" y="9" width="44" height="31" rx="2.5" fill="#2c343d"/>${deviceArtScreen(12.5, 11.5, 39, 26, 1, '#1864ab', '#4dabf7')}<path d="M3 41h58l-2.5 5.5c-.4.9-1.2 1.5-2.2 1.5H7.7c-1 0-1.8-.6-2.2-1.5Z" fill="#3a434d"/><rect x="26" y="41" width="12" height="1.6" rx=".8" fill="#1f262d"/>`,
+  imac: `<rect x="7" y="7" width="50" height="37" rx="3" fill="#dfe4ea"/>${deviceArtScreen(9, 9, 46, 27, 1, '#2b8a3e', '#94d82d')}<rect x="7" y="37" width="50" height="7" rx="0" fill="#9fd6c6"/><path d="M7 37h50v4a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3Z" fill="#9fd6c6"/><path d="M27 44h10l2 11H25Z" fill="#c4cbd3"/><rect x="21" y="55" width="22" height="2.4" rx="1.2" fill="#b1b9c2"/>`,
+  desktop: `<rect x="4" y="9" width="40" height="28" rx="2.5" fill="#262d35"/>${deviceArtScreen(6.5, 11.5, 35, 23, 1, '#0b7285', '#3bc9db')}<path d="M20 37h8l1.5 9h-11Z" fill="#3a434d"/><rect x="15" y="46" width="18" height="2.4" rx="1.2" fill="#3a434d"/><rect x="47" y="14" width="13" height="36" rx="2" fill="#30373f"/><rect x="49.5" y="18" width="8" height="1.6" rx=".8" fill="#56616c"/><rect x="49.5" y="22" width="8" height="1.6" rx=".8" fill="#56616c"/><circle cx="53.5" cy="44" r="1.6" fill="#4dd4ac"/>`,
+  tv: `<rect x="3" y="11" width="58" height="35" rx="2.5" fill="#1b1f24"/>${deviceArtScreen(5, 13, 54, 31, 1, '#c2255c', '#fcc419')}<path d="M14 46l-3 7M50 46l3 7" stroke="#3a414a" stroke-width="2.2" stroke-linecap="round"/>`,
+  streamer: `<rect x="8" y="26" width="30" height="14" rx="4" fill="#24292f"/><circle cx="31" cy="33" r="1.4" fill="#4dd4ac"/><rect x="44" y="14" width="10" height="36" rx="5" fill="#3a414a"/><circle cx="49" cy="22" r="3" fill="#59636e"/><circle cx="49" cy="31" r="1.4" fill="#7c8792"/><circle cx="49" cy="37" r="1.4" fill="#7c8792"/>`,
+  playstation: `<path d="M24 5c-6 2-9 8-9 16v32c0 3 2 6 5 6h4Z" fill="#f4f6f9" stroke="#cfd5dd"/><path d="M40 5c6 2 9 8 9 16v32c0 3-2 6-5 6h-4Z" fill="#f4f6f9" stroke="#cfd5dd"/><rect x="24" y="5" width="16" height="54" rx="3" fill="#1c1f26"/><rect x="31" y="9" width="2" height="40" rx="1" fill="#4c6ef5" opacity=".9"/><rect x="20" y="59" width="24" height="2.5" rx="1.2" fill="#1c1f26"/>`,
+  xbox: `<rect x="19" y="5" width="26" height="55" rx="3" fill="#1b1d20"/><rect x="19.6" y="5.6" width="24.8" height="53.8" rx="2.6" fill="none" stroke="#33373c" stroke-width=".8"/><circle cx="32" cy="10.5" r="4" fill="#0e2614" stroke="#2f9e44" stroke-width="1"/><circle cx="24" cy="54" r="1.3" fill="#f1f3f5"/><rect x="38" y="53" width="4" height="1.6" rx=".8" fill="#43484e"/>`,
+  switch: `<rect x="18" y="16" width="28" height="32" rx="2" fill="#2b3036"/>${deviceArtScreen(20, 18, 24, 28, 1, '#e8590c', '#ffd43b')}<path d="M18 16h-5a7 7 0 0 0-7 7v18a7 7 0 0 0 7 7h5Z" fill="#339af0"/><path d="M46 16h5a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-5Z" fill="#fa5252"/><circle cx="12" cy="25" r="2.2" fill="#1c3d5a"/><circle cx="52" cy="38" r="2.2" fill="#5c1a1a"/>`,
+  gamepad: `<path d="M17 22h30c7 0 11 6 12 15l1 9c.4 4-2.6 7-6.4 6-2.6-.7-4.6-3-6.6-6l-2-3H19l-2 3c-2 3-4 5.3-6.6 6C6.6 53 3.6 50 4 46l1-9c1-9 5-15 12-15Z" fill="#343a40"/><path d="M17 31v8M13 35h8" stroke="#ced4da" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="32" r="2" fill="#4dd4ac"/><circle cx="51" cy="37" r="2" fill="#ff8787"/><circle cx="41" cy="37" r="2" fill="#74c0fc"/><circle cx="46" cy="42" r="2" fill="#ffd43b"/>`,
+  applewatch: `<rect x="23" y="2" width="18" height="14" rx="4" fill="#ff8fa3"/><rect x="23" y="48" width="18" height="14" rx="4" fill="#ff8fa3"/><rect x="16" y="13" width="32" height="38" rx="9" fill="#2d3136"/>${deviceArtScreen(19, 16, 26, 32, 7, '#0b0d10', '#12b886')}<rect x="48" y="25" width="2.6" height="7" rx="1.3" fill="#5c636b"/><circle cx="32" cy="32" r="6" fill="none" stroke="#ff6b6b" stroke-width="2.2"/>`,
+  watch: `<rect x="24" y="2" width="16" height="14" rx="3" fill="#495057"/><rect x="24" y="48" width="16" height="14" rx="3" fill="#495057"/><circle cx="32" cy="32" r="17" fill="#2d3136"/><circle cx="32" cy="32" r="13.5" fill="#102a43"/><path d="M32 22v10l6 4" stroke="#63e6be" stroke-width="2.2" stroke-linecap="round" fill="none"/>`,
+  earbuds: `<rect x="14" y="26" width="36" height="30" rx="13" fill="#f1f3f5" stroke="#ced4da"/><path d="M14 38h36" stroke="#ced4da"/><circle cx="32" cy="47" r="1.2" fill="#51cf66"/><path d="M22 6a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0v-6a6 6 0 0 1 6-6Z" fill="#fff" stroke="#ced4da"/><path d="M42 6a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0v-6a6 6 0 0 1 6-6Z" fill="#fff" stroke="#ced4da"/>`,
+  speaker: `<rect x="18" y="6" width="28" height="52" rx="12" fill="#3b4148"/><circle cx="32" cy="38" r="9" fill="#23272b"/><circle cx="32" cy="38" r="4" fill="#495057"/><circle cx="32" cy="17" r="4" fill="#23272b"/><circle cx="32" cy="9.5" r="1" fill="#4dd4ac"/>`,
+  printer: `<rect x="17" y="6" width="30" height="16" rx="1.5" fill="#f8f9fa" stroke="#ced4da"/><rect x="6" y="20" width="52" height="24" rx="4" fill="#495057"/><rect x="15" y="38" width="34" height="18" rx="1.5" fill="#fff" stroke="#ced4da"/><path d="M20 44h24M20 49h16" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round"/><circle cx="50" cy="28" r="1.8" fill="#51cf66"/>`,
+  camera: `<path d="M12 46l6-8h10l-4 8Z" fill="#adb5bd"/><rect x="8" y="14" width="44" height="26" rx="13" fill="#f1f3f5" stroke="#ced4da"/><circle cx="38" cy="27" r="9" fill="#212529"/><circle cx="38" cy="27" r="4.5" fill="#364fc7"/><circle cx="36.5" cy="25.5" r="1.4" fill="#fff" opacity=".7"/><circle cx="18" cy="27" r="1.6" fill="#ff6b6b"/><rect x="10" y="50" width="22" height="4" rx="2" fill="#868e96"/>`,
+  router: `<rect x="6" y="34" width="52" height="16" rx="4" fill="#343a40"/><path d="M16 34V14M48 34V14" stroke="#495057" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="42" r="1.6" fill="#51cf66"/><circle cx="23" cy="42" r="1.6" fill="#51cf66"/><circle cx="30" cy="42" r="1.6" fill="#fcc419"/><path d="M26 22a9 9 0 0 1 12 0M29 26a4.5 4.5 0 0 1 6 0" stroke="#4dd4ac" stroke-width="2" stroke-linecap="round" fill="none"/>`,
+  unknown: `<rect x="16" y="6" width="32" height="52" rx="6" fill="#dee2e6"/><rect x="19" y="10" width="26" height="40" rx="2" fill="#f8f9fa"/><path d="M28 24a4 4 0 1 1 6 3.5c-1.4.8-2 1.7-2 3.3" stroke="#868e96" stroke-width="2.6" stroke-linecap="round" fill="none"/><circle cx="32" cy="37" r="1.7" fill="#868e96"/>`,
+};
+
+const deviceArtNames = {
+  iphone: 'آيفون', galaxy: 'جالكسي', android: 'جوال أندرويد', ipad: 'آيباد', tablet: 'جهاز لوحي', macbook: 'ماك بوك', laptop: 'لابتوب',
+  imac: 'آي ماك', desktop: 'كمبيوتر مكتبي', tv: 'تلفزيون', streamer: 'جهاز بث', playstation: 'بلايستيشن', xbox: 'إكس بوكس',
+  switch: 'جهاز ألعاب محمول', gamepad: 'جهاز ألعاب', applewatch: 'ساعة أبل', watch: 'ساعة ذكية', earbuds: 'سماعات لاسلكية',
+  speaker: 'سماعة ذكية', printer: 'طابعة', camera: 'كاميرا', router: 'راوتر', unknown: 'جهاز غير معروف',
+};
+
+function deviceLook(type, ...names) {
+  const text = ` ${names.filter(Boolean).join(' ').toLowerCase().replace(/[-_.()]+/g, ' ').replace(/\s+/g, ' ')} `;
+  const kind = String(type || '').replace(' (تقديري)', '').trim();
+  const has = (pattern) => pattern.test(text);
+  if (has(/ (?:iphone\w*|ايفون|آيفون) /)) return 'iphone';
+  if (has(/ (?:ipad\w*|ايباد|آيباد) /) || kind === 'آيباد') return 'ipad';
+  if (has(/ (?:macbook\w*|ماك ?بوك) /)) return 'macbook';
+  if (has(/ (?:imac\w*|آي ?ماك) /)) return 'imac';
+  if (has(/ (?:apple ?watch|ساعة ابل|ساعة أبل) /)) return 'applewatch';
+  if (has(/ (?:playstation|ps[345]|بلايستيشن|بلاستيشن|بلايستيشن) /) || kind === 'بلايستيشن') return 'playstation';
+  if (has(/ (?:xbox|اكس ?بوكس|إكس ?بوكس) /)) return 'xbox';
+  if (has(/ (?:nintendo|switch|سويتش|نينتندو) /)) return 'switch';
+  if (has(/ (?:airpods|buds|earbuds|ايربودز) /)) return 'earbuds';
+  if (has(/ (?:apple ?tv|chromecast|fire ?tv|tv ?box) /) || kind === 'جهاز بث') return 'streamer';
+  if (kind === 'لوحي' || has(/ (?:galaxy tab|tablet|pad|لوحي) /)) return 'tablet';
+  if (has(/ (?:laptop|notebook|لابتوب|لاب توب|thinkpad|ideapad|zenbook|vivobook|matebook|magicbook|chromebook) /)) return 'laptop';
+  if (has(/ (?:smart ?tv|tv|تلفزيون|شاشة) /) && kind !== 'جوال') return 'tv';
+  if (kind === 'جوال' || !kind) {
+    if (has(/ (?:galaxy|samsung|سامسونج|جالكسي|جلكسي|sm [asfmgn]\d)/)) return 'galaxy';
+    if (kind === 'جوال' || has(/ (?:android|huawei|honor|xiaomi|redmi|oppo|vivo|pixel|oneplus|هواوي|شاومي) /)) return 'android';
+  }
+  return {
+    'لابتوب': 'laptop', 'كمبيوتر': 'desktop', 'ألعاب': 'gamepad', 'تلفزيون': 'tv', 'ساعة ذكية': 'watch', 'سماعة': 'speaker',
+    'طابعة': 'printer', 'كاميرا': 'camera', 'راوتر': 'router',
+  }[kind] || 'unknown';
+}
+
+function deviceArtSvg(look, label = '') {
+  const art = deviceArt[look] || deviceArt.unknown;
+  const title = label || deviceArtNames[look] || '';
+  return `<svg class="device-art" viewBox="0 0 64 64" role="img" aria-label="${esc(title)}" focusable="false"><title>${esc(title)}</title>${art}</svg>`;
+}
+
 const card = (h) => `<div class="card">${h}</div>`;
 const empty = (message) => `<p>${esc(message)}</p>`;
 const btn = (name, act, value = '', style = '') => `<button type="button" class="${esc(style)}" data-act="${esc(act)}" data-value="${esc(value)}">${esc(name)}</button>`;
@@ -145,7 +216,7 @@ function deviceCard(d, shared = {}) {
   const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
   const wifi = isOwner() && person(d.p)?.adult === false && !d.protected
     ? `<label><input type="checkbox" data-wifi-alert="${esc(d.id)}"${d.wifiAlert ? ' checked' : ''}> تنبيه غياب الواي فاي أثناء التقييد</label>` : '';
-  return `<div class="device"><div class="device-top"><span class="big">${icons[types.indexOf(d.type)] || '◇'}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
+  return `<div class="device"><div class="device-top"><span class="big art-tile">${deviceArtSvg(deviceLook(d.type, d.n))}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
 }
 
 function deviceGrid(rows) {
@@ -213,7 +284,7 @@ function quickOwnerControl() {
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
       : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
-    return `<div class="device quick-device"><span class="big" aria-hidden="true">${esc(icons[types.indexOf(d.type)] || '◇')}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)}</small>${status}</div>${controls}</div>`;
+    return `<div class="device quick-device"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(d.type)}</small>${status}</div>${controls}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
@@ -309,13 +380,16 @@ function matchesInventoryType(device, assigned) {
   return typeInGroup(routerDeviceCategory(device, assigned.get(device.mac)), inventoryTypeFilter);
 }
 
+const chipArt = { 'جوال': 'android', 'لابتوب': 'laptop', 'كمبيوتر': 'desktop', 'آيباد ولوحي': 'ipad', 'بلايستيشن وألعاب': 'gamepad',
+  'تلفزيون وبث': 'tv', 'ساعة وسماعة': 'watch', 'طابعة وكاميرا': 'printer', 'أخرى': 'router', unknown: 'unknown' };
+
 function inventoryTypeChips(list, assigned) {
   const typeOf = (device) => routerDeviceCategory(device, assigned.get(device.mac));
   const chips = [['', '✦', 'الكل', list.length], ...typeGroups.map(([name, icon]) => [name, icon, name, list.filter((d) => typeInGroup(typeOf(d), name)).length]),
     ['unknown', '?', 'غير معروف', list.filter((d) => !typeOf(d)).length]]
     .filter(([key, , , count]) => !key || count || key === inventoryTypeFilter);
   return `<div class="type-chips" role="group" aria-label="فرز حسب نوع الجهاز">${chips.map(([key, icon, label, count]) =>
-    `<button type="button" class="type-chip${key === inventoryTypeFilter ? ' active' : ''}" data-act="inventory-type" data-value="${esc(key)}" aria-pressed="${key === inventoryTypeFilter}"><span aria-hidden="true">${esc(icon)}</span>${esc(label)}<b>${esc(count)}</b></button>`).join('')}</div>`;
+    `<button type="button" class="type-chip${key === inventoryTypeFilter ? ' active' : ''}" data-act="inventory-type" data-value="${esc(key)}" aria-pressed="${key === inventoryTypeFilter}"><span aria-hidden="true">${chipArt[key] ? deviceArtSvg(chipArt[key]) : esc(icon)}</span>${esc(label)}<b>${esc(count)}</b></button>`).join('')}</div>`;
 }
 
 function typeIcon(type) {
@@ -375,7 +449,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
     const unknown = !routerDeviceCategory(device, memberDevice);
-    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big">${esc(unknown ? '?' : typeIcon(typeLabel))}</span><div class="device-id"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small></div></div>
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.alias, memberDevice?.n, device.name))}</span><div class="device-id"><strong>${esc(name)}</strong><small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
       <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
