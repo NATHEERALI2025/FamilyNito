@@ -36,6 +36,7 @@ const ASSETS = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/login.js': ['login.js', 'text/javascript; charset=utf-8'],
   '/logo.png': ['logo.png', 'image/png'],
+  '/logo-dark.png': ['logo-dark.png', 'image/png'],
   '/app-icon-192.png': ['app-icon-192.png', 'image/png'],
   '/app-icon-512.png': ['app-icon-512.png', 'image/png'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
