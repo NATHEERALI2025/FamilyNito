@@ -40,6 +40,8 @@ const ASSETS = {
   '/app-icon-512.png': ['app-icon-512.png', 'image/png'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/app-icon-maskable-512.png': ['app-icon-maskable-512.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/fonts/IBMPlexSansArabic-Regular.ttf': ['fonts/IBMPlexSansArabic-Regular.ttf', 'font/ttf'],
   '/fonts/IBMPlexSansArabic-Medium.ttf': ['fonts/IBMPlexSansArabic-Medium.ttf', 'font/ttf'],
   '/fonts/IBMPlexSansArabic-SemiBold.ttf': ['fonts/IBMPlexSansArabic-SemiBold.ttf', 'font/ttf'],

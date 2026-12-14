@@ -795,3 +795,40 @@ body[data-mode] .rule-name { font-weight: 500; }
 body[data-mode] .time-tile > b { font-weight: 600; }
 body[data-mode] .inv-card .device-id small, body[data-mode] .inv-model { font-family: var(--fn-font); }
 body[data-mode] .inv-card .device-id small[dir="ltr"] { font-family: "IBM Plex Sans Arabic", Consolas, monospace; letter-spacing: .02em; }
+
+/* ---------- تثبيت التطبيق على الجوال ---------- */
+.install-backdrop { position: fixed; inset: 0; z-index: 60; background: #0b1b2a73; animation: fn-fade .2s ease-out; }
+body[data-mode] .install-sheet {
+  position: fixed; z-index: 61; inset: auto 0 0 0; margin: 0 auto; max-width: 520px; max-height: 88vh; overflow-y: auto;
+  padding: 10px 22px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; border: 0;
+  box-shadow: 0 -12px 40px #0b1b2a40; animation: fn-rise .28s cubic-bezier(.2,.8,.2,1);
+}
+.install-grip { display: block; width: 42px; height: 5px; border-radius: 3px; background: var(--fn-line-2); margin: 0 auto 14px; }
+.install-icon { display: block; border-radius: 22%; box-shadow: 0 6px 18px #0f766e40; flex: none; }
+.install-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.install-head h3 { margin: 0; font-size: 19px; }
+.install-perks { list-style: none; margin: 0 0 18px; padding: 14px 16px; display: grid; gap: 10px; background: var(--fn-panel-2); border-radius: 16px; }
+.install-perks li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+.install-perks svg { color: var(--fn-accent); flex: none; }
+.install-actions { display: grid; gap: 8px; }
+body[data-mode] .install-actions button { min-height: 50px; font-size: 16px; border-radius: 14px; }
+.install-steps { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; counter-reset: s; }
+.install-steps li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--fn-panel-2); border-radius: 14px; counter-increment: s; }
+.install-steps li::before { content: counter(s); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fn-accent); color: #fff; font-weight: 700; font-size: 13px; flex: none; }
+.install-steps li > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid var(--fn-line); color: #2563eb; flex: none; }
+.install-steps p { margin: 0; font-size: 14.5px; line-height: 1.6; }
+.install-progress { height: 12px; border-radius: 999px; background: var(--fn-raise); overflow: hidden; margin: 10px 0 6px; }
+.install-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #14b8a6, #0e7490); transition: width .12s linear; }
+.install-percent { margin: 0 0 6px; text-align: center; font-weight: 700; font-size: 18px; color: var(--fn-accent); font-feature-settings: "tnum"; }
+.install-done-mark { display: grid; place-items: center; width: 64px; height: 64px; margin: 6px auto 10px; border-radius: 50%; background: #05966918; color: var(--fn-ok); animation: fn-pop .35s ease-out; }
+.install-done-mark svg { width: 34px; height: 34px; }
+.install-title { text-align: center; margin: 0; font-size: 21px; }
+.install-sub { text-align: center; margin: 6px 0 14px; color: var(--fn-muted); }
+.install-home { display: grid; grid-template-columns: repeat(4, 58px); justify-content: center; gap: 14px 18px; padding: 18px 12px 14px; margin: 0 0 16px; border-radius: 20px; background: linear-gradient(160deg, #1e3a8a, #0f766e); position: relative; }
+.install-home > span { width: 58px; height: 58px; border-radius: 22%; background: #ffffff2e; }
+.install-home .install-icon { box-shadow: 0 0 0 3px #fff, 0 8px 20px #0006; animation: fn-pop .5s .15s ease-out both; }
+.install-home > b { grid-column: 3; justify-self: center; margin-top: -8px; color: #fff; font-size: 11.5px; white-space: nowrap; }
+@keyframes fn-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fn-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fn-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .install-sheet, .install-backdrop, .install-done-mark, .install-home .install-icon { animation: none !important; } }

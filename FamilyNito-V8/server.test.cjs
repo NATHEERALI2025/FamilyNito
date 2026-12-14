@@ -1158,8 +1158,8 @@ test('V8 Chrome creates the owner, opens all 12 desktop sections, and controls a
       })()`), true);
       assert.deepEqual(await run("[...document.querySelectorAll('.mobile-view-tabs button')].map((button) => button.textContent)"),
         ['التحكم السريع', 'الإدارة الكاملة']);
-      assert.equal(await run("document.querySelector('.mobile-save-hint [data-act=save-page]').textContent"), 'حفظ الصفحة');
-      assert.equal(await run("document.querySelector('#nav [data-act=save-page]').textContent"), 'حفظ الصفحة');
+      assert.equal(await run("document.querySelector('.mobile-save-hint [data-act=save-page]').textContent"), 'تثبيت التطبيق');
+      assert.equal(await run("document.querySelector('#nav [data-act=save-page]').textContent"), 'تثبيت التطبيق');
       await run("document.querySelector('.mobile-save-hint [data-act=dismiss-save]').click()");
       const firstPage = await run('performance.timeOrigin');
       await command('Page.reload');
