@@ -1163,25 +1163,74 @@ function mobileNavigation(visible, quick, saving) {
     const selected = ownerMobileView === view;
     return `<button type="button" data-act="mobile-display" data-value="${view}" aria-pressed="${selected}"${selected ? ' class="active"' : ''}>${label}</button>`;
   }).join('');
-  const save = saving && !saving.saved ? btn('حفظ الصفحة', 'save-page', '', 'mobile-save-action') : '';
+  const save = saving && !saving.saved ? btn('تثبيت التطبيق', 'save-page', '', 'mobile-save-action') : '';
   const sections = quick ? '' : mobileTabs.filter(([i]) => visible.includes(i)).map(([i, title]) =>
     `<button type="button" data-act="tab" data-value="${i}"${i === tab ? ' class="active" aria-current="page"' : ''}>${title}</button>`).join('');
   return `<div class="mobile-nav-options">${isOwner() ? `<div class="mobile-view-tabs" role="group" aria-label="عرض الجوال">${displayButtons}</div>` : ''}${save}</div>
     ${sections ? `<nav class="mobile-nav-tabs" aria-label="أقسام FamilyNito">${sections}</nav>` : ''}`;
 }
 
+let installPhase = null;
+let installPercent = 0;
+let installTimer = null;
+
+const installIcon = (size = 72) => `<img class="install-icon" src="/app-icon-192.png" width="${size}" height="${size}" alt="">`;
+const installSvg = {
+  share: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  add: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+};
+
+function installSheet(body, label) {
+  return `<div class="install-backdrop" aria-hidden="true"></div><section class="card mobile-save-hint install-sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><span class="install-grip" aria-hidden="true"></span>${body}</section>`;
+}
+
+function startInstallProgress() {
+  clearInterval(installTimer);
+  installPhase = 'installing';
+  installPercent = 4;
+  render();
+  installTimer = setInterval(() => {
+    installPercent = Math.min(100, installPercent + (installPercent < 70 ? 6 : 3));
+    const bar = $('install-bar');
+    const label = $('install-percent');
+    if (bar) bar.style.width = `${installPercent}%`;
+    if (label) label.textContent = `${installPercent}٪`;
+    if (installPercent >= 100) {
+      clearInterval(installTimer);
+      installPhase = 'installed';
+      render();
+    }
+  }, 110);
+}
+
 function mobileSaveNotice(saving) {
+  if (installPhase === 'installing') {
+    return installSheet(`<div class="install-head">${installIcon(64)}<div><h3>جارٍ تثبيت فاميلي نيتو…</h3><small>لا تغلق الصفحة</small></div></div>
+      <div class="install-progress" role="progressbar" aria-label="تقدم التثبيت" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${installPercent}"><span id="install-bar" style="width:${installPercent}%"></span></div>
+      <p class="install-percent" id="install-percent">${installPercent}٪</p>`, 'تثبيت التطبيق');
+  }
+  if (installPhase === 'installed') {
+    return installSheet(`<div class="install-done-mark">${installSvg.check}</div><h3 class="install-title">اكتمل التثبيت</h3>
+      <p class="install-sub">تجد فاميلي نيتو الآن على الشاشة الرئيسية لجوالك.</p>
+      <div class="install-home" aria-hidden="true"><span></span><span></span>${installIcon(58)}<span></span><b>فاميلي نيتو</b></div>
+      <div class="install-actions">${btn('فتح التطبيق', 'install-open', '', 'primary')}${btn('البقاء في المتصفح', 'install-close')}</div>`, 'اكتمل التثبيت');
+  }
   if (!saving || saving.saved) return '';
   if (saving.help) {
-    const steps = saving.help === 'ios'
-      ? 'في المتصفح اضغط «مشاركة»، ثم «إضافة إلى الشاشة الرئيسية».'
-      : 'من قائمة المتصفح ⋮ اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت وإنشاء اختصار»، ثم «إنشاء اختصار».';
-    return `<section class="card mobile-save-hint" aria-label="حفظ الصفحة"><h3>حفظ الصفحة</h3><p>${steps}</p>
-      <div class="tools">${btn('إغلاق التعليمات', 'dismiss-save')}</div></section>`;
+    const ios = saving.help === 'ios';
+    const steps = ios
+      ? [[installSvg.share, 'اضغط زر <b>مشاركة</b> أسفل الشاشة'], [installSvg.add, 'اختر <b>إضافة إلى الشاشة الرئيسية</b>'], [installSvg.check, 'اضغط <b>إضافة</b> في الأعلى']]
+      : [[installSvg.menu, 'افتح قائمة المتصفح <b>⋮</b>'], [installSvg.add, 'اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>'], [installSvg.check, 'اضغط <b>تثبيت</b>']];
+    return installSheet(`<div class="install-head">${installIcon(56)}<div><h3>ثبّت فاميلي نيتو بثلاث خطوات</h3><small>${ios ? 'في Safari على الآيفون والآيباد' : 'من قائمة المتصفح'}</small></div></div>
+      <ol class="install-steps">${steps.map(([icon, text]) => `<li><span>${icon}</span><p>${text}</p></li>`).join('')}</ol>
+      <div class="install-actions">${btn('فهمت', 'dismiss-save', '', 'primary')}</div>`, 'خطوات التثبيت');
   }
   if (!saving.hint) return '';
-  return `<section class="card mobile-save-hint" aria-label="حفظ الصفحة"><h3>افتح FamilyNito من الشاشة الرئيسية</h3>
-    <div class="tools">${btn('حفظ الصفحة', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div></section>`;
+  return installSheet(`<div class="install-head">${installIcon(72)}<div><h3>فاميلي نيتو</h3><small>تطبيق إدارة إنترنت العائلة</small></div></div>
+    <ul class="install-perks"><li>${installSvg.check}يفتح من الشاشة الرئيسية بضغطة</li><li>${installSvg.check}شاشة كاملة بدون شريط المتصفح</li><li>${installSvg.check}تحكم سريع بإنترنت الأبناء</li></ul>
+    <div class="install-actions">${btn('تثبيت التطبيق', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div>`, 'تثبيت التطبيق');
 }
 
 function render() {
@@ -1833,10 +1882,18 @@ function handleAction(action, selected) {
       render();
       $('router-device-results')?.scrollIntoView({ block: 'start' });
       return scanRouterDeviceTypes();
-    case 'save-page':
+    case 'save-page': {
       if (!phoneViewport() || !homeScreen?.isPhone()) return;
       globalThis.scrollTo?.(0, 0);
-      return homeScreen?.save();
+      const wasSaved = homeScreen.state().saved;
+      return homeScreen.save()?.then?.(() => { if (!wasSaved && homeScreen.state().saved) startInstallProgress(); });
+    }
+    case 'install-open':
+      installPhase = null;
+      setNotice('افتح «فاميلي نيتو» من الشاشة الرئيسية لجوالك.');
+      if (/Android/i.test(globalThis.navigator?.userAgent || '')) try { globalThis.open?.('/?view=mobile', '_blank'); } catch {}
+      break;
+    case 'install-close': installPhase = null; break;
     case 'dismiss-save': return homeScreen?.dismiss();
     case 'open-share': tab = 10; mobilePage = 'share'; break;
     case 'scope': return changeScope(...selected.split(':'));
@@ -2144,6 +2201,12 @@ document.addEventListener('keydown', (event) => {
 });
 
 homeScreen?.onChange(() => { if (state && phoneViewport() && homeScreen.isPhone()) render(); });
+try {
+  if (globalThis.matchMedia?.('(display-mode: standalone)')?.matches && globalThis.localStorage?.getItem('family-nito.welcome') !== '1') {
+    globalThis.localStorage.setItem('family-nito.welcome', '1');
+    setTimeout(() => setNotice('أهلًا بك في تطبيق فاميلي نيتو.'), 1200);
+  }
+} catch {}
 phoneMedia?.addEventListener?.('change', render);
 render();
 refresh();
