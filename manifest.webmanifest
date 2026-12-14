@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "فاميلي نيتو - FamilyNito",
+  "short_name": "فاميلي نيتو",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/?view=mobile",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f2f6f9",
+  "theme_color": "#10354f",
+  "icons": [
+    { "src": "app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "app-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

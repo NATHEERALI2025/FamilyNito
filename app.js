@@ -1,0 +1,2230 @@
+
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const tabs = ['لوحة التحكم','أفراد العائلة','إدارة الأجهزة والأبناء','الجداول الزمنية','حجب التطبيقات والمواقع','الأوضاع الذكية','طلبات السماح','الربط والشبكات','التقارير','الإعدادات والحماية','واجهة الجوال','التواصل العائلي'];
+const mobileTabs = [[0,'لوحة التحكم'],[1,'أفراد العائلة'],[2,'إدارة الأجهزة'],[3,'التوقيت'],
+  [4,'حجب التطبيقات'],[5,'الأوضاع الذكية'],[6,'طلبات السماح'],[11,'تواصل عائلي'],
+  [7,'ربط الشبكات'],[8,'التقارير'],[9,'الحماية'],[10,'واجهة الجوال']];
+const phoneMedia = globalThis.matchMedia?.('(max-width: 850px), (hover: none) and (pointer: coarse)');
+const homeScreen = globalThis.FamilyNitoHomeScreen;
+const mobileViewKey = 'familynito.owner-mobile-view';
+const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة'];
+const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر','لابتوب'];
+const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇','💻'];
+const states = ['متاح','حجب جزئي','حجب كامل','حجب زمني'];
+const days = ['كل يوم','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const modeNames = ['عادي','نوم','مذاكرة','ترفيه'];
+const cats = ['Snapchat','TikTok','Instagram','YouTube','Netflix','Roblox','Facebook','المواقع الإباحية','القمار','الاحتيال','VPN'];
+const domainSettings = new Set(['educationDomains','entertainmentDomains','essentialDomains']);
+const routerSourceHosts = new Set(['consumer.huawei.com', 'www.ghtelcom.com', 'openwrt.org']);
+const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380']]);
+const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب']]);
+let state = null;
+let tab = 0;
+let ownerMobileView = 'quick';
+try {
+  if (globalThis.localStorage?.getItem(mobileViewKey) === 'detail') ownerMobileView = 'detail';
+} catch {}
+let pageReady = false;
+let notice = 'جارٍ قراءة البيانات المحفوظة…';
+let busy = false;
+let invitation = null;
+let phoneSetup = null;
+let phoneSetupPending = false;
+let phoneSetupLoaded = false;
+let mfaSetup = null;
+let recoveryCodes = [];
+let portalOnline = true;
+let pushBusy = false;
+let scheduleScope = 'all', dashScope = 'all', manageScope = 'all', filterScope = 'all', mobileScope = 'all';
+let quickScope = 'all';
+let manageView = 'list', scheduleView = 'allow', mobilePage = 'control', mobilePane = 'devices', mobileDevice = 0;
+const inventoryTabs = { connected: 'متصلة الآن', offline: 'غير متصلة', recent: 'آخر ظهور' };
+const inventoryHash = '#router-devices-';
+let inventoryView = 'connected';
+let inventorySearch = '';
+let inventoryTypeFilter = '';
+let inventoryLabelMac = '';
+let inventoryReviewDraft = null;
+let routerTypeScan = null;
+let chatPerson = 0;
+let modeScope = 'all', modeDuration = 60;
+const filters = { query: '', type: '', sex: '', person: '' };
+const routerInput = { method: 'auto', address: '', model: '' };
+let routerInspection = null;
+let routerVerification = null;
+let autoRouterAttempted = false;
+let hotspotRuleDraft = null;
+
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// رسومات الأجهزة: رسمة لكل شكل جهاز، تُختار من النوع واسم الجهاز (بدون شعارات تجارية)
+const deviceArtScreen = (x, y, w, h, r = 2, a = '#1e6f8f', b = '#35b6a6') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${a}"/><path d="M${x + 1} ${y + h - 1}L${x + w - 1} ${y + h * 0.35}V${y + h - 1}Z" fill="${b}" opacity=".85"/><path d="M${x + 1} ${y + 1}h${w * 0.45}L${x + 1} ${y + h * 0.4}Z" fill="#fff" opacity=".14"/>`;
+
+const deviceArt = {
+  iphone: `<rect x="18" y="3" width="28" height="58" rx="8" fill="#3a3e45"/><rect x="18.8" y="3.8" width="26.4" height="56.4" rx="7.4" fill="none" stroke="#8a9099" stroke-width=".8"/>${deviceArtScreen(20.5, 5.5, 23, 53, 6, '#244a7a', '#6b8cff')}<rect x="27" y="8" width="10" height="3.2" rx="1.6" fill="#0d0f12"/><rect x="46" y="17" width="1.4" height="8" rx=".7" fill="#2a2d33"/><rect x="16.6" y="15" width="1.4" height="5" rx=".7" fill="#2a2d33"/>`,
+  'iphone-notch': `<rect x="18" y="3" width="28" height="58" rx="7.5" fill="#2f3338"/>${deviceArtScreen(20.5, 5.5, 23, 53, 5.5, '#c92a2a', '#ffa94d')}<path d="M26 5.5h12v2.2a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2Z" fill="#0d0f12"/><rect x="46" y="17" width="1.4" height="8" rx=".7" fill="#25282d"/>`,
+  'iphone-classic': `<rect x="19" y="3" width="26" height="58" rx="6" fill="#f1f3f5" stroke="#ced4da"/>${deviceArtScreen(21, 11, 22, 40, 1, '#1971c2', '#74c0fc')}<rect x="28" y="6.5" width="8" height="1.2" rx=".6" fill="#adb5bd"/><circle cx="32" cy="56" r="2.8" fill="none" stroke="#adb5bd" stroke-width="1.2"/>`,
+  'galaxy-fold': `<rect x="9" y="6" width="46" height="52" rx="4" fill="#1d2738"/>${deviceArtScreen(11, 8, 20.5, 48, 2, '#2c3e78', '#8e6cff')}${deviceArtScreen(32.5, 8, 20.5, 48, 2, '#2c3e78', '#8e6cff')}<path d="M32 7v50" stroke="#0f1520" stroke-width="1.4"/><circle cx="48" cy="11" r="1.2" fill="#0b0d10"/>`,
+  'galaxy-flip': `<rect x="20" y="3" width="24" height="58" rx="5" fill="#b197fc"/>${deviceArtScreen(21.6, 4.6, 20.8, 54.8, 3.5, '#2c3e78', '#e599f7')}<path d="M20 32h24" stroke="#7048e8" stroke-width="1.6"/><circle cx="32" cy="8" r="1.3" fill="#0b0d10"/>`,
+  galaxy: `<rect x="18" y="3" width="28" height="58" rx="4.5" fill="#1d2738"/>${deviceArtScreen(19.6, 4.6, 24.8, 54.8, 3.5, '#2c3e78', '#8e6cff')}<circle cx="32" cy="8.6" r="1.5" fill="#0b0d10"/><rect x="46" y="16" width="1.3" height="10" rx=".6" fill="#141a26"/>`,
+  android: `<rect x="18" y="3" width="28" height="58" rx="6" fill="#2b3640"/>${deviceArtScreen(20, 8, 24, 47, 2, '#11695c', '#5ad1a0')}<rect x="28" y="5" width="8" height="1.2" rx=".6" fill="#55626e"/><circle cx="32" cy="58" r="1.3" fill="#55626e"/>`,
+  ipad: `<rect x="9" y="5" width="46" height="55" rx="6" fill="#d3d8df"/><rect x="11" y="7" width="42" height="51" rx="4" fill="#20242a"/>${deviceArtScreen(12.5, 8.5, 39, 48, 3, '#3b5bdb', '#f783ac')}<circle cx="32" cy="7.9" r=".7" fill="#555"/>`,
+  tablet: `<rect x="9" y="5" width="46" height="55" rx="5" fill="#2a3139"/>${deviceArtScreen(12, 9, 40, 47, 2, '#1c6e8c', '#4dd4ac')}<circle cx="32" cy="7" r=".9" fill="#566"/>`,
+  macbook: `<rect x="10" y="9" width="44" height="31" rx="3" fill="#cfd4db"/><rect x="11.5" y="10.5" width="41" height="28" rx="1.6" fill="#15181d"/>${deviceArtScreen(12.8, 12, 38.4, 25, 1, '#5f3dc4', '#ff922b')}<rect x="29.5" y="10.5" width="5" height="2.2" rx="1" fill="#15181d"/><path d="M3 41h58l-2.5 5.5c-.4.9-1.2 1.5-2.2 1.5H7.7c-1 0-1.8-.6-2.2-1.5Z" fill="#bcc2cb"/><rect x="27" y="41" width="10" height="1.6" rx=".8" fill="#9aa2ad"/>`,
+  laptop: `<rect x="10" y="9" width="44" height="31" rx="2.5" fill="#2c343d"/>${deviceArtScreen(12.5, 11.5, 39, 26, 1, '#1864ab', '#4dabf7')}<path d="M3 41h58l-2.5 5.5c-.4.9-1.2 1.5-2.2 1.5H7.7c-1 0-1.8-.6-2.2-1.5Z" fill="#3a434d"/><rect x="26" y="41" width="12" height="1.6" rx=".8" fill="#1f262d"/>`,
+  imac: `<rect x="7" y="7" width="50" height="37" rx="3" fill="#dfe4ea"/>${deviceArtScreen(9, 9, 46, 27, 1, '#2b8a3e', '#94d82d')}<rect x="7" y="37" width="50" height="7" rx="0" fill="#9fd6c6"/><path d="M7 37h50v4a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3Z" fill="#9fd6c6"/><path d="M27 44h10l2 11H25Z" fill="#c4cbd3"/><rect x="21" y="55" width="22" height="2.4" rx="1.2" fill="#b1b9c2"/>`,
+  desktop: `<rect x="4" y="9" width="40" height="28" rx="2.5" fill="#262d35"/>${deviceArtScreen(6.5, 11.5, 35, 23, 1, '#0b7285', '#3bc9db')}<path d="M20 37h8l1.5 9h-11Z" fill="#3a434d"/><rect x="15" y="46" width="18" height="2.4" rx="1.2" fill="#3a434d"/><rect x="47" y="14" width="13" height="36" rx="2" fill="#30373f"/><rect x="49.5" y="18" width="8" height="1.6" rx=".8" fill="#56616c"/><rect x="49.5" y="22" width="8" height="1.6" rx=".8" fill="#56616c"/><circle cx="53.5" cy="44" r="1.6" fill="#4dd4ac"/>`,
+  tv: `<rect x="3" y="11" width="58" height="35" rx="2.5" fill="#1b1f24"/>${deviceArtScreen(5, 13, 54, 31, 1, '#c2255c', '#fcc419')}<path d="M14 46l-3 7M50 46l3 7" stroke="#3a414a" stroke-width="2.2" stroke-linecap="round"/>`,
+  streamer: `<rect x="8" y="26" width="30" height="14" rx="4" fill="#24292f"/><circle cx="31" cy="33" r="1.4" fill="#4dd4ac"/><rect x="44" y="14" width="10" height="36" rx="5" fill="#3a414a"/><circle cx="49" cy="22" r="3" fill="#59636e"/><circle cx="49" cy="31" r="1.4" fill="#7c8792"/><circle cx="49" cy="37" r="1.4" fill="#7c8792"/>`,
+  playstation: `<path d="M24 5c-6 2-9 8-9 16v32c0 3 2 6 5 6h4Z" fill="#f4f6f9" stroke="#cfd5dd"/><path d="M40 5c6 2 9 8 9 16v32c0 3-2 6-5 6h-4Z" fill="#f4f6f9" stroke="#cfd5dd"/><rect x="24" y="5" width="16" height="54" rx="3" fill="#1c1f26"/><rect x="31" y="9" width="2" height="40" rx="1" fill="#4c6ef5" opacity=".9"/><rect x="20" y="59" width="24" height="2.5" rx="1.2" fill="#1c1f26"/>`,
+  xbox: `<rect x="19" y="5" width="26" height="55" rx="3" fill="#1b1d20"/><rect x="19.6" y="5.6" width="24.8" height="53.8" rx="2.6" fill="none" stroke="#33373c" stroke-width=".8"/><circle cx="32" cy="10.5" r="4" fill="#0e2614" stroke="#2f9e44" stroke-width="1"/><circle cx="24" cy="54" r="1.3" fill="#f1f3f5"/><rect x="38" y="53" width="4" height="1.6" rx=".8" fill="#43484e"/>`,
+  switch: `<rect x="18" y="16" width="28" height="32" rx="2" fill="#2b3036"/>${deviceArtScreen(20, 18, 24, 28, 1, '#e8590c', '#ffd43b')}<path d="M18 16h-5a7 7 0 0 0-7 7v18a7 7 0 0 0 7 7h5Z" fill="#339af0"/><path d="M46 16h5a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-5Z" fill="#fa5252"/><circle cx="12" cy="25" r="2.2" fill="#1c3d5a"/><circle cx="52" cy="38" r="2.2" fill="#5c1a1a"/>`,
+  gamepad: `<path d="M17 22h30c7 0 11 6 12 15l1 9c.4 4-2.6 7-6.4 6-2.6-.7-4.6-3-6.6-6l-2-3H19l-2 3c-2 3-4 5.3-6.6 6C6.6 53 3.6 50 4 46l1-9c1-9 5-15 12-15Z" fill="#343a40"/><path d="M17 31v8M13 35h8" stroke="#ced4da" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="32" r="2" fill="#4dd4ac"/><circle cx="51" cy="37" r="2" fill="#ff8787"/><circle cx="41" cy="37" r="2" fill="#74c0fc"/><circle cx="46" cy="42" r="2" fill="#ffd43b"/>`,
+  applewatch: `<rect x="23" y="2" width="18" height="14" rx="4" fill="#ff8fa3"/><rect x="23" y="48" width="18" height="14" rx="4" fill="#ff8fa3"/><rect x="16" y="13" width="32" height="38" rx="9" fill="#2d3136"/>${deviceArtScreen(19, 16, 26, 32, 7, '#0b0d10', '#12b886')}<rect x="48" y="25" width="2.6" height="7" rx="1.3" fill="#5c636b"/><circle cx="32" cy="32" r="6" fill="none" stroke="#ff6b6b" stroke-width="2.2"/>`,
+  watch: `<rect x="24" y="2" width="16" height="14" rx="3" fill="#495057"/><rect x="24" y="48" width="16" height="14" rx="3" fill="#495057"/><circle cx="32" cy="32" r="17" fill="#2d3136"/><circle cx="32" cy="32" r="13.5" fill="#102a43"/><path d="M32 22v10l6 4" stroke="#63e6be" stroke-width="2.2" stroke-linecap="round" fill="none"/>`,
+  earbuds: `<rect x="14" y="26" width="36" height="30" rx="13" fill="#f1f3f5" stroke="#ced4da"/><path d="M14 38h36" stroke="#ced4da"/><circle cx="32" cy="47" r="1.2" fill="#51cf66"/><path d="M22 6a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0v-6a6 6 0 0 1 6-6Z" fill="#fff" stroke="#ced4da"/><path d="M42 6a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0v-6a6 6 0 0 1 6-6Z" fill="#fff" stroke="#ced4da"/>`,
+  speaker: `<rect x="18" y="6" width="28" height="52" rx="12" fill="#3b4148"/><circle cx="32" cy="38" r="9" fill="#23272b"/><circle cx="32" cy="38" r="4" fill="#495057"/><circle cx="32" cy="17" r="4" fill="#23272b"/><circle cx="32" cy="9.5" r="1" fill="#4dd4ac"/>`,
+  printer: `<rect x="17" y="6" width="30" height="16" rx="1.5" fill="#f8f9fa" stroke="#ced4da"/><rect x="6" y="20" width="52" height="24" rx="4" fill="#495057"/><rect x="15" y="38" width="34" height="18" rx="1.5" fill="#fff" stroke="#ced4da"/><path d="M20 44h24M20 49h16" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round"/><circle cx="50" cy="28" r="1.8" fill="#51cf66"/>`,
+  camera: `<path d="M12 46l6-8h10l-4 8Z" fill="#adb5bd"/><rect x="8" y="14" width="44" height="26" rx="13" fill="#f1f3f5" stroke="#ced4da"/><circle cx="38" cy="27" r="9" fill="#212529"/><circle cx="38" cy="27" r="4.5" fill="#364fc7"/><circle cx="36.5" cy="25.5" r="1.4" fill="#fff" opacity=".7"/><circle cx="18" cy="27" r="1.6" fill="#ff6b6b"/><rect x="10" y="50" width="22" height="4" rx="2" fill="#868e96"/>`,
+  router: `<rect x="6" y="34" width="52" height="16" rx="4" fill="#343a40"/><path d="M16 34V14M48 34V14" stroke="#495057" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="42" r="1.6" fill="#51cf66"/><circle cx="23" cy="42" r="1.6" fill="#51cf66"/><circle cx="30" cy="42" r="1.6" fill="#fcc419"/><path d="M26 22a9 9 0 0 1 12 0M29 26a4.5 4.5 0 0 1 6 0" stroke="#4dd4ac" stroke-width="2" stroke-linecap="round" fill="none"/>`,
+  unknown: `<rect x="16" y="6" width="32" height="52" rx="6" fill="#dee2e6"/><rect x="19" y="10" width="26" height="40" rx="2" fill="#f8f9fa"/><path d="M28 24a4 4 0 1 1 6 3.5c-1.4.8-2 1.7-2 3.3" stroke="#868e96" stroke-width="2.6" stroke-linecap="round" fill="none"/><circle cx="32" cy="37" r="1.7" fill="#868e96"/>`,
+};
+
+const deviceArtNames = {
+  'iphone-notch': 'آيفون', 'iphone-classic': 'آيفون بزر', 'galaxy-fold': 'جالكسي فولد', 'galaxy-flip': 'جالكسي فليب',
+  iphone: 'آيفون', galaxy: 'جالكسي', android: 'جوال أندرويد', ipad: 'آيباد', tablet: 'جهاز لوحي', macbook: 'ماك بوك', laptop: 'لابتوب',
+  imac: 'آي ماك', desktop: 'كمبيوتر مكتبي', tv: 'تلفزيون', streamer: 'جهاز بث', playstation: 'بلايستيشن', xbox: 'إكس بوكس',
+  switch: 'جهاز ألعاب محمول', gamepad: 'جهاز ألعاب', applewatch: 'ساعة أبل', watch: 'ساعة ذكية', earbuds: 'سماعات لاسلكية',
+  speaker: 'سماعة ذكية', printer: 'طابعة', camera: 'كاميرا', router: 'راوتر', unknown: 'جهاز غير معروف',
+};
+
+function deviceLook(type, ...names) {
+  const text = ` ${names.filter(Boolean).join(' ').toLowerCase().replace(/[-_.()]+/g, ' ').replace(/\s+/g, ' ')} `;
+  const kind = String(type || '').replace(' (تقديري)', '').trim();
+  const has = (pattern) => pattern.test(text);
+  const iphone = text.match(/ iphone ?(\d{1,2}|se|x[rs]?)( pro| plus| mini|e)?/);
+  if (iphone) {
+    const [, gen, line = ''] = iphone;
+    if (gen === 'se' || /^[678]$/.test(gen)) return 'iphone-classic';
+    const n = Number(gen);
+    if (!Number.isFinite(n) || n < 14 || (n === 14 && !line.includes('pro'))) return 'iphone-notch';
+    return 'iphone';
+  }
+  if (has(/ galaxy z ?fold/)) return 'galaxy-fold';
+  if (has(/ galaxy z ?flip/)) return 'galaxy-flip';
+  if (has(/ (?:iphone\w*|ايفون|آيفون) /)) return 'iphone';
+  if (has(/ (?:ipad\w*|ايباد|آيباد) /) || kind === 'آيباد') return 'ipad';
+  if (has(/ (?:macbook\w*|ماك ?بوك) /)) return 'macbook';
+  if (has(/ (?:imac\w*|آي ?ماك) /)) return 'imac';
+  if (has(/ (?:apple ?watch|ساعة ابل|ساعة أبل) /)) return 'applewatch';
+  if (has(/ (?:playstation|ps[345]|بلايستيشن|بلاستيشن|بلايستيشن) /) || kind === 'بلايستيشن') return 'playstation';
+  if (has(/ (?:xbox|اكس ?بوكس|إكس ?بوكس) /)) return 'xbox';
+  if (has(/ (?:nintendo|switch|سويتش|نينتندو) /)) return 'switch';
+  if (has(/ (?:airpods|buds|earbuds|ايربودز) /)) return 'earbuds';
+  if (has(/ (?:apple ?tv|chromecast|fire ?tv|tv ?box) /) || kind === 'جهاز بث') return 'streamer';
+  if (kind === 'لوحي' || has(/ (?:galaxy tab|tablet|pad|لوحي) /)) return 'tablet';
+  if (has(/ (?:laptop|notebook|لابتوب|لاب توب|thinkpad|ideapad|zenbook|vivobook|matebook|magicbook|chromebook) /)) return 'laptop';
+  if (has(/ (?:smart ?tv|tv|تلفزيون|شاشة) /) && kind !== 'جوال') return 'tv';
+  if (kind === 'جوال' || !kind) {
+    if (has(/ (?:galaxy|samsung|سامسونج|جالكسي|جلكسي|sm [asfmgn]\d)/)) return 'galaxy';
+    if (kind === 'جوال' || has(/ (?:android|huawei|honor|xiaomi|redmi|oppo|vivo|pixel|oneplus|هواوي|شاومي) /)) return 'android';
+  }
+  return {
+    'لابتوب': 'laptop', 'كمبيوتر': 'desktop', 'ألعاب': 'gamepad', 'تلفزيون': 'tv', 'ساعة ذكية': 'watch', 'سماعة': 'speaker',
+    'طابعة': 'printer', 'كاميرا': 'camera', 'راوتر': 'router',
+  }[kind] || 'unknown';
+}
+
+function inventoryModel(mac) {
+  return (state.deviceInventory?.devices || []).find((device) => device.mac === mac)?.model || '';
+}
+
+function deviceArtSvg(look, label = '') {
+  const art = deviceArt[look] || deviceArt.unknown;
+  const title = label || deviceArtNames[look] || '';
+  return `<svg class="device-art" viewBox="0 0 64 64" role="img" aria-label="${esc(title)}" focusable="false"><title>${esc(title)}</title>${art}</svg>`;
+}
+
+const card = (h) => `<div class="card">${h}</div>`;
+const empty = (message) => `<p>${esc(message)}</p>`;
+const btn = (name, act, value = '', style = '') => `<button type="button" class="${esc(style)}" data-act="${esc(act)}" data-value="${esc(value)}">${esc(name)}</button>`;
+const option = (value, name, selected) => `<option value="${esc(value)}"${String(value) === String(selected) ? ' selected' : ''}>${esc(name)}</option>`;
+const options = (list, selected) => list.map((value) => option(value, value, selected)).join('');
+const people = () => state?.people || [];
+const devices = () => state?.devices || [];
+const requests = () => state?.requests || [];
+const actor = () => state?.actor || {};
+const isOwner = () => actor().role === 'owner';
+const isChild = () => actor().role === 'child';
+const fullAccess = () => isOwner() || actor().role === 'delegate' && actor().rights === 'full';
+const findById = (rows, id) => rows.find((row) => String(row.id) === String(id));
+const person = (id) => findById(people(), id);
+const device = (id) => findById(devices(), id);
+const pname = (id) => person(id)?.n || 'غير مسند';
+const currentMode = () => modeNames.includes(state?.mode) ? state.mode : 'عادي';
+function selectedMode(target) {
+  if (target.startsWith('d')) return device(target.slice(1))?.mode || currentMode();
+  return state.modePolicies?.find((policy) => policy.target === target)?.mode
+    || state.modePolicies?.find((policy) => policy.target === 'all')?.mode || currentMode();
+}
+const logo = () => document.querySelector('.brand-logo img')?.getAttribute('src') || '/logo.png';
+const value = (id) => $(id)?.value ?? '';
+const numerical = (id) => Number(value(id));
+const requestTimestamp = (record) => record.createdAt || record.at || record.t;
+const clientId = () => {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  if (globalThis.crypto?.getRandomValues) {
+    return [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  throw new Error('تعذر إنشاء معرّف آمن للعملية.');
+};
+
+function timeLabel(input) {
+  if (!input) return '—';
+  const date = new Date(input);
+  const settings = state?.settings || {};
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('ar-SA', {
+    calendar: 'gregory',
+    ...(settings.timezone ? { timeZone: settings.timezone } : {}),
+  }) : String(input);
+}
+
+function scope(target) {
+  if (target === 'all') return devices();
+  if (target.startsWith('p')) return devices().filter((item) => String(item.p) === target.slice(1));
+  return devices().filter((item) => String(item.id) === target.slice(1));
+}
+
+function scopeName(target) {
+  if (target === 'all') return 'جميع الأجهزة';
+  if (target.startsWith('p')) return pname(target.slice(1));
+  return device(target.slice(1))?.n || 'جهاز غير متاح';
+}
+
+function targets(key, target) {
+  return `<select data-select-scope="${esc(key)}" aria-label="الأجهزة المستهدفة">${option('all','جميع الأجهزة',target)}${people().map((p) => option('p' + p.id, p.n + ' — جميع أجهزته', target)).join('')}${devices().map((d) => option('d' + d.id, d.n, target)).join('')}</select>`;
+}
+
+function peopleNavigation(key, target, css = 'personTabs') {
+  return `<div class="${esc(css)}">${[{id:'all', n:'الجميع'}, ...people().map((p) => ({id:'p' + p.id, n:p.n}))].map((p) =>
+    btn(p.n, 'scope', `${key}:${p.id}`, target === p.id ? 'active' : '')).join('')}</div>`;
+}
+
+function checkDeviceState(d) {
+  const known = [0, 1, 2, 3].includes(d.state);
+  const confirmed = known && d.confirmed !== false && !d.unknown && !d.pending;
+  return { known, confirmed, name: confirmed ? states[d.state] : 'الحالة غير مؤكدة' };
+}
+
+function contentStatus(d) {
+  const labels = {
+    applied: 'أكد الموصل تطبيق سياسة المحتوى على هذا الجهاز.',
+    pending: 'سياسة المحتوى بانتظار تأكيد الموصل.',
+    failed: 'تعذر تأكيد سياسة المحتوى.',
+    unsupported: 'فلترة المحتوى غير متاحة لهذا الجهاز.',
+  };
+  const label = d.contentMessage || labels[d.contentStatus];
+  return label ? `<p class="${d.contentStatus === 'applied' ? 'on' : 'warn'}">${esc(label)}</p>` : '';
+}
+
+function deviceCard(d, shared = {}) {
+  const result = checkDeviceState(d);
+  const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
+  const wifi = isOwner() && person(d.p)?.adult === false && !d.protected
+    ? `<label><input type="checkbox" data-wifi-alert="${esc(d.id)}"${d.wifiAlert ? ' checked' : ''}> تنبيه غياب الواي فاي أثناء التقييد</label>` : '';
+  return `<div class="device"><div class="device-top"><span class="big art-tile">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n), inventoryModel(d.mac))}</span><div class="device-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)} • ${esc(pname(d.p))}</small></div></div>${shared.unconfirmed ? '<p class="status-chip">غير مؤكدة</p>' : `<p class="${result.confirmed ? ['on','warn','off','warn'][d.state] : 'warn'}">${result.name}</p>`}${d.protected ? '<p>جهاز إدارة مستثنى</p>' : shared.unsupported ? '' : contentStatus(d)}${isChild() ? '' : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`}${wifi}</div>`;
+}
+
+function deviceGrid(rows) {
+  const many = rows.length > 1;
+  const shared = {
+    unconfirmed: many && rows.every((d) => !checkDeviceState(d).confirmed),
+    unsupported: many && rows.every((d) => d.protected || (d.contentStatus === 'unsupported' && !d.contentMessage)),
+  };
+  const reasons = [shared.unconfirmed && 'حالة الأجهزة غير مؤكدة لأن موصل الراوتر لم يؤكد التنفيذ بعد.',
+    shared.unsupported && 'فلترة المحتوى غير متاحة لهذه الأجهزة عبر الموصل الحالي.'].filter(Boolean);
+  const banner = reasons.length ? `<div class="banner warn-banner" role="note"><span aria-hidden="true">⚠</span><p>${reasons.map(esc).join('<br>')}</p>${isOwner() && !phoneViewport() ? btn('الربط والشبكات', 'tab', 7, 'primary') : ''}</div>` : '';
+  return `<div class="device-area">${banner}<div class="grid device-grid">${rows.map((d) => deviceCard(d, shared)).join('') || '<p class="empty-note">لا أجهزة مسندة</p>'}</div></div>`;
+}
+
+function filtered() {
+  return devices().filter((d) =>
+    (!filters.query || (String(d.n) + ' ' + pname(d.p)).includes(filters.query)) &&
+    (!filters.type || d.type === filters.type) &&
+    (!filters.sex || person(d.p)?.sex === filters.sex) &&
+    (!filters.person || String(d.p) === filters.person));
+}
+
+function filterBar() {
+  return `<div class="tools"><input data-filter="query" placeholder="بحث باسم الفرد أو الجهاز" value="${esc(filters.query)}"><select data-filter="type" aria-label="أنواع الأجهزة">${option('', 'كل أنواع الأجهزة',filters.type)}${options(types,filters.type)}</select><select data-filter="sex" aria-label="الفئات">${option('','كل الفئات',filters.sex)}${options(['ذكر','أنثى','مشترك'],filters.sex)}</select><select data-filter="person" aria-label="أفراد العائلة">${option('','كل الأفراد',filters.person)}${people().map((p) => option(p.id,p.n,filters.person)).join('')}</select>${btn('مسح الفلاتر','clear-filters')}</div>`;
+}
+
+function modeBar() {
+  const mode = isChild() ? currentMode() : selectedMode(mobileScope);
+  return `<div class="modebar" aria-label="الأوضاع الذكية">${modeNames.map((name, i) =>
+    isChild() || !fullAccess() ? `<span class="pill${name === mode ? ' active' : ''}">${esc(name)}</span>`
+      : btn(['☀','☾','▤','🎮'][i] + ' ' + name, 'mode', name, mode === name ? 'selected active' : '')).join('')}</div>`;
+}
+
+function bulk(target, allLabels = true) {
+  const select = target === 'all';
+  const allow = allLabels ? select ? 'تشغيل الجميع' : 'تشغيل جميع أجهزته' : 'تشغيل';
+  const pause = allLabels ? select ? 'إيقاف الإنترنت للجميع' : 'إيقاف الإنترنت لجميع أجهزته' : 'إيقاف';
+  return `<div class="tools">${btn(allow,'allow',target,'primary')}${btn(pause,'pause',target,'danger')}</div>`;
+}
+
+function quickOwnerControl() {
+  if (!isOwner()) return '';
+  const link = state.network;
+  const scan = link?.ready && portalOnline ? btn('فحص أنواع الأجهزة', 'mobile-router-scan') : '';
+  const unavailable = state.backupReview ? 'راجع السياسات المستعادة قبل استئناف التحكم.'
+    : !link?.configured ? 'التحكم يحتاج ربط موصل الراوتر على كمبيوتر البيت أولًا.'
+    : !link.ready ? link.status || 'موصل الراوتر غير متصل.'
+    : !link.capabilities?.pause ? 'موصل الراوتر الحالي لا يتيح إيقاف الإنترنت وتشغيله للأجهزة.' : '';
+  const banner = unavailable ? `<div class="banner warn-banner quick-banner" role="status"><span aria-hidden="true">⚠</span><p>${esc(unavailable)}</p>${state.backupReview
+    ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary') : btn('ربط الشبكات', 'mobile-section', 7, 'primary')}</div>` : '';
+  if (!devices().length) {
+    return `<section class="card quick-control" aria-label="التحكم السريع">${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
+      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div></section>`;
+  }
+  const restrictionOf = (d) => {
+    const member = person(d.p);
+    return d.protected ? 'جهاز إدارة مستثنى'
+      : d.verified === false ? 'التحكم غير متاح حتى يؤكّد الراوتر هوية الجهاز'
+      : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ' : '';
+  };
+  const deviceRow = (d) => {
+    const result = checkDeviceState(d);
+    const restriction = restrictionOf(d);
+    const target = `d${d.id}`;
+    const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
+    const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
+      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
+    return `<div class="device quick-device"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}</small>${status}</div>${controls}</div>`;
+  };
+  const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
+    { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
+    .filter((b) => b.list.length);
+  const kid = ({ id, name, adult, list }) => {
+    const controllable = !unavailable && id && list.some((d) => !restrictionOf(d));
+    const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('إيقاف الكل', 'pause', id, 'danger')}</div>` : '';
+    return `<section class="kid-block"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3><small>${list.length === 1 ? 'جهاز واحد' : list.length === 2 ? 'جهازان' : `${list.length} أجهزة`}${adult ? ' • بالغ' : ''}</small></div>${actions}</header>
+      <div class="quick-devices">${list.map(deviceRow).join('')}</div></section>`;
+  };
+  const all = !unavailable && devices().some((d) => !restrictionOf(d))
+    ? `<div class="tools quick-all">${btn('تشغيل إنترنت الجميع', 'allow', 'all', 'primary')}${btn('إيقاف إنترنت الجميع', 'pause', 'all', 'danger')}</div>` : '';
+  return `<section class="quick-control" aria-label="التحكم السريع">${banner}${all}${scan ? `<div class="tools">${scan}</div>` : ''}
+    <div class="quick-kids">${blocks.map(kid).join('')}</div></section>`;
+}
+
+function dashboardView() {
+  const values = [['الأجهزة',devices().length], ...states.map((label, i) => [label, devices().filter((d) => checkDeviceState(d).confirmed && d.state === i).length]),
+    ['غير مؤكدة',devices().filter((d) => !checkDeviceState(d).confirmed).length]];
+  return `<div class="grid stats">${values.map(([label, count], i) => `<div class="card stat stat-${i}"><span>${esc(label)}</span><h2>${count}</h2></div>`).join('')}</div>`
+    + card(`<h3>الوضع الحالي: ${esc(currentMode())}</h3><h3 class="scopeTitle">${esc(scopeName(dashScope))}</h3>${bulk(dashScope)}`)
+    + card(`<div class="controlSplit">${peopleNavigation('dash',dashScope,'memberRail')}${deviceGrid(scope(dashScope))}</div>`);
+}
+
+function familyView() {
+  return people().map((p) => {
+    const assigned = scope('p' + p.id);
+    const alternatives = people().filter((candidate) => candidate.id !== p.id);
+    const transfer = assigned.length ? `<label>نقل الأجهزة عند حذف ${esc(p.n)} <select id="delete-person-${esc(p.id)}">
+      ${option('', 'اختر الفرد الجديد', '')}${alternatives.map((candidate) => option(candidate.id,candidate.n)).join('')}</select></label>` : '';
+    const remove = isOwner() ? `<div class="tools">${transfer}${btn('حذف الفرد','person-remove',p.id,'danger')}</div>` : '';
+    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
+  }).join('') || card(empty('لا أفراد مسجلون.'));
+}
+
+function inventoryViewFromHash() {
+  const hash = location.hash || '';
+  const view = hash.startsWith(inventoryHash) ? hash.slice(inventoryHash.length) : '';
+  return Object.hasOwn(inventoryTabs, view) ? view : null;
+}
+
+function openRouterInventory(view = inventoryView) {
+  tab = 2;
+  manageView = 'add';
+  inventoryView = view;
+  const match = new URLSearchParams(location.search || '').get('find');
+  if (/^[a-f0-9]{2}[:-]?[a-f0-9]{2}$/i.test(match)) inventorySearch = match;
+}
+
+function syncInventoryHash(quick) {
+  if (!globalThis.history?.replaceState || !isOwner()) return;
+  if (!quick && tab === 2 && manageView === 'add') {
+    const hash = inventoryHash + inventoryView;
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+  } else if (inventoryViewFromHash()) {
+    const query = new URLSearchParams(location.search);
+    query.delete('find');
+    history.replaceState(history.state, '', location.pathname + (query.size ? '?' + query : ''));
+  }
+}
+
+function routerChosenType(device, memberDevice) {
+  if (types.includes(device.userType)) return device.userType;
+  const chosen = memberDevice?.type;
+  return types.includes(chosen) && chosen !== 'أخرى' ? chosen : '';
+}
+
+function routerDeviceCategory(device, memberDevice) {
+  return routerChosenType(device, memberDevice) || (types.includes(device.type) ? device.type : '');
+}
+
+function routerDeviceType(device, memberDevice) {
+  const type = routerDeviceCategory(device, memberDevice);
+  if (!type) return 'النوع غير معروف';
+  return !routerChosenType(device, memberDevice) && ['name', 'browser', 'fing'].includes(device.typeSource) ? `${type} (تقديري)` : type;
+}
+
+const typeGroups = [
+  ['جوال', '📱', ['جوال']], ['لابتوب', '💻', ['لابتوب']], ['كمبيوتر', '🖥', ['كمبيوتر']],
+  ['آيباد ولوحي', '▣', ['آيباد', 'لوحي']], ['بلايستيشن وألعاب', '🎮', ['بلايستيشن', 'ألعاب']],
+  ['تلفزيون وبث', '📺', ['تلفزيون', 'جهاز بث']], ['ساعة وسماعة', '⌚', ['ساعة ذكية', 'سماعة']],
+  ['طابعة وكاميرا', '🖨', ['طابعة', 'كاميرا']], ['أخرى', '◇', ['راوتر', 'أخرى']],
+];
+
+function typeInGroup(type, filter) {
+  if (!filter) return true;
+  if (filter === 'unknown') return !type;
+  const group = typeGroups.find(([name]) => name === filter);
+  return group ? group[2].includes(type) : type === filter;
+}
+
+function matchesInventoryType(device, assigned) {
+  return typeInGroup(routerDeviceCategory(device, assigned.get(device.mac)), inventoryTypeFilter);
+}
+
+const chipArt = { 'جوال': 'android', 'لابتوب': 'laptop', 'كمبيوتر': 'desktop', 'آيباد ولوحي': 'ipad', 'بلايستيشن وألعاب': 'gamepad',
+  'تلفزيون وبث': 'tv', 'ساعة وسماعة': 'watch', 'طابعة وكاميرا': 'printer', 'أخرى': 'router', unknown: 'unknown' };
+
+function inventoryTypeChips(list, assigned) {
+  const typeOf = (device) => routerDeviceCategory(device, assigned.get(device.mac));
+  const chips = [['', '✦', 'الكل', list.length], ...typeGroups.map(([name, icon]) => [name, icon, name, list.filter((d) => typeInGroup(typeOf(d), name)).length]),
+    ['unknown', '?', 'غير معروف', list.filter((d) => !typeOf(d)).length]]
+    .filter(([key, , , count]) => !key || count || key === inventoryTypeFilter);
+  return `<div class="type-chips" role="group" aria-label="فرز حسب نوع الجهاز">${chips.map(([key, icon, label, count]) =>
+    `<button type="button" class="type-chip${key === inventoryTypeFilter ? ' active' : ''}" data-act="inventory-type" data-value="${esc(key)}" aria-pressed="${key === inventoryTypeFilter}"><span aria-hidden="true">${chipArt[key] ? deviceArtSvg(chipArt[key]) : esc(icon)}</span>${esc(label)}<b>${esc(count)}</b></button>`).join('')}</div>`;
+}
+
+function typeIcon(type) {
+  return icons[types.indexOf(String(type).replace(' (تقديري)', ''))] || '◇';
+}
+
+function canRecordRouterReview(inventory) {
+  return isOwner() && portalOnline && inventory?.current && inventory.canRecordReview === true
+    && typeof inventory.router === 'string' && inventory.router.length > 0;
+}
+
+function canReviewRouterDevice(inventory, device) {
+  return canRecordRouterReview(inventory) && device?.presence === 'connected';
+}
+
+function routerReviewCard(device) {
+  const review = isOwner() ? device.review : null;
+  const label = { approved: 'اعتماد مسجل', rejected: 'رفض مسجل' }[review?.decision];
+  if (!label) return '';
+  const date = review.decidedAt ? ` <small>${esc(timeLabel(review.decidedAt))}</small>` : '';
+  return `<p><span class="pill">${label}</span> <bdi>${esc(review.name)}</bdi> • ${esc(review.type)}${date}</p>`;
+}
+
+function routerInventoryResults(inventory, assigned, discovered) {
+  const current = inventory.current && portalOnline;
+  const available = current ? inventory.devices : inventory.devices.filter((device) => device.lastSeenAt !== null)
+    .map((device) => ({ ...device, presence: 'unknown' }));
+  const devices = available.filter((device) => matchesInventoryType(device, assigned));
+  const chipBase = available.filter((device) => inventoryView === 'connected' ? device.presence === 'connected'
+    : inventoryView === 'offline' ? device.presence === 'offline' : device.lastSeenAt !== null);
+  const groups = {
+    connected: devices.filter((device) => device.presence === 'connected'),
+    offline: devices.filter((device) => device.presence === 'offline'),
+    recent: devices.filter((device) => device.lastSeenAt !== null).sort((a, b) => b.lastSeenAt - a.lastSeenAt),
+  };
+  const statuses = { connected: 'متصل', offline: 'غير متصل', unknown: 'الحالة غير مؤكدة' };
+  const actions = new Set(discovered.filter((device) => device.canControl).map((device) => device.mac));
+  const query = inventorySearch.trim().toLowerCase().replace(/أونر|اونر|هونر/g, 'honor');
+  const macQuery = /^[a-f0-9:-]+$/.test(query) ? query.replace(/[:-]/g, '') : '';
+  const results = query ? devices.filter((device) => (
+    [device.alias, isOwner() ? device.review?.name : '', assigned.get(device.mac)?.n, device.name, device.model, routerDeviceType(device, assigned.get(device.mac))]
+      .some((name) => name?.toLowerCase().includes(query))
+    || (macQuery && device.mac.toLowerCase().replaceAll(':', '').includes(macQuery))
+  )) : groups[current ? inventoryView : 'recent'];
+  const tabs = Object.entries(inventoryTabs).map(([key, label]) =>
+    btn(`${label} (${groups[key].length})`, 'inventory-view', key, inventoryView === key ? 'active' : '')).join('');
+  const cards = results.map((device) => {
+    const memberDevice = assigned.get(device.mac);
+    const name = device.alias || memberDevice?.n || device.name || 'جهاز بلا اسم';
+    const action = assigned.has(device.mac) ? '<p>مضاف إلى العائلة</p>'
+      : device.presence === 'connected' ? (actions.has(device.mac) ? btn('اختيار الجهاز', 'discovered-add', device.mac)
+        : '<p>التحكم غير متاح لهذا الجهاز</p>') : '';
+    const lastSeen = device.lastSeenAt == null ? 'وقت آخر ظهور غير متاح' : `آخر ظهور ${timeLabel(device.lastSeenAt)}`;
+    const origin = routerChosenType(device, memberDevice) ? 'اختيارك' : { model: 'موديل الجهاز', router: 'فئة الراوتر', system: 'نظام الجهاز',
+      network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing' }[device.typeSource];
+    const review = canReviewRouterDevice(inventory, device)
+      ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
+    const typeLabel = routerDeviceType(device, memberDevice);
+    const unknown = !routerDeviceCategory(device, memberDevice);
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
+      <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
+      <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
+      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
+  }).join('');
+  const status = current ? (inventory.capturedAt ? `<p><small>آخر قراءة ${esc(timeLabel(inventory.capturedAt))}</small></p>` : '')
+    : '<p role="status">بانتظار قراءة حديثة من الراوتر. تعرض القائمة آخر ظهور محفوظ.</p>';
+  const list = cards ? `<div class="grid inv-grid">${cards}</div>` : empty(query || inventoryTypeFilter ? 'لا أجهزة تطابق البحث أو النوع المختار.' : 'لا أجهزة في هذه القائمة.');
+  return `${status}${query ? '' : `<div class="personTabs">${tabs}</div>`}${inventoryTypeChips(query ? available : chipBase, assigned)}${list}`;
+}
+
+function routerDeviceLabelForm() {
+  const device = state.deviceInventory?.devices.find((item) => item.mac === inventoryLabelMac);
+  if (!device) return '';
+  return `<div class="sharepanel"><h4>تعديل اسم الجهاز ونوعه</h4><p><bdi>${esc(device.mac)}</bdi></p>
+    <label>الاسم <input id="router-device-alias" maxlength="80" value="${esc(device.alias || '')}" placeholder="${esc(device.name)}"></label>
+    <label>النوع <select id="router-device-type">${option('', 'تلقائي', device.userType || '')}${options(types, device.userType)}</select></label>
+    <div class="tools">${btn('حفظ','router-device-label-save','','primary')}${btn('إلغاء','router-device-label-cancel')}</div></div>`;
+}
+
+const routerReviewHelp = 'قرارات المراجعة مسجّلة داخل FamilyNito فقط. السماح بالإنترنت أو منعه يتطلب تفعيل التحكم من صفحة إدارة راوتر يدعم الميزة. دعم اشتراط إذن المالك للأجهزة الجديدة غير مؤكد على H138-380.';
+
+function routerDeviceReviewPanel() {
+  const inventory = state.deviceInventory;
+  if (!isOwner() || !inventory) return '';
+  const canRecord = canRecordRouterReview(inventory);
+  const before = canRecord ? btn('مراجعة جهاز قبل اتصاله', 'router-device-review-before') : '';
+  const reviewed = inventory.reviewedUnseen || [];
+  const previous = reviewed.length ? `<details id="router-reviewed-unseen"${$('router-reviewed-unseen')?.open ? ' open' : ''}>
+    <summary>مراجعات قبل الاتصال (${reviewed.length})</summary>
+    <ul>${reviewed.map((entry) => `<li><bdi>${esc(entry.mac)}</bdi>${routerReviewCard(entry)}
+      ${canRecord ? btn('تعديل المراجعة', 'router-device-review-before', entry.mac) : ''}</li>`).join('')}</ul></details>` : '';
+  return `<div class="sharepanel">${empty(routerReviewHelp)}${before}${previous}</div>`;
+}
+
+function routerDeviceReviewForm() {
+  const draft = inventoryReviewDraft;
+  const inventory = state.deviceInventory;
+  if (!isOwner() || !draft || draft.binding !== inventory?.router) return '';
+  const device = inventory.devices.find(({ mac }) => mac === draft.mac);
+  const cancel = btn('إلغاء', 'router-device-review-cancel');
+  if (!(draft.preconnect ? canRecordRouterReview(inventory) : canReviewRouterDevice(inventory, device))) {
+    const message = draft.preconnect ? 'حدّث قائمة الراوتر قبل تسجيل المراجعة.'
+      : 'حدّث القائمة وأعد توصيل الجهاز قبل تسجيل المراجعة.';
+    return `<div id="router-device-review-editor" class="sharepanel"><p role="status">${message}</p>${cancel}</div>`;
+  }
+  const address = draft.enterMac
+    ? `<label>عنوان MAC للجهاز <input id="router-device-review-mac" dir="ltr" required maxlength="17" placeholder="02:12:34:56:78:9A" value="${esc(draft.mac)}" spellcheck="false"></label>`
+    : `<p>عنوان الجهاز <bdi>${esc(draft.mac)}</bdi></p>`;
+  return `<div id="router-device-review-editor" class="sharepanel"><form id="router-device-review-form" method="post">
+    <h4>${draft.preconnect ? 'مراجعة جهاز قبل اتصاله' : 'مراجعة الجهاز'}</h4>${address}
+    <label>اسم الجهاز <input id="router-device-review-name" dir="auto" required maxlength="80" value="${esc(draft.name)}" placeholder="${esc(device?.alias || device?.name)}"></label>
+    <label>النوع <select id="router-device-review-type" required>${option('', 'اختر نوع الجهاز', draft.type)}${options(types, draft.type)}</select></label>
+    <div class="tools"><button class="primary" type="submit" value="approved">تسجيل الاعتماد</button>
+      <button type="submit" value="rejected">تسجيل الرفض</button>${cancel}</div></form></div>`;
+}
+
+function routerTypeScanSummary() {
+  if (!routerTypeScan) return '';
+  if (routerTypeScan.pending) return '<p role="status">جارٍ قراءة معلومات أنواع الأجهزة…</p>';
+  if (routerTypeScan.error) return `<p role="status">${esc(routerTypeScan.error)}</p>`;
+  const { typeScan: scan, deviceCount, identifiedCount } = routerTypeScan;
+  const phoneDetail = scan.fingAllowed ? 'يقرأ FamilyNito أحدث نتائج Fing المتاحة على كمبيوتر البيت. أبقِ Fing Desktop قيد التشغيل هناك.'
+    : 'افتح رابط FamilyNito الآمن من الجوال لقراءة نتائج Fing.';
+  const detail = !scan.localSetup ? phoneDetail
+    : !scan.routerAddresses ? 'قراءة الراوتر الحالية ما فيها عناوين اتصال للأجهزة المتصلة.'
+    : !scan.eligible ? 'تعذرت مطابقة عناوين الأجهزة مع الشبكة المحلية المباشرة للكمبيوتر.'
+    : `أمكن فحص ${scan.eligible} من ${scan.connected} جهازًا متصلًا. أعطت إعلانات الشبكة نوعًا واضحًا لـ${scan.localMatches} منها.`;
+  const fing = {
+    ready: `أضافت قراءة نتائج Fing نوعًا تقديريًا لـ${scan.fingMatches ?? 0} من الأجهزة.`,
+    rejected: 'رفض Fing مفتاح الربط. راجع المفتاح في إعدادات Fing Desktop على كمبيوتر البيت.',
+    unavailable: scan.localSetup ? 'تعذرت قراءة نتائج Fing. تأكد من تشغيل Fing Desktop وتفعيل Local API.'
+      : 'تعذرت قراءة النتائج. تأكد من تفعيل Local API في Fing Desktop.',
+    notConfigured: state.canConfigureFing ? 'يمكنك تفعيل Fing من الإعداد الاختياري أعلى القائمة.'
+      : 'فعّل Local API واحفظ مفتاح Fing في FamilyNito على كمبيوتر البيت.',
+    notRun: scan.fingAllowed ? 'تتطلب قراءة Fing أجهزة يمكن مطابقتها مع الشبكة المحلية لكمبيوتر البيت.' : '',
+  }[scan.fingStatus];
+  const fingRead = Number.isFinite(scan.fingReadAt) && scan.fingReadAt > 0
+    ? `<p><small>وقت قراءة FamilyNito لنتائج Fing ${esc(timeLabel(scan.fingReadAt))}</small></p>` : '';
+  return `<div class="sharepanel" role="status"><strong>النوع معروف لـ${esc(identifiedCount)} من أصل ${esc(deviceCount)} جهازًا في القائمة</strong>
+    <p>${esc(detail)}</p>${fing ? empty(fing) : ''}${fingRead || `<small>${esc(timeLabel(scan.at))}</small>`}</div>`;
+}
+
+function fingSetupView() {
+  if (!isOwner() || !state.canConfigureFing) return '';
+  const configured = state.fingConfigured;
+  const open = $('fing-setup')?.open ? ' open' : '';
+  return `<details class="sharepanel" id="fing-setup"${open}><summary>التعرّف عبر Fing</summary>
+    <p>اختياري. شغّل Fing Desktop على هذا الكمبيوتر. من الملف الشخصي افتح <bdi>Agent Settings</bdi> ثم <bdi>Local API</bdi>، فعّله على المنفذ 49090 واحفظ مفتاح الربط.</p>
+    <p>يستخدم Fing خدمته السحابية للتعرّف على الأجهزة، ويقرأ FamilyNito النتائج من Fing على الكمبيوتر.</p>
+    <p><a href="https://help.fing.com/hc/en-us/articles/26375898278940-Connect-3rd-Party-Apps-to-Fing-Local-API" target="_blank" rel="noopener noreferrer">دليل الإعداد من Fing</a></p>
+    <form id="fing-setup-form" method="post" autocomplete="off">
+      <label>مفتاح ربط Fing <input id="fing-api-key" type="password" dir="ltr" required minlength="8" maxlength="64" autocomplete="off"></label>
+      <small>من 8 إلى 64 حرفًا بدون مسافات.</small>
+      <div class="tools"><button type="submit" class="primary">${configured ? 'تحديث مفتاح Fing' : 'حفظ مفتاح Fing'}</button>
+        ${configured ? btn('إزالة مفتاح Fing', 'fing-remove') : ''}</div>
+    </form>
+    ${configured ? '<p>مفتاح Fing محفوظ.</p>' : ''}
+  </details>`;
+}
+
+function routerDeviceResults() {
+  const discovered = state.discovered || [];
+  const assigned = new Map(devices().map((device) => [device.mac, device]));
+  const summary = routerTypeScanSummary();
+  if (state.deviceInventory) return summary + routerInventoryResults(state.deviceInventory, assigned, discovered);
+  if (!state.network?.ready) return summary + empty(state.network?.configured
+    ? 'بانتظار قراءة الراوتر. ستظهر الأجهزة تلقائيًا عند اكتمال الاتصال.' : 'اربط الراوتر لعرض الأجهزة المتصلة.');
+  const query = inventorySearch.trim().toLowerCase();
+  const visible = discovered.filter((d) => matchesInventoryType(d, assigned) && (!query || [d.name, d.mac, routerDeviceType(d, assigned.get(d.mac))]
+    .some((label) => label?.toLowerCase().includes(query))));
+  const cards = visible.map((d) => {
+    const memberDevice = assigned.get(d.mac);
+    const source = d.typeSource === 'fing' && !routerChosenType(d, memberDevice) ? ' <small>Fing</small>' : '';
+    return `<div class="device"><strong>${esc(memberDevice?.n || d.name || 'جهاز بلا اسم')}</strong><small dir="ltr">${esc(d.mac)}</small><p>${esc(routerDeviceType(d, memberDevice))}${source}</p>${memberDevice ? '<p>مضاف إلى العائلة</p>' : d.canControl ? btn('اختيار الجهاز','discovered-add',d.mac) : '<p>التحكم غير متاح لهذا الجهاز</p>'}</div>`;
+  }).join('');
+  return `${summary}<h3>الأجهزة المكتشفة من الراوتر (${esc(discovered.length)})</h3>${cards ? `<div class="grid">${cards}</div>` : empty(query ? 'لا أجهزة تطابق البحث.' : 'لا أجهزة في قراءة الراوتر الحالية.')}`;
+}
+
+function updateRouterDevices() {
+  const pane = $('router-device-results');
+  if (!pane || !isOwner()) return false;
+  pane.innerHTML = routerDeviceResults();
+  const mode = currentMode();
+  document.body.classList.toggle('night', mode === 'نوم');
+  document.body.dataset.mode = mode;
+  const modeButtons = document.querySelectorAll?.('#body .modebar [data-act="mode"]') || [];
+  const selected = selectedMode(mobileScope);
+  for (const button of modeButtons) {
+    const active = button.dataset.value === selected;
+    button.classList.toggle('selected', active);
+    button.classList.toggle('active', active);
+  }
+  return true;
+}
+
+function manageDevicesView() {
+  let html = peopleNavigation('manage',manageScope);
+  if (isOwner()) {
+    html += `<div class="personTabs">${[['list','الأجهزة المسندة'],['add','إضافة جهاز'],['person','إضافة ابن / فرد']].map(([key,label]) => btn(label,'manage-view',key,manageView === key ? 'active' : '')).join('')}</div>`;
+    if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ</label>${btn('إضافة فرد','person-add','','primary')}`);
+    if (manageView === 'add') {
+      const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
+      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+    }
+  }
+  return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
+}
+
+const timePresets = [['بعد المدرسة', '16:00', '20:00'], ['المساء', '18:00', '21:00'], ['العصر', '15:00', '18:00'], ['اليوم كامل', '08:00', '22:00']];
+
+function timeText(value) {
+  const [h, m] = String(value || '').split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '—';
+  const hour = h % 12 || 12;
+  const part = h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً';
+  return `${hour}${m ? ':' + String(m).padStart(2, '0') : ''} ${part}`;
+}
+
+function durationText(from, to) {
+  const toMin = (v) => { const [h, m] = String(v || '').split(':').map(Number); return h * 60 + m; };
+  let span = toMin(to) - toMin(from);
+  if (!Number.isFinite(span)) return '';
+  if (span <= 0) span += 1440;
+  const h = Math.floor(span / 60), m = span % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h >= 3 && h <= 10 ? `${h} ساعات` : h ? `${h} ساعة` : '';
+  return [hours, m ? `${m} دقيقة` : ''].filter(Boolean).join(' و');
+}
+
+function timeRange(fromId, toId, from, to) {
+  return `<div class="time-range" data-time-range>
+    <label class="time-tile"><span>من</span><input id="${fromId}" type="time" value="${esc(from)}" data-time-input><b data-time-text="${fromId}">${esc(timeText(from))}</b></label>
+    <span class="time-arrow" aria-hidden="true">←</span>
+    <label class="time-tile"><span>إلى</span><input id="${toId}" type="time" value="${esc(to)}" data-time-input><b data-time-text="${toId}">${esc(timeText(to))}</b></label>
+    <p class="time-duration" data-time-duration>المدة: ${esc(durationText(from, to))}${to <= from ? ' (تمتد لليوم التالي)' : ''}</p>
+  </div>
+  <div class="time-presets"><small>اختيار سريع:</small>${timePresets.map(([name, f, t]) => `<button type="button" data-act="time-preset" data-value="${esc(`${fromId}|${toId}|${f}|${t}`)}"><b>${esc(name)}</b><small>${esc(timeText(f))} – ${esc(timeText(t))}</small></button>`).join('')}</div>`;
+}
+
+function refreshTimeRange(range) {
+  if (!range) return;
+  const [a, b] = range.querySelectorAll('[data-time-input]');
+  for (const input of [a, b]) {
+    const text = range.querySelector(`[data-time-text="${input.id}"]`);
+    if (text) text.textContent = timeText(input.value);
+  }
+  const duration = range.querySelector('[data-time-duration]');
+  if (duration) duration.textContent = a.value && b.value
+    ? `المدة: ${durationText(a.value, b.value)}${b.value <= a.value ? ' (تمتد لليوم التالي)' : ''}` : 'اختر وقت البداية والنهاية.';
+}
+
+function schedulesView() {
+  let html = card(`<div class="personTabs">${[['allow','فترة سماح'],['block','قطع مؤقت'],['list','الجداول المحفوظة']].map(([key,label]) => btn(label,'schedule-view',key,scheduleView === key ? 'active' : '')).join('')}</div>`);
+  if (scheduleView === 'block') {
+    html += card(`<h3>قطع الإنترنت لمدة محددة</h3>${targets('schedule',scheduleScope)}<div class="tools">${[1,3,7,30].map((n) => btn(n===1?'يوم':n===3?'ثلاثة أيام':n===7?'أسبوع':'شهر','timed-block',n,'danger')).join('')}</div><label>مدة مخصصة بالأيام <input id="blockdays" type="number" min="1" max="365" value="2"></label>${btn('تطبيق القطع المؤقت','timed-block','custom','danger')}`);
+  } else if (scheduleView === 'allow') {
+    html += card(`<h3>إضافة فترة سماح</h3><small>يكون الإنترنت متاحًا للأجهزة المختارة في هذه الفترة.</small>
+      <div class="sched-fields"><label>لمن؟ ${targets('schedule',scheduleScope)}</label><label>اليوم <select id="day" aria-label="اليوم">${options(days)}</select></label></div>
+      ${timeRange('from', 'to', '16:00', '20:00')}
+      <div class="sched-actions">${btn('حفظ الفترة','schedule-save','','primary')}</div>`);
+  }
+  const schedules = state.schedules || [];
+  html += card(filterBar() + `<div class="scroll"><table><tr><th>الفرد</th><th>الجهاز</th><th>النوع</th><th>اليوم</th><th>من</th><th>إلى</th><th>إجراء</th></tr>${filtered().map((d) => {
+    const rows = schedules.filter((s) => scope(s.t).includes(d));
+    return (rows.length ? rows : [null]).map((s) => `<tr><td>${esc(pname(d.p))}</td><td>${esc(d.n)}</td><td>${esc(d.type)}</td><td>${esc(s?.day || '—')}</td><td>${esc(s?.from || '—')}</td><td>${esc(s?.to || '—')}</td><td>${s ? btn('حذف','schedule-remove',s.id) : btn('جدولة','scope','schedule:d' + d.id)}</td></tr>`).join('');
+  }).join('')}</table></div>`);
+  return html + card('<h3>القطع المؤقت</h3>' + ((state.blocks || []).map((b) => `<p>${esc(scopeName(b.t))} — حتى ${esc(timeLabel(b.end))} ${btn('إلغاء','cancel-block',b.id)}</p>`).join('') || 'لا قطع مؤقت.'));
+}
+
+function filteringDescription() {
+  return state.network?.capabilities?.siteFiltering
+    ? 'يطبّق الموصل القواعد على نطاقات الإنترنت المرتبطة بالخدمة. تحدّ النطاقات المشتركة وDNS المشفّر من دقة حجب التطبيقات.'
+    : 'يمكن حفظ القواعد محليًا. فلترة التطبيقات والنطاقات غير متاحة عبر الموصل الحالي.';
+}
+
+function ruleSummary(rule) {
+  return [rule.kind, rule.kind === 'زمني' && (rule.day || 'كل يوم'), rule.kind === 'زمني' && `${rule.from}–${rule.to}`, rule.support === 'unsupported' && 'لا توجد نطاقات مدعومة لهذه القاعدة']
+    .filter(Boolean).join(' • ');
+}
+
+function ruleFields(prefix, index, rule) {
+  return `<label>اليوم <select id="${prefix}d${index}">${options(days,rule?.day || 'كل يوم')}</select></label><label>من <input type="time" id="${prefix}f${index}" value="${esc(rule?.from || '16:00')}"></label><label>إلى <input type="time" id="${prefix}t${index}" value="${esc(rule?.to || '20:00')}"></label>`;
+}
+
+const ruleGroups = [
+  ['حماية أساسية', 'يُنصح بتفعيلها للأبناء', ['المواقع الإباحية','القمار','الاحتيال','VPN']],
+  ['التواصل الاجتماعي', '', ['Snapchat','TikTok','Instagram','Facebook']],
+  ['الفيديو والألعاب', '', ['YouTube','Netflix','Roblox']],
+];
+
+const ruleBadges = { 'المواقع الإباحية': '18+', 'القمار': '♠', 'الاحتيال': '!', 'VPN': '⇄' };
+
+function ruleRow(category, rules) {
+  const i = cats.indexOf(category);
+  const r = rules.find((rule) => rule.t === filterScope && rule.c === category);
+  const status = r ? `<span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>` : '<span class="rule-state open">مسموح</span>';
+  return `<li class="rule-row${r ? ' is-blocked' : ''}"><details data-keep="rule-${i}"><summary><span class="rule-badge" aria-hidden="true">${esc(ruleBadges[category] || String(category).slice(0, 1))}</span><span class="rule-name"><bdi>${esc(category)}</bdi></span>${status}<span class="rule-edit-label">${r ? 'تعديل' : 'حجب'}</span></summary>
+    <div class="rule-edit"><label>نوع الحجب <select id="rk${i}" aria-label="نوع الحجب">${options(['دائم','زمني'],r?.kind)}</select></label><div class="time-fields">${ruleFields('r',i,r)}</div>
+    <div class="rule-actions">${btn(r ? 'حفظ التعديل' : 'حجب','rule-save',i,'primary')}${r ? btn('إلغاء الحجب','rule-remove',i) : ''}</div></div></details></li>`;
+}
+
+function rulesView() {
+  const rules = state.rules || [];
+  const mine = rules.filter((r) => r.t === filterScope);
+  const custom = mine.filter((r) => !cats.includes(r.c));
+  const deviceChips = scope(filterScope).map((d) => btn(d.n,'scope','filter:d' + d.id,filterScope === 'd' + d.id ? 'active' : '')).join('');
+  const target = `<section class="card rule-target"><div class="rule-step"><span>١</span><div><h3>لمن تطبّق القواعد؟</h3><small>اختر فردًا أو جهازًا محددًا. القاعدة على جهاز تتقدّم على قاعدة الفرد.</small></div></div>
+    ${peopleNavigation('filter',filterScope)}${deviceChips ? `<div class="device-chips"><small>أو جهاز محدد:</small>${deviceChips}</div>` : ''}
+    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p></section>`;
+  const grouped = new Set(ruleGroups.flatMap((g) => g[2]));
+  const others = cats.filter((c) => !grouped.has(c));
+  const groups = [...ruleGroups, ...(others.length ? [['أخرى', '', others]] : [])].map(([title, hint, list]) => `<div class="rule-group"><h4>${esc(title)}${hint ? ` <small>${esc(hint)}</small>` : ''}</h4><ul class="rule-list">${list.map((c) => ruleRow(c, rules)).join('')}</ul></div>`).join('');
+  const apps = `<section class="card"><div class="rule-step"><span>٢</span><div><h3>التطبيقات والفئات</h3><small>اضغط على أي تطبيق لحجبه دائمًا أو في وقت محدد.</small></div></div>${groups}</section>`;
+  const domain = `<section class="card"><div class="rule-step"><span>٣</span><div><h3>حجب موقع بعينه</h3><small>اكتب اسم الموقع مثل example.com</small></div></div>
+    <div class="domain-form rule-edit"><label>الموقع <input id="domain" dir="ltr" placeholder="example.com" maxlength="253"></label><label>نوع الحجب <select id="domain-kind" aria-label="نوع حجب النطاق">${options(['دائم','زمني'])}</select></label><div class="time-fields">${ruleFields('domain-',0)}</div><div class="rule-actions">${btn('حجب الموقع','domain-save','','primary')}</div></div>
+    ${custom.length ? `<ul class="rule-list custom-list">${custom.map((r) => `<li class="rule-row is-blocked"><div class="rule-static"><span class="rule-badge" aria-hidden="true">⌁</span><span class="rule-name"><bdi>${esc(r.c)}</bdi></span><span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>${btn('إزالة','domain-remove',r.id)}</div></li>`).join('')}</ul>` : ''}</section>`;
+  return target + apps + domain + `<p class="rule-footnote">${esc(filteringDescription())}</p>`;
+}
+
+function domainListEditor(key, title, details) {
+  const domains = state.settings?.[key] || [];
+  return card(`<h3>${esc(title)}</h3><p>${esc(details)}</p><label>نطاقات الخدمة <textarea id="${key}" rows="3" maxlength="6096" dir="ltr" style="width:100%;font:inherit" placeholder="example.com">${esc(domains.join('\n'))}</textarea></label>${btn('حفظ النطاقات','domains-save',key,'primary')}`);
+}
+
+function modesView() {
+  const bg = ['#e1f1f3','#243c59','#dcefe2','#eee5fa'];
+  const fg = ['#10556b','#fff','#17653e','#593a8c'];
+  const selected = selectedMode(modeScope);
+  const domains = isOwner() ? domainListEditor('educationDomains','خدمات المذاكرة','أدخل نطاقات المنصات التعليمية المسموح بها، نطاقًا واحدًا في كل سطر.')
+    + domainListEditor('entertainmentDomains','خدمات الترفيه','أدخل نطاقات خدمات الترفيه التي تريد السماح بها أثناء هذا الوضع.') : '';
+  return card(`<h3>الوضع الحالي: ${esc(selected)}</h3><div class="tools">${targets('mode',modeScope)}<label>المدة بالدقائق <input id="mode-duration" type="number" min="1" max="1440" value="${esc(modeDuration)}"></label></div><div class="grid">${modeNames.map((name,i) => `<button type="button" class="modeCard ${name === selected ? 'chosen' : ''}" style="background:${bg[i]};color:${fg[i]}" data-act="mode" data-value="${esc(name)}">${['☀','☾','📚','🎮'][i]} ${esc(name)}</button>`).join('')}</div><p>${esc(filteringDescription())}</p>`) + domains;
+}
+
+const requestStatuses = {pending:'بانتظار القرار',approved:'مقبول',rejected:'مرفوض',cancelled:'ملغى لتغير الإسناد',canceled:'ملغى لتغير الإسناد',applicationFailed:'تعذر التطبيق'};
+function isPending(q) {
+  return ['pending','بانتظار القرار'].includes(q.status);
+}
+
+function requestCards(canDecide) {
+  return requests().map((q) => `<div class="requestCard"><h3>${esc(q.requesterName)}</h3><p>الجهاز: ${esc(q.deviceName)} • ${esc(q.deviceType)}<br>وقت الطلب: ${esc(timeLabel(requestTimestamp(q)))}</p><p>${esc(q.min ?? q.minutes)} دقيقة — ${esc(requestStatuses[q.status] || q.status)}</p>${q.reason ? `<p>${esc(q.reason)}</p>` : ''}${q.decidedAt ? `<small>وقت القرار: ${esc(timeLabel(q.decidedAt))}</small>` : ''}${q.revokedAt ? `<p>انتهى الاستثناء عند تغيير الإسناد — ${esc(timeLabel(q.revokedAt))}</p>` : ''}${canDecide && isPending(q) ? `<div class="tools">${btn('موافقة','request-approve',q.id,'primary')}${btn('رفض','request-reject',q.id)}</div>` : ''}</div>`).join('') || empty('لا طلبات محفوظة.');
+}
+
+function requestForm() {
+  const current = device(actor().deviceId);
+  if (!current) return card(empty('يجب اقتران هذا الجهاز قبل تقديم طلب.'));
+  return card(`<p>${esc(current.n)} • ${esc(pname(current.p))}</p><label>المدة بالدقائق <select id="reqmin">${options(['15','30','60'])}</select></label><label>السبب (اختياري) <input id="reqreason" maxlength="180"></label>${btn('إرسال الطلب','request-create','','primary')}`);
+}
+
+function privateRouterAddress(value) {
+  if (typeof value !== 'string' || !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(value)) return false;
+  const parts = value.split('.').map(Number);
+  const [first, second] = parts;
+  return parts.every((part) => part <= 255)
+    && (first === 10 || first === 172 && second >= 16 && second <= 31 || first === 192 && second === 168);
+}
+
+function routerExternalLink(input, label, address) {
+  if (!input || address !== undefined && !privateRouterAddress(address)) return '';
+  try {
+    const url = new URL(input);
+    if (url.username || url.password) return '';
+    if (address !== undefined) {
+      if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== address) return '';
+    } else if (url.protocol !== 'https:' || url.port || !routerSourceHosts.has(url.hostname)) {
+      return '';
+    }
+    return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+  } catch {
+    return '';
+  }
+}
+
+function routerToolLink(identity, tools) {
+  const path = '/api/router-tool?type=openwrt';
+  return identity.id === 'openwrt' && tools?.openwrt === path ? `<a href="${path}" download>تنزيل موصل OpenWrt</a>` : '';
+}
+
+function routerIdentityView(identity, tools) {
+  const caption = {
+    vendorPage: 'التحكم المتاح من صفحة الراوتر حسب ما يتيحه جهازك.',
+    connector: 'التحكم من FamilyNito يتطلب إعداد الموصل وفحص توافقه.',
+    identificationOnly: 'هذا المدخل للتعرف على الموديل. حالة التحكم من FamilyNito غير مؤكدة.',
+    unknown: 'حالة التحكم من FamilyNito غير مؤكدة.',
+  };
+  const name = identity.name || identity.model || 'الموديل غير معروف';
+  const model = identity.model && identity.model !== name ? `<small><bdi>${esc(identity.model)}</bdi></small>` : '';
+  const address = privateRouterAddress(identity.defaultAddress)
+    ? `<p>العنوان الافتراضي <bdi>${esc(identity.defaultAddress)}</bdi></p>` : '';
+  const steps = Array.isArray(identity.steps) && identity.steps.length
+    ? `<ol>${identity.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>` : '';
+  const links = [routerToolLink(identity, tools), routerExternalLink(identity.sourceUrl, 'فتح المصدر الرسمي')].filter(Boolean);
+  return `<div class="device"><strong><bdi>${esc(name)}</bdi></strong>${model}
+    <p>${esc(caption[identity.status] || caption.unknown)}</p>${identity.details ? empty(identity.details) : ''}
+    ${address}${steps}${links.length ? `<div class="tools">${links.join('')}</div>` : ''}</div>`;
+}
+
+function routerVerificationTarget(inspection) {
+  const model = routerLoginModels.get(inspection?.identity?.id);
+  if (!model || inspection.identity.model !== model || !privateRouterAddress(inspection.address)) return null;
+  if (inspection.detection !== 'manual' && (inspection.detection !== 'reported' || !inspection.reachable)) return null;
+  return { address: inspection.address, model };
+}
+
+function routerVerificationView(target, canConnect) {
+  const verified = routerVerification?.address === target.address && routerVerification?.model === target.model;
+  const count = routerVerification?.deviceCount;
+  const linked = canConnect && state.network?.ready && state.network.router?.host === target.address
+    && (state.network.routerModelId || state.network.router.model) === target.model;
+  const title = canConnect ? 'ربط الراوتر وعرض الأجهزة' : 'التحقق من دخول الراوتر';
+  if (linked) {
+    const inventory = state.deviceInventory;
+    const counts = inventory?.current ? `متصلة الآن (${inventory.devices.filter((device) => device.presence === 'connected').length})`
+      : inventory ? 'حالة الأجهزة قيد التحقق' : `الأجهزة المكتشفة (${(state.discovered || []).length})`;
+    return `<section class="sharepanel"><h4>${title}</h4><p class="on" role="status">الراوتر متصل. ${esc(counts)}.</p>${btn('عرض الأجهزة','show-detected-devices','','primary')}</section>`;
+  }
+  return `<section class="sharepanel"><h4>${title}</h4>
+    ${verified ? `<p id="router-verification-success" class="on" role="status">تأكد تسجيل الدخول وقراءة الأجهزة${Number.isInteger(count) && count >= 0 ? ` (${esc(count)})` : ''}.</p>` : ''}
+    <form id="router-verify-form" method="post" autocomplete="off">
+      <p>أدخل بيانات إدارة <bdi>${esc(target.model)}</bdi> على العنوان <bdi>${esc(target.address)}</bdi> ${canConnect ? 'لربطه وقراءة الأجهزة في فاميلي نيتو.' : 'للتحقق من الدخول وقراءة الأجهزة.'}</p>
+      ${canConnect ? '<p>تُحفظ بيانات الربط مشفّرة على كمبيوتر البيت لإعادة الاتصال عند تشغيل البرنامج.</p>' : ''}
+      <label>اسم مستخدم الراوتر <input id="router-login-name" dir="ltr" ${canConnect ? 'value="admin"' : ''} required maxlength="64" autocapitalize="none" spellcheck="false"></label>
+      <label>كلمة مرور إدارة الراوتر <input id="router-login-password" type="password" dir="ltr" required maxlength="256"></label>
+      <button class="primary" type="submit">${canConnect ? 'ربط الراوتر' : verified ? 'إعادة التحقق' : 'تحقق من الدخول'}</button>
+    </form></section>`;
+}
+
+function routerInspectionView(inspection, tools, canVerify, canConnect) {
+  if (!inspection) return '';
+  const detection = {
+    reported: 'أبلغ الراوتر عن هذا الموديل.',
+    manual: 'الموديل من إدخالك ويحتاج تأكيدًا من ملصق الراوتر.',
+    conflict: 'الموديل المدخل يختلف عن الموديل الذي أعلنه الراوتر.',
+    none: 'تعذر تحديد موديل الراوتر.',
+  };
+  const guidance = {
+    'no-gateway': 'لم يُعثر على بوابة محلية. اتصل بشبكة الراوتر أو أدخل عنوانه يدويًا.',
+    'invalid-address': 'استخدم عنوانًا في الشبكة المحلية المتصل بها الكمبيوتر.',
+    unreachable: 'تحقق من اتصال الكمبيوتر بشبكة الراوتر ومن عنوان صفحة الإدارة.',
+    unidentified: 'لعرض موديل الراوتر، اختر «إدخال يدوي» واكتب الرقم المكتوب على الملصق أو في صفحة إدارته.',
+  };
+  const address = privateRouterAddress(inspection.address) ? `<p>العنوان المفحوص <bdi>${esc(inspection.address)}</bdi></p>` : '';
+  const connection = address ? (inspection.reachable ? 'استجابت صفحة الراوتر. ' : 'تعذر الوصول إلى صفحة الراوتر. ') : '';
+  const management = inspection.address
+    ? routerExternalLink(inspection.managementUrl, 'فتح صفحة إدارة الراوتر', inspection.address) : '';
+  const verification = canVerify || canConnect ? routerVerificationTarget(inspection) : null;
+  return `<section class="sharepanel"><h4>آخر نتيجة فحص</h4>${address}
+    <p>${connection}${esc(detection[inspection.detection] || detection.none)}</p>
+    ${guidance[inspection.reason] ? empty(guidance[inspection.reason]) : ''}
+    ${inspection.identity ? routerIdentityView(inspection.identity, verification ? null : tools) : ''}
+    ${management ? `<p>${management}</p>` : ''}
+    ${verification ? routerVerificationView(verification, canConnect) : ''}</section>`;
+}
+
+function routerDetectionView(link) {
+  if (!isOwner()) return '';
+  const manual = routerInput.method === 'manual';
+  const form = link.canInspect ? `<form id="router-inspect-form">
+    <label>طريقة الفحص <select id="router-inspect-method">${option('auto', 'تلقائي', routerInput.method)}${option('manual', 'إدخال يدوي', routerInput.method)}</select></label>
+    ${manual ? `<label>عنوان الراوتر المحلي <input id="router-inspect-address" dir="ltr" required maxlength="15" placeholder="192.168.3.1" value="${esc(routerInput.address)}"></label>
+      <label>الموديل المكتوب على الراوتر (اختياري) <input id="router-inspect-model" dir="ltr" maxlength="80" value="${esc(routerInput.model)}"></label>`
+    : '<p>يفحص FamilyNito عنوان البوابة المستخدمة على هذا الكمبيوتر.</p>'}
+    <button type="submit" class="primary">فحص الراوتر</button></form>`
+    : '<p>افتح FamilyNito من كمبيوتر البيت المتصل بالراوتر لإجراء الفحص.</p>';
+  const guide = Array.isArray(link.catalog) && link.catalog.length
+    ? `<details><summary>دليل الموديلات</summary><div class="grid">${link.catalog.map((identity) => routerIdentityView(identity, link.tools)).join('')}</div></details>` : '';
+  return card(`<h3>التعرّف على الراوتر</h3>${form}${link.canInspect ? routerInspectionView(routerInspection, link.tools, link.canVerifyRouter, link.canConnectRouter) : ''}${guide}`);
+}
+
+function hotspotFilterView(filter) {
+  if (!isOwner() || !filter) return '';
+  const status = { off: 'الفلترة متوقفة', ready: 'خادم DNS جاهز', waiting: 'بانتظار جاهزية اتصال الكمبيوتر بالشبكة',
+    pending: 'جارٍ تجهيز خادم DNS', unavailable: 'محرك الفلترة غير متاح', error: 'تعذر تشغيل محرك الفلترة' };
+  const clients = filter.devices || [];
+  const rules = filter.rules || [];
+  const unconfigured = clients.filter((client) => !rules.some((rule) => rule.mac === client.mac));
+  const start = filter.canStart && filter.status !== 'ready'
+    ? btn(filter.enabled ? 'تشغيل محرك الفلترة' : 'تفعيل الفلترة', 'hotspot-filter-toggle', 'on', 'primary') : '';
+  const stop = filter.enabled && filter.canConfigure ? btn('إيقاف الفلترة', 'hotspot-filter-toggle', 'off') : '';
+  const add = filter.canConfigure && !hotspotRuleDraft && unconfigured.length ? btn('إضافة حجب لجهاز', 'hotspot-rule-edit', '', 'primary') : '';
+  const rows = rules.map((rule) => {
+    const client = clients.find((item) => item.mac === rule.mac);
+    const applied = filter.status === 'ready' && client && rule.applied === true;
+    const application = applied ? 'قاعدة الحجب جاهزة لطلبات DNS من هذا الجهاز' : !client ? 'الجهاز غير ظاهر في الشبكة حاليًا'
+      : filter.status === 'ready' ? 'بانتظار تأكيد تطبيق القاعدة' : 'القاعدة محفوظة';
+    const categories = (rule.services || []).map((service) => hotspotServices.get(service)).filter(Boolean).join('، ');
+    const domains = (rule.domains || []).map((domain) => `<bdi>${esc(domain)}</bdi>`).join('، ');
+    const actions = filter.canConfigure && !hotspotRuleDraft ? `<div class="tools">${btn('تعديل الحجب', 'hotspot-rule-edit', rule.mac)}${btn('إزالة الحجب', 'hotspot-rule-remove', rule.mac)}</div>` : '';
+    return `<div class="device"><strong>${esc(client?.name || rule.mac)}</strong><small dir="ltr">${esc(rule.mac)}</small>
+      <p class="${applied ? 'on' : 'warn'}">${application}</p>
+      <p>${[categories, domains].filter(Boolean).join('، ')}</p>${actions}</div>`;
+  }).join('');
+  const setup = filter.address
+    ? `<p>في إعدادات واي فاي الجهاز المراد فلترته، اختر DNS يدوي وأدخل <bdi><strong>${esc(filter.address)}</strong></bdi> خادمًا لـ DNS. استخدم هذا العنوان وحده حتى تمر طلبات الجهاز بالفلترة.</p>`
+    : '<p>يظهر عنوان DNS هنا عندما يتصل الكمبيوتر بشبكة البيت.</p>';
+  return card(`<h3>فلترة التطبيقات عبر DNS</h3>
+    <p>استخدم شبكة المودم نفسها للكمبيوتر والجهاز المراد فلترته. يبقى الكمبيوتر مشغّلًا أثناء استخدام الجهاز لخادم DNS.</p>
+    ${setup}
+    <p>تنطبق القواعد على طلبات DNS العادية التي تصل للبرنامج. قد تستمر الاتصالات المفتوحة أو الخدمات التي تستخدم DNS مشفّرًا.</p>
+    <p>إذا تغيّر عنوان الكمبيوتر، حدّث عنوان DNS في الجهاز. قبل إيقاف المحرك، أعِد إعداد DNS السابق في الجهاز ليبقى اتصاله بالإنترنت.</p>
+    <p class="${filter.status === 'ready' ? 'on' : 'warn'}" role="status">${esc(filter.message || status[filter.status] || 'حالة المحرك غير مؤكدة')}</p>
+    ${start || filter.status === 'off' ? '<p>شغّل المحرك من كمبيوتر البيت. إذا ظهر طلب جدار حماية ويندوز، اسمح بالوصول على الشبكات الخاصة.</p>' : ''}
+    <div class="tools">${start}${stop}${btn('تحديث حالة الفلترة والأجهزة', 'hotspot-filter-refresh')}${add}</div>
+    ${rows ? `<div class="grid">${rows}</div>` : '<p>لا توجد قواعد حجب لهذه النقطة.</p>'}
+    ${filter.canConfigure && !clients.length ? '<p>بعد توصيل الجهاز بواي فاي المودم، افتح موقعًا عليه ثم حدّث القائمة.</p>' : ''}
+    ${filter.canConfigure ? hotspotRuleView(clients, unconfigured) : ''}`);
+}
+
+function hotspotRuleView(clients, unconfigured) {
+  if (!hotspotRuleDraft) return '';
+  const { originalMac, mac, services, domains } = hotspotRuleDraft;
+  const clientLabel = (client) => client.name && client.name !== client.mac ? `${client.name} (${client.mac})` : client.mac;
+  const picker = originalMac
+    ? `<p>الجهاز <bdi>${esc(clientLabel(clients.find((item) => item.mac === originalMac) || { mac: originalMac }))}</bdi></p>`
+    : `<label>الجهاز <select id="hotspot-rule-device" required>${option('', 'اختر الجهاز', mac)}${unconfigured.map((item) => option(item.mac, clientLabel(item), mac)).join('')}</select></label>`;
+  return `<div class="sharepanel"><form id="hotspot-rule-form" method="post">
+    <h4>${originalMac ? 'تعديل الحجب' : 'حجب تطبيقات لجهاز محدد'}</h4>${picker}
+    <fieldset><legend>التطبيقات المراد حجبها</legend>${[...hotspotServices].map(([key, name]) =>
+      `<label><input type="checkbox" data-hotspot-service="${key}"${services.includes(key) ? ' checked' : ''}> ${name}</label>`).join(' ')}</fieldset>
+    <label>نطاقات إضافية (اختياري) <textarea id="hotspot-rule-domains" dir="ltr" rows="3" maxlength="6096" style="display:block;width:100%;font:inherit" placeholder="example.com">${esc(domains)}</textarea></label>
+    <p>أدخل كل نطاق في سطر منفصل.</p>
+    <div class="tools"><button type="submit" class="primary">حفظ الحجب</button>${btn('إلغاء', 'hotspot-rule-cancel')}</div>
+    </form></div>`;
+}
+
+function networkView() {
+  const link = state.network || {};
+  const capabilities = link.capabilities || {};
+  const rows = [
+    ['التحكم لكل جهاز',capabilities.deviceControl ?? capabilities.device ?? capabilities.pause],
+    ['الحجب الزمني',capabilities.schedules ?? capabilities.schedule ?? capabilities.pause],
+    ['فلترة نطاقات التطبيقات',capabilities.applicationFiltering],
+    ['فلترة المواقع حسب النطاق',capabilities.siteFiltering],
+    ['إتاحة نطاقات الخدمات الأساسية أثناء القيد',capabilities.essentialServices],
+    ['تقييد DNS الخارجي',capabilities.bypassProtection],
+    ['منع مشاركة الاتصال',capabilities.hotspot],
+    ['رصد اتصال الواي فاي',link.wifiPresence?.ready ? 'متاح على نقاط OpenWrt المراقبة' : link.wifiPresence?.configured ? 'القراءات غير مؤكدة' : 'غير متاح من الموصل الحالي'],
+  ];
+  const linkName = link.name || link.router?.model || link.model || (link.configured ? 'موصل الراوتر مهيأ' : 'الربط غير مهيأ');
+  const linkStatus = link.status || (link.ready ? 'متصل' : 'غير متصل');
+  const setup = !link.configured && isOwner()
+    ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
+  const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
+  const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
+  return routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + hotspotFilterView(link.windowsFilter);
+}
+
+function reportsView() {
+  const audit = card(`<h3>سجل الإجراءات الإدارية</h3><div class="scroll"><table><tr><th>التاريخ والوقت</th><th>الإجراء</th></tr>${(state.events || []).map((e) => `<tr><td>${esc(timeLabel(e.at || e.t))}</td><td>${esc(e.s || e.action)}</td></tr>`).join('')}</table></div><p>السجل يعرض الإجراءات الإدارية ونتائجها.</p>${isOwner() ? `<div class="tools">${btn('تصدير السجل','report-export')}${btn('حذف السجل','report-clear','','danger')}</div>` : ''}`);
+  return audit + wifiAlertsView();
+}
+
+function wifiAlertsView() {
+  if (!isOwner()) return '';
+  const alerts = state.wifiAlerts || [];
+  const entries = alerts.map((item) => {
+    const row = device(item.deviceId);
+    const name = row?.assignmentVersion === item.assignmentVersion ? row.n : 'جهاز بإسناد سابق';
+    return `<tr><td>${esc(timeLabel(item.occurredAt))}</td><td>${esc(name)}</td><td>غاب عن نقاط الواي فاي المراقبة أثناء التقييد</td></tr>`;
+  }).join('');
+  return card(`<h3>تنبيهات غياب الواي فاي</h3><p>التنبيه يسجل غياب الجهاز عن نقاط OpenWrt المراقبة لمدة 90 ثانية. سبب الغياب والاتصال بأي شبكة أخرى غير معلومين.</p>${entries
+    ? `<div class="scroll"><table><tr><th>وقت التنبيه</th><th>الجهاز</th><th>الحالة</th></tr>${entries}</table></div>${btn('حذف تنبيهات الواي فاي','wifi-alerts-clear','','danger')}` : '<p>لا توجد تنبيهات محفوظة.</p>'}`);
+}
+
+function privacyView() {
+  const capabilities = state.network?.capabilities || {};
+  const dns = state.network?.ready && capabilities.bypassProtection ? 'يدعم الموصل تقييد DNS الخارجي.' : 'تقييد DNS الخارجي بانتظار موصل يدعمه.';
+  return card(`<h3>الخصوصية والحماية</h3>${[['bypass','تقييد DNS الخارجي على الأجهزة الخاضعة للسياسة'],['notify','إظهار إشعار سياسة الحجب في بوابة الابن']].map(([key,label]) => `<label><input type="checkbox" data-setting="${key}"${state.settings?.[key] ? ' checked' : ''}>${esc(label)}</label>`).join('')}<p>${esc(dns)} قد تحتاج مشاركة الاتصال وVPN إلى قيود على الجهاز نفسه. السجل يعرض الإجراءات الإدارية فقط.</p>`)
+    + (isOwner() ? card(`<h3>إذن الأجهزة الجديدة</h3>${empty(routerReviewHelp)}`) : '')
+    + domainListEditor('essentialDomains','نطاقات الخدمات الأساسية','أضف نطاقات الخدمة التي تحتاج السماح لها أثناء القيود. تعتمد الإتاحة على الموصل ودقة قوائم نطاقات الخدمة.')
+    + ownerSecurityView();
+}
+
+function ownerSecurityView() {
+  if (!isOwner() || !state.security) return '';
+  const enabled = state.security.enabled;
+  const confirmation = `<label>كلمة مرور المالك <input id="security-password" type="password" autocomplete="current-password"></label>
+    ${enabled ? '<label>رمز تطبيق المصادقة <input id="security-factor" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></label>' : ''}`;
+  const setup = mfaSetup && !enabled ? `<div class="sharepanel"><label>مفتاح إعداد FamilyNito في تطبيق المصادقة
+    <input readonly dir="ltr" value="${esc(mfaSetup.secret)}" aria-describedby="mfa-instructions"></label>
+    <p id="mfa-instructions">أضف المفتاح في تطبيق المصادقة كحساب يعتمد على الوقت، ثم أدخل الرمز الذي يظهر فيه.</p>
+    <label>رمز التفعيل <input id="mfa-enroll-factor" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></label>${btn('تأكيد التفعيل','mfa-confirm','','primary')}</div>` : '';
+  const codes = recoveryCodes.length ? `<div class="sharepanel"><p>احفظ هذه الرموز الآن في مكان آمن. كل رمز للاستعادة مرة واحدة.</p>
+    <ul dir="ltr">${recoveryCodes.map((code) => `<li><code>${esc(code)}</code></li>`).join('')}</ul>${btn('إخفاء الرموز','recovery-hide')}</div>` : '';
+  const cleanup = state.backupCleanup?.length ? `<div class="sharepanel">
+    <p>أجهزة تحتاج استعادة حالتها السابقة على الراوتر</p>
+    <ul>${state.backupCleanup.map(({ mac, paused, status }) => `<li><bdi dir="ltr">${esc(mac)}</bdi> • ${paused ? 'إيقاف' : 'إرجاع'} •
+      ${status === 'manual' ? 'راجع حالة الجهاز في صفحة الراوتر للتحقق من هويته' : 'بانتظار التأكيد من الراوتر'}</li>`).join('')}</ul></div>` : '';
+  return card(`<h3>حساب المالك</h3><p>المصادقة بخطوتين ${enabled ? 'مفعّلة' : 'متوقفة'} • رموز الاستعادة المتاحة ${esc(state.security.recoveryRemaining)}</p>
+    ${confirmation}<div class="tools">${enabled ? btn('إيقاف المصادقة بخطوتين','mfa-disable','','danger') : btn('إعداد المصادقة بخطوتين','mfa-begin','','primary')}
+    ${btn('إنشاء رموز استعادة جديدة','recovery-codes')}</div>${setup}${codes}`)
+    + card(`<h3>النسخ الاحتياطي المشفّر</h3><p>تضم النسخة بيانات الأسرة والأجهزة والجداول والطلبات والمحادثات. استخدم حقلي التحقق أعلاه.</p>
+    <label>عبارة مرور النسخة الاحتياطية <input id="backup-passphrase" type="password" autocomplete="off" minlength="16" maxlength="128"></label>
+    <div class="tools">${btn('تنزيل نسخة مشفّرة','backup-save','','primary')}</div>
+    <label>ملف النسخة الاحتياطية <input id="backup-file" type="file" accept=".fnv8,application/octet-stream"></label>
+    ${btn('استعادة النسخة','backup-restore','','danger')}${state.backupReview ? `<div class="sharepanel"><p>استُعيدت البيانات. تبقى القواعد الحالية على الراوتر سارية أثناء مراجعة السياسات المستعادة.</p>${btn('استئناف تطبيق سياسات الشبكة','backup-resume','','primary')}</div>` : ''}${cleanup}`);
+}
+
+function phoneAppPolicy() {
+  const list = scope(mobileScope);
+  if (!list.length) return empty('لا أجهزة مسندة.');
+  const d = findById(list, mobileDevice) || list[0];
+  mobileDevice = d.id;
+  const rules = state.rules || [];
+  return `<label>الجهاز <select data-mobile-device>${list.map((x) => option(x.id,x.n,mobileDevice)).join('')}</select></label><p>${esc(filteringDescription())}</p>${contentStatus(d)}` + cats.map((category,i) => {
+    const r = rules.find((rule) => rule.t === 'd' + d.id && rule.c === category);
+    const kind = r?.kind || 'مسموح';
+    return `<div class="appRow"><strong>${esc(category)}</strong><select id="mk${i}" aria-label="سياسة ${esc(category)}">${options(['مسموح','دائم','زمني'],kind)}</select>${ruleFields('m',i,r)}${btn('حفظ السياسة','mobile-rule',i)}${r ? `<p>${esc(ruleSummary(r))}</p>` : ''}</div>`;
+  }).join('');
+}
+
+function chatView(child) {
+  const p = child ? person(actor().personId) : person(chatPerson) || people()[0];
+  if (!p) return card(empty('لا يوجد فرد مقترن بالتواصل.'));
+  chatPerson = Number(p.id);
+  const closed = Boolean((state.chatClosed || {})[p.id]);
+  const manuallyClosed = Boolean((state.chatManualClosed || state.chatClosed || {})[p.id]);
+  const schedule = state.chatSchedules?.[p.id];
+  const chatSchedule = child ? '' : `<div class="sharepanel"><h3>أوقات المحادثة</h3>
+    <label>اليوم <select id="chat-schedule-day">${options(days,schedule?.day || 'كل يوم')}</select></label>
+    <label>من <input id="chat-schedule-from" type="time" value="${esc(schedule?.from || '16:00')}"></label>
+    <label>إلى <input id="chat-schedule-to" type="time" value="${esc(schedule?.to || '20:00')}"></label>
+    <div class="tools">${btn('حفظ الجدول','chat-schedule-save',p.id,'primary')}${schedule ? btn('إزالة الجدول','chat-schedule-clear',p.id) : ''}</div></div>`;
+  const messages = (state.chatMessages || []).filter((m) => String(m.p ?? m.personId) === String(p.id));
+  return card(`<h3>${child ? 'صفحة الابن — التواصل المحلي' : 'التواصل العائلي'}</h3>${child ? '' : `<select data-chat-person aria-label="فرد العائلة">${people().map((x) => option(x.id,x.n,p.id)).join('')}</select>`}
+    <p>${closed ? 'المحادثة مغلقة' : 'المحادثة مفتوحة'}</p>${child ? '' : btn(manuallyClosed ? 'فتح القفل اليدوي' : 'إغلاق المحادثة يدويًا','chat-toggle',p.id)}${chatSchedule}
+    <div class="scroll">${messages.map((m) => `<div class="requestCard"><b>${m.child || m.role === 'child' ? 'الابن' : 'ولي الأمر'}</b><p>${esc(m.text)}</p><small>${esc(timeLabel(m.createdAt || m.at))}</small></div>`).join('') || 'لا رسائل بعد'}</div>
+    ${closed ? '' : `<div class="tools"><input id="chat-text" maxlength="1000" placeholder="اكتب رسالة">${btn('إرسال','chat-send',p.id)}</div>`}
+    ${child ? btn('طلب مساعدة عاجلة','chat-urgent',p.id,'danger') : ''}${urgentNotices(p.id)}`);
+}
+
+function urgentNotices(personId) {
+  const rows = (state.urgent || []).filter((item) => personId === undefined || String(item.p ?? item.personId) === String(personId));
+  return rows.slice().reverse().map((item) => `<p class="off">${isChild() ? 'استلم خادم فاميلي نيتو طلب المساعدة' : `طلب مساعدة عاجلة من ${esc(pname(item.p ?? item.personId))}`} — ${esc(timeLabel(item.createdAt || item.at))}</p>`).join('');
+}
+
+function childAccessView() {
+  if (!portalOnline) return card('<p class="warn" role="status">تعذر الاتصال ببوابة الأسرة. أعد الاتصال بالشبكة لإرسال الطلبات والرسائل.</p>');
+  const status = state.accessNotice;
+  const wifi = device(actor().deviceId)?.wifiAlert ? card('<p>فعّل ولي أمرك تنبيه غياب جهازك عن الواي فاي المنزلي أثناء فترات التقييد.</p>') : '';
+  return wifi + (status?.message ? card(`<p class="${status.kind === 'blocked' ? 'off' : 'warn'}" role="status">${esc(status.message)}</p>${status.at ? `<small>${esc(timeLabel(status.at))}</small>` : ''}`) : '');
+}
+
+function mobileAddress(source = state.mobileUrl || (location.protocol === 'https:' ? location.origin : '')) {
+  try {
+    const url = new URL(source);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (url.protocol !== 'https:' || url.username || url.password || /^(localhost|127\.|0\.0\.0\.0$|\[::\]$|\[::1\]$)/.test(host)) return '';
+    return new URL('/?view=mobile', url).href;
+  } catch {
+    return '';
+  }
+}
+
+function phoneSetupControls() {
+  if (!state.canConfigurePhone) return '';
+  const running = phoneSetup?.status === 'running';
+  const disabled = running ? ' disabled' : '';
+  let help = '';
+  if (phoneSetup?.helpUrl) {
+    try {
+      const url = new URL(phoneSetup.helpUrl);
+      if (url.protocol === 'https:' && !url.username && !url.password
+        && (url.hostname === 'tailscale.com' || url.hostname.endsWith('.tailscale.com'))) {
+        help = `<p><a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">فتح Tailscale لإكمال الربط</a></p>`;
+      }
+    } catch {}
+  }
+  const warning = ['error', 'warning'].includes(phoneSetup?.status);
+  return `<div class="sharepanel">
+    <div class="tools">
+      <button type="button" data-act="phone-setup" data-value="home"${disabled}>إعداد الربط داخل البيت</button>
+      <button type="button" data-act="phone-setup" data-value="remote"${disabled}>إعداد الربط خارج البيت</button>
+    </div>
+    ${phoneSetup?.message && phoneSetup.status !== 'done' ? `<p${warning ? ' class="warn"' : ''} role="status">${esc(phoneSetup.message)}</p>` : ''}
+    ${help}</div>`;
+}
+
+function shareView() {
+  if (!isOwner()) return card(empty('مشاركة الصلاحيات متاحة لحساب المالك.'));
+  const adultOptions = people().filter((p) => p.adult).map((p) => option(p.id,p.n)).join('');
+  const scopeOptions = people().map((p) => option(p.id,p.n)).join('');
+  const grants = (state.grants || []).map((g) => `<div class="sharepanel"><b>${esc(pname(g.p))}</b>
+    <p>${g.role === 'full' ? 'إدارة كاملة مفوضة' : 'تحكم محدود'} • ${esc(g.scope === 'all' ? 'العائلة' : pname(g.scope))}${g.days ? ` • ${esc(g.days)} يوم` : ''} • ${g.revoked ? 'ملغى' : g.end <= Date.now() ? 'منتهي' : g.mfaReady ? 'مفعّل بخطوتين' : g.acceptedAt ? 'بانتظار إعداد المصادقة' : 'بانتظار القبول'}</p>
+    ${!g.revoked ? btn('إلغاء التفويض','grant-revoke',g.id,'danger') : ''}</div>`).join('');
+  const address = mobileAddress();
+  const homeAccess = state.homeAccess;
+  const remoteAddress = homeAccess?.remoteUrl ? mobileAddress(homeAccess.remoteUrl) : '';
+  const homeSetup = homeAccess?.ready
+    ? `<p>اتصل بشبكة واي فاي البيت من جوالك. قبل مسح الرمز أول مرة، <a href="/api/home-ca" download="FamilyNito-Home-CA.cer">نزّل شهادة FamilyNito</a> وانقلها إلى جوال HONOR، ثم ابحث في إعداداته عن «تثبيت شهادة CA» وثبّتها مرة واحدة.</p>`
+    : `${homeAccess?.message ? `<p class="warn" role="status">${esc(homeAccess.message)}</p>` : ''}
+    ${state.canConfigurePhone ? '' : '<p>للربط على واي فاي البيت، افتح هذه الصفحة على كمبيوتر البيت أو استخدم «FamilyNito V8 - إعداد ربط الجوال داخل البيت» من قائمة ابدأ.</p>'}`;
+  const mobile = address ? `<div class="sharepanel">
+    <p>امسح الرمز بكاميرا الجوال لفتح صفحة الاقتران.</p>
+    <img src="/api/mobile-qr" width="156" height="156" alt="رمز QR لفتح صفحة اقتران الجوال">
+    <label>عنوان صفحة الجوال <input id="mobile-url" type="url" dir="ltr" readonly value="${esc(address)}"></label>
+    <div class="tools">${btn('نسخ الرابط','copy-mobile-url')} <a href="${esc(address)}" target="_blank" rel="noopener noreferrer">فتح صفحة الجوال</a></div>
+    </div>`
+    : state.canConfigurePhone ? '' : '<p>للربط عبر Tailscale، استخدم «FamilyNito V8 - إعداد ربط الجوال» من قائمة ابدأ على كمبيوتر البيت.</p>';
+  const remote = remoteAddress ? `<details class="sharepanel"><summary>الرابط من خارج البيت</summary>
+    <p><a href="${esc(remoteAddress)}" target="_blank" rel="noopener noreferrer">فتح رابط Tailscale</a></p>
+    <img src="/api/mobile-qr?access=remote" width="156" height="156" alt="رمز QR لفتح صفحة الجوال من خارج البيت"></details>` : '';
+  const homePermission = homeAccess?.ready && state.canConfigurePhone
+    ? `<details class="sharepanel"><summary>إذا لم يفتح الرابط من الجوال</summary>
+      <div class="tools"><button type="button" data-act="phone-allow-lan"${phoneSetup?.status === 'running' ? ' disabled' : ''}>السماح بالاتصال في ويندوز</button></div></details>` : '';
+  return card(`<h3>مشاركة الجوال — الحساب الرئيسي (Master)</h3>${phoneSetupControls()}${homeSetup}${mobile}${homePermission}${remote}<p>في الجوال أدخل رمز الاقتران المكوّن من خمسة أرقام. صالح لخمس دقائق ولمرة واحدة.</p>
+    <div class="tools">${btn('إنشاء رمز لجوال المالك','owner-pair','','primary')}</div>
+    ${invitation ? `<div class="sharepanel"><label>رمز جوال المالك <input id="invite-code" dir="ltr" readonly value="${esc(invitation.code)}"></label><p>ينتهي ${esc(timeLabel(invitation.expiresAt))}</p></div>` : ''}
+    <label>فرد العائلة <select id="grantPerson">${option('','اختر شخصًا بالغًا','')}${adultOptions}</select></label>
+    <label>الصلاحيات <select id="grantRole">${option('limited','تحكم بالأجهزة والطلبات فقط','')}${option('full','إدارة كاملة مفوضة','')}</select></label>
+    <label>النطاق <select id="grantScope">${option('','اختر نطاق التفويض','')}${scopeOptions}${option('all','جميع أفراد العائلة','')}</select></label>
+    <label>المدة <select id="grantDuration">${option(1,'يوم','')}${option(7,'أسبوع','')}${option(30,'شهر','')}</select></label>
+    <label><input id="grantAdult" type="checkbox"> تأكيد أن المستلم بالغ ومخول</label>${btn('إنشاء دعوة تفويض','grant-create','','primary')}
+    <h3>التفويضات</h3>${grants || 'لا تفويضات'}<p>الحساب الرئيسي يحتفظ بحق الإلغاء والملكية.</p>`);
+}
+
+function pushControls() {
+  if (!state.pushPublicKey) return '';
+  if (location.protocol !== 'https:') return card(empty('افتح رابط الجوال الآمن لتفعيل إشعارات المتصفح.'));
+  if (!globalThis.isSecureContext || !navigator.serviceWorker || !globalThis.PushManager || !globalThis.Notification) {
+    return card(empty('إشعارات المتصفح تحتاج متصفحًا يدعمها وصفحة آمنة.'));
+  }
+  return card(`<h3>إشعارات المتصفح</h3><div class="tools">${btn('تفعيل الإشعارات','push-on','','primary')}${btn('إيقاف الإشعارات','push-off')}</div>`);
+}
+
+function phoneView() {
+  const child = isChild();
+  const menu = child ? [['request','طلب الابن'],['chat','التواصل'],['alerts','الإشعارات']] : [
+    ...(isOwner() ? [['share','مشاركة الجوال']] : []), ['control','تحكم ولي الأمر'],
+    ...(isOwner() ? [['chat','التواصل']] : []), ['alerts','الإشعارات (' + requests().filter(isPending).length + ')']
+  ];
+  if (!menu.some(([id]) => id === mobilePage)) mobilePage = menu[0][0];
+  let content;
+  if (mobilePage === 'request') content = requestForm() + requestCards(false);
+  else if (mobilePage === 'share') content = shareView();
+  else if (mobilePage === 'chat') content = chatView(child);
+  else if (mobilePage === 'alerts') content = pushControls() + wifiAlertsView() + urgentNotices(child ? actor().personId : undefined) + requestCards(!child);
+  else content = `<div class="controlSplit">${peopleNavigation('mobile',mobileScope,'memberRail')}<div><h3>${esc(scopeName(mobileScope))}</h3>${fullAccess() ? `<div class="tools">${btn('الأجهزة','mobile-pane','devices',mobilePane === 'devices' ? 'active' : '')}${btn('التطبيقات','mobile-pane','apps',mobilePane === 'apps' ? 'active' : '')}</div>` : ''}${fullAccess() && mobilePane === 'apps' ? phoneAppPolicy() : bulk(mobileScope,false) + deviceGrid(scope(mobileScope)) + (fullAccess() ? `<h3>جدولة السماح</h3><select id="phoneDay" aria-label="اليوم">${options(days)}</select>${timeRange('phoneFrom', 'phoneTo', '16:00', '20:00')}${btn('حفظ الفترة','phone-schedule-save','','primary')}${(state.schedules || []).filter((s) => s.t === mobileScope).map((s) => `<p>${esc(s.day)} ${esc(s.from)}–${esc(s.to)}</p>`).join('')}` : '')}</div></div>`;
+  return `<div class="phone"><div class="phonehead"><span class="brand-mark"><img alt="شعار فاميلي نيتو المعتمد" src="${esc(logo())}"></span><h3>فاميلي نيتو</h3><small>واجهة الجوال • ${esc(currentMode())}</small></div>${modeBar()}${child ? childAccessView() : ''}<div class="tools phone-sections">${menu.map(([id,label]) => btn(label,'mobile-page',id,mobilePage === id ? 'active' : '')).join('')}</div>${content}</div>`;
+}
+
+function visibleTabs() {
+  if (isChild()) return [10];
+  if (isOwner()) return [0,1,2,3,4,5,6,11,7,8,9,10];
+  if (fullAccess()) return [0,1,2,3,4,5,6,7,10];
+  return [0,1,2,6,10];
+}
+
+const views = [dashboardView,familyView,manageDevicesView,schedulesView,rulesView,modesView,() => card('<p>تظهر بيانات الطلب كما حُفظت وقت تقديمه.</p>') + card(requestCards(true)),networkView,reportsView,privacyView,phoneView,() => chatView(false)];
+
+function mobileNavigation(visible, quick, saving) {
+  const displayButtons = [['quick','التحكم السريع'],['detail','الإدارة الكاملة']].map(([view, label]) => {
+    const selected = ownerMobileView === view;
+    return `<button type="button" data-act="mobile-display" data-value="${view}" aria-pressed="${selected}"${selected ? ' class="active"' : ''}>${label}</button>`;
+  }).join('');
+  const save = saving && !saving.saved ? btn('تثبيت التطبيق', 'save-page', '', 'mobile-save-action') : '';
+  const sections = quick ? '' : mobileTabs.filter(([i]) => visible.includes(i)).map(([i, title]) =>
+    `<button type="button" data-act="tab" data-value="${i}"${i === tab ? ' class="active" aria-current="page"' : ''}>${title}</button>`).join('');
+  return `<div class="mobile-nav-options">${isOwner() ? `<div class="mobile-view-tabs" role="group" aria-label="عرض الجوال">${displayButtons}</div>` : ''}${save}</div>
+    ${sections ? `<nav class="mobile-nav-tabs" aria-label="أقسام FamilyNito">${sections}</nav>` : ''}`;
+}
+
+let installPhase = null;
+let installPercent = 0;
+let installTimer = null;
+
+const installIcon = (size = 72) => `<img class="install-icon" src="app-icon-192.png" width="${size}" height="${size}" alt="">`;
+const installSvg = {
+  share: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  add: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+};
+
+function installSheet(body, label) {
+  return `<div class="install-backdrop" aria-hidden="true"></div><section class="card mobile-save-hint install-sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><span class="install-grip" aria-hidden="true"></span>${body}</section>`;
+}
+
+function startInstallProgress() {
+  clearInterval(installTimer);
+  installPhase = 'installing';
+  installPercent = 4;
+  render();
+  installTimer = setInterval(() => {
+    installPercent = Math.min(100, installPercent + (installPercent < 70 ? 6 : 3));
+    const bar = $('install-bar');
+    const label = $('install-percent');
+    if (bar) bar.style.width = `${installPercent}%`;
+    if (label) label.textContent = `${installPercent}٪`;
+    if (installPercent >= 100) {
+      clearInterval(installTimer);
+      installPhase = 'installed';
+      render();
+    }
+  }, 110);
+}
+
+function mobileSaveNotice(saving) {
+  if (installPhase === 'installing') {
+    return installSheet(`<div class="install-head">${installIcon(64)}<div><h3>جارٍ تثبيت فاميلي نيتو…</h3><small>لا تغلق الصفحة</small></div></div>
+      <div class="install-progress" role="progressbar" aria-label="تقدم التثبيت" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${installPercent}"><span id="install-bar" style="width:${installPercent}%"></span></div>
+      <p class="install-percent" id="install-percent">${installPercent}٪</p>`, 'تثبيت التطبيق');
+  }
+  if (installPhase === 'installed') {
+    return installSheet(`<div class="install-done-mark">${installSvg.check}</div><h3 class="install-title">اكتمل التثبيت</h3>
+      <p class="install-sub">تجد فاميلي نيتو الآن على الشاشة الرئيسية لجوالك.</p>
+      <div class="install-home" aria-hidden="true"><span></span><span></span>${installIcon(58)}<span></span><b>فاميلي نيتو</b></div>
+      <div class="install-actions">${btn('فتح التطبيق', 'install-open', '', 'primary')}${btn('البقاء في المتصفح', 'install-close')}</div>`, 'اكتمل التثبيت');
+  }
+  if (!saving || saving.saved) return '';
+  if (saving.help) {
+    const ios = saving.help === 'ios';
+    const steps = ios
+      ? [[installSvg.share, 'اضغط زر <b>مشاركة</b> أسفل الشاشة'], [installSvg.add, 'اختر <b>إضافة إلى الشاشة الرئيسية</b>'], [installSvg.check, 'اضغط <b>إضافة</b> في الأعلى']]
+      : [[installSvg.menu, 'افتح قائمة المتصفح <b>⋮</b>'], [installSvg.add, 'اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>'], [installSvg.check, 'اضغط <b>تثبيت</b>']];
+    return installSheet(`<div class="install-head">${installIcon(56)}<div><h3>ثبّت فاميلي نيتو بثلاث خطوات</h3><small>${ios ? 'في Safari على الآيفون والآيباد' : 'من قائمة المتصفح'}</small></div></div>
+      <ol class="install-steps">${steps.map(([icon, text]) => `<li><span>${icon}</span><p>${text}</p></li>`).join('')}</ol>
+      <div class="install-actions">${btn('فهمت', 'dismiss-save', '', 'primary')}</div>`, 'خطوات التثبيت');
+  }
+  if (!saving.hint) return '';
+  return installSheet(`<div class="install-head">${installIcon(72)}<div><h3>فاميلي نيتو</h3><small>تطبيق إدارة إنترنت العائلة</small></div></div>
+    <ul class="install-perks"><li>${installSvg.check}يفتح من الشاشة الرئيسية بضغطة</li><li>${installSvg.check}شاشة كاملة بدون شريط المتصفح</li><li>${installSvg.check}تحكم سريع بإنترنت الأبناء</li></ul>
+    <div class="install-actions">${btn('تثبيت التطبيق', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div>`, 'تثبيت التطبيق');
+}
+
+function render() {
+  const target = $('body');
+  if (!target) return;
+  const mobile = phoneViewport();
+  const quick = mobile && isOwner() && ownerMobileView === 'quick';
+  const share = $('share-header');
+  if (share) share.hidden = mobile || !isOwner();
+  const mode = currentMode();
+  document.body.classList.toggle('night', mode === 'نوم');
+  document.body.classList.toggle('mobile-layout', mobile);
+  document.body.classList.toggle('mobile-quick', quick);
+  document.body.dataset.mode = mode;
+  const status = `<div id="notice" role="status"${notice ? '' : ' hidden'}>${esc(notice)}</div>`;
+  if (!state) {
+    $('nav').innerHTML = '';
+    target.innerHTML = status;
+    return;
+  }
+  const loginId = actor().role === 'delegate' && actor().loginId ? `<p>معرّف دخول التفويض <bdi>${esc(actor().loginId)}</bdi></p>` : '';
+  const visible = visibleTabs();
+  if (!visible.includes(tab)) tab = visible[0];
+  syncInventoryHash(quick);
+  const canSave = mobile && homeScreen?.isPhone();
+  if (canSave) homeScreen.enter();
+  const saving = canSave ? homeScreen.state() : null;
+  const navigation = $('nav');
+  const sectionsOffset = mobile ? navigation.querySelector?.('.mobile-nav-tabs')?.scrollLeft : undefined;
+  navigation.innerHTML = mobile ? mobileNavigation(visible, quick, saving)
+    : visible.map((i) => btn(tabs[i],'tab',i,tab === i ? 'active' : '')).join('');
+  if (sectionsOffset !== undefined) {
+    const sections = navigation.querySelector('.mobile-nav-tabs');
+    if (sections) sections.scrollLeft = sectionsOffset;
+  }
+  const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
+  const content = quick ? quickOwnerControl()
+    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+  const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
+    [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
+  target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
+  for (const [key, values] of kept) {
+    const open = target.querySelector?.(`details[data-keep="${CSS.escape(key)}"]`);
+    if (!open) continue;
+    open.open = true;
+    for (const [id, value] of values) { const field = open.querySelector(`#${CSS.escape(id)}`); if (field) field.value = value; }
+  }
+  if (!quick && tab === 10 && mobilePage === 'share' && isOwner() && state.canConfigurePhone && !phoneSetupLoaded) {
+    phoneSetupLoaded = true;
+    void readPhoneSetup();
+  }
+}
+
+let lastState = '';
+let sessionEnded = false;
+let requestPending = null;
+let refreshController = null;
+const retryIds = new Map();
+
+function setNotice(message) {
+  notice = message;
+  const status = $('notice');
+  if (status) {
+    status.textContent = message;
+    status.hidden = !message;
+  }
+}
+
+async function api(path, fields, signal) {
+  const response = await fetch(path, {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal,
+    ...(fields ? {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-FamilyNito': '1' },
+      body: JSON.stringify(fields),
+    } : {}),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (response.status === 401 && !['mfaRequired','invalidMfa','invalidPassword'].includes(result.code)) {
+    sessionEnded = true;
+    const query = new URLSearchParams(phoneEntry() ? 'view=mobile' : '');
+    const find = new URLSearchParams(location.search || '').get('find');
+    if (inventoryViewFromHash() && /^[a-f0-9]{2}[:-]?[a-f0-9]{2}$/i.test(find)) query.set('find', find);
+    const route = query.size ? '/?' + query : '/';
+    location.replace(route + (inventoryViewFromHash() ? location.hash : ''));
+    return null;
+  }
+  if (!response.ok) {
+    const error = new Error(result.error || 'تعذر إتمام العملية.');
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+function updateState(next) {
+  if (!next?.actor?.role) throw new Error('لم تصل بيانات الجلسة.');
+  const serialized = JSON.stringify(next);
+  if (lastState === serialized) return false;
+  if (!state && (phoneEntry() || phoneViewport() || next.actor.role === 'child')) {
+    tab = phoneViewport() && next.actor.role === 'owner' && ownerMobileView === 'detail' ? 0 : 10;
+  }
+  if (!state && next.actor.role === 'owner') {
+    const remembered = inventoryViewFromHash();
+    if (remembered) {
+      if (phoneViewport()) ownerMobileView = 'detail';
+      openRouterInventory(remembered);
+    }
+  }
+  if (inventoryReviewDraft && (next.actor.role !== 'owner' || next.deviceInventory?.router !== inventoryReviewDraft.binding)) {
+    discardRouterDeviceReview();
+  }
+  if (hotspotRuleDraft && (next.actor.role !== 'owner' || !next.network?.windowsFilter?.canConfigure)) hotspotRuleDraft = null;
+  lastState = serialized;
+  state = next;
+  return true;
+}
+
+function phoneEntry() {
+  return location.hash === '#phone-pairing' || new URLSearchParams(location.search).get('view') === 'mobile';
+}
+
+function phoneViewport() {
+  return Boolean(phoneMedia?.matches);
+}
+
+async function refresh() {
+  if (requestPending || busy || sessionEnded || document.hidden) return;
+  if (state && !$('router-device-results') && document.activeElement?.matches('input, select, textarea')) return;
+  refreshController = new AbortController();
+  requestPending = api('/api/state', undefined, refreshController.signal);
+  try {
+    const result = await requestPending;
+    if (result && !busy) {
+      const reconnected = !portalOnline;
+      portalOnline = true;
+      const changed = updateState(result.state);
+      const firstRead = !pageReady;
+      pageReady = true;
+      if (firstRead || reconnected) setNotice('');
+      if ((firstRead || reconnected || changed) && !updateRouterDevices()) {
+        render();
+      }
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      const needsBanner = portalOnline && isChild();
+      portalOnline = false;
+      setNotice('تعذر الاتصال بخدمة فاميلي نيتو. جارٍ إعادة المحاولة.');
+      if (needsBanner) render();
+      else updateRouterDevices();
+    }
+  } finally {
+    requestPending = null;
+    refreshController = null;
+  }
+}
+
+function controlMessage(result, target, policy) {
+  if (!result.enforcement?.connected) return 'حُفظت السياسة. تعذر الاتصال بالراوتر لتأكيد التنفيذ.';
+  const rows = scope(target).filter((d) => !d.protected);
+  const limited = (d) => policy === 2 && result.enforcement.content && d.state === 1 && d.contentStatus === 'applied';
+  const confirmed = rows.filter((d) => (d.state === policy || limited(d)) && checkDeviceState(d).confirmed).length;
+  if (!confirmed) return 'حُفظت السياسة. لم يؤكد الراوتر تغيّر حالة الجهاز المستهدف.';
+  if (confirmed < rows.length || result.enforcement.failed) {
+    return `أكد الراوتر حالة ${confirmed} من ${rows.length} جهاز. راجع حالة بقية الأجهزة.`;
+  }
+  if (rows.some(limited)) return 'أكد الراوتر تقييد الإنترنت مع إبقاء النطاقات الضرورية المسموح بها.';
+  return policy === 2 ? 'أكد الراوتر إيقاف الإنترنت للأجهزة المستهدفة.' : 'أكد الراوتر إتاحة الإنترنت للأجهزة المستهدفة.';
+}
+
+function actionMessage(action, fields, result) {
+  if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
+  if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (result.enforcement?.review) return 'حُفظ التغيير. راجع السياسات واستأنف تنفيذها من الإعدادات.';
+  if (action === 'person.remove') return 'حُذف الفرد، ونُقلت أجهزته عند الحاجة، وحُفظ سجل طلبات السماح.';
+  if (action === 'security.mfa.confirm') return 'فُعّلت المصادقة بخطوتين. احفظ رموز الاستعادة.';
+  if (action === 'security.mfa.disable') return 'أُوقفت المصادقة بخطوتين.';
+  if (action === 'security.recovery.codes') return 'أُنشئت رموز استعادة جديدة.';
+  if (action === 'policy.setState') return controlMessage(result, fields.target, fields.state);
+  if (action === 'device.block') return controlMessage(result, fields.target, 2);
+  if (action === 'request.decide') {
+    if (result.stale) return 'أُلغي الطلب بسبب تغيّر إسناد الجهاز.';
+    return fields.approve ? 'حُفظ قرار الموافقة. تعرض بطاقة الجهاز حالته التي أكدها الراوتر.' : 'حُفظ قرار رفض الطلب.';
+  }
+  if (action === 'network.refresh') return state.network?.status || 'تعذر تحديد حالة الربط.';
+  if (action === 'network.inspect' || action === 'network.verifyRouter') return '';
+  if (action === 'network.connectRouter') return 'اتصل فاميلي نيتو بالراوتر. اضغط «عرض الأجهزة» لفتح القائمة.';
+  if (action === 'network.configureWindowsFilter' || action === 'network.refreshWindowsFilter') return state.network?.windowsFilter?.message || '';
+  if (action === 'network.deviceLabel') return 'حُفظ اسم الجهاز ونوعه في القائمة.';
+  if (action === 'network.deviceReview') return fields.decision === 'approved'
+    ? 'سُجّل اعتماد الجهاز داخل FamilyNito.' : 'سُجّل رفض الجهاز داخل FamilyNito.';
+  if (action === 'network.detectDeviceTypes') return `النوع معروف لـ${result.identifiedCount} من أصل ${result.deviceCount} جهازًا في القائمة.`;
+  if (action === 'network.identifyDevice') return `طابق فاميلي نيتو هذا الجهاز وحفظ النوع المقترح (${result.identifiedType}).`;
+  if (action === 'network.fing.save') return 'حُفظ مفتاح Fing. اضغط «فحص أنواع الأجهزة» لتجربة الاتصال.';
+  if (action === 'network.fing.remove') return 'حُذف مفتاح Fing.';
+  if (action === 'rule.save') return state.network?.capabilities?.siteFiltering
+    ? 'حُفظت القاعدة. تظهر حالة التنفيذ في بطاقة الجهاز وقت سريانها.'
+    : 'حُفظت القاعدة. فلترة هذه الخدمة غير متاحة عبر الموصل الحالي.';
+  if (action === 'mode.set') {
+    if (!result.actionable && !result.contentConfigured) return 'حُفظ الوضع. أضف نطاقات الخدمات التي تريد السماح بها.';
+    if (!result.actionable && !state.network?.capabilities?.siteFiltering) return 'حُفظ الوضع. يحتاج التنفيذ إلى موصل يدعم فلترة المحتوى.';
+    if (result.enforcement && !result.enforcement.connected) return 'حُفظ الوضع. تعذر الاتصال بالراوتر لتأكيد التنفيذ.';
+    if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
+    return '';
+  }
+  if (action === 'push.subscribe') return 'فُعّلت إشعارات FamilyNito على هذا المتصفح.';
+  if (action === 'push.unsubscribe') return 'أُوقفت إشعارات FamilyNito على هذا المتصفح.';
+  if (action === 'chat.send' || action === 'chat.urgent') return result.deliveredToServer ? 'استلمت خدمة فاميلي نيتو الرسالة.' : 'تعذر تأكيد استلام الرسالة.';
+  if (action === 'pair.create' && fields.kind === 'owner') return '';
+  if (result.invite) return 'أُنشئ رمز اقتران لمرة واحدة.';
+  if (action === 'request.create') return 'حُفظ طلب السماح.';
+  return result.enforcement && !result.enforcement.connected ? 'حُفظ التغيير. تعذر تأكيد حالة الراوتر.' : 'حُفظ التغيير.';
+}
+
+async function perform(action, fields = {}, onSuccess) {
+  if (busy || !state || sessionEnded) return;
+  busy = true;
+  const trigger = document.activeElement;
+  const couldDisable = trigger instanceof HTMLButtonElement || trigger instanceof HTMLSelectElement;
+  if (couldDisable) trigger.disabled = true;
+  setNotice('جارٍ تنفيذ الإجراء…');
+  try {
+    refreshController?.abort();
+    const scopePerson = actor().scope?.personId;
+    const target = scopePerson && fields.target === 'all' ? `p${scopePerson}` : fields.target;
+    const result = await api('/api/action', { action, ...fields, target });
+    if (!result) return;
+    updateState(result.state);
+    onSuccess?.(result);
+    notice = actionMessage(action, fields, result);
+    if (['network.refresh','network.detectDeviceTypes','network.identifyDevice'].includes(action) && updateRouterDevices()) setNotice(notice);
+    else render();
+  } catch (error) {
+    setNotice(error.status ? error.message : 'تعذر تأكيد العملية. تحقق من الاتصال وحاول مجددًا.');
+    if (action === 'network.detectDeviceTypes') {
+      routerTypeScan = { error: error.status ? error.message : 'تعذر الاتصال بخدمة فحص الأنواع.' };
+      updateRouterDevices();
+    }
+    if (['request.decide', 'network.configureWindowsFilter'].includes(action) && error.status === 409) {
+      const result = await api('/api/state').catch(() => null);
+      if (result && updateState(result.state)) render();
+    }
+    if (trigger instanceof HTMLSelectElement && trigger.dataset.selectDevice) {
+      trigger.value = String(device(trigger.dataset.selectDevice)?.state ?? '');
+    }
+    if (trigger instanceof HTMLSelectElement && trigger.dataset.reassign) {
+      trigger.value = String(device(trigger.dataset.reassign)?.p ?? '');
+    }
+    if (trigger.matches?.('[data-setting]')) {
+      trigger.checked = Boolean(state.settings?.[trigger.dataset.setting]);
+    }
+  } finally {
+    if (couldDisable) trigger.disabled = false;
+    busy = false;
+  }
+}
+
+function discardRouterDeviceReview() {
+  inventoryReviewDraft = null;
+  $('router-device-review-editor')?.remove();
+}
+
+function openRouterDeviceReview(mac, preconnect) {
+  const inventory = state.deviceInventory;
+  const candidates = preconnect ? inventory?.reviewedUnseen : inventory?.devices;
+  const entry = candidates?.find((device) => device.mac === mac);
+  const canOpen = preconnect ? canRecordRouterReview(inventory) && (!mac || entry) : canReviewRouterDevice(inventory, entry);
+  if (!canOpen) return setNotice('حدّث قائمة الراوتر قبل تسجيل المراجعة.');
+  inventoryLabelMac = '';
+  inventoryReviewDraft = {
+    mac, binding: inventory.router, preconnect, enterMac: preconnect && !entry,
+    name: entry?.review?.name || '', type: entry?.review?.type || '',
+  };
+  render();
+  $(inventoryReviewDraft.enterMac ? 'router-device-review-mac' : 'router-device-review-name')?.focus();
+}
+
+function saveRouterDeviceReview(decision) {
+  const draft = inventoryReviewDraft;
+  if (!draft || !isOwner() || busy || sessionEnded || !['approved','rejected'].includes(decision)) return;
+  const inventory = state.deviceInventory;
+  if (inventory?.router !== draft.binding) {
+    discardRouterDeviceReview();
+    return setNotice('تغيّر الراوتر. اختر الجهاز من القائمة الحالية.');
+  }
+  const device = inventory.devices.find(({ mac }) => mac === draft.mac);
+  if (!(draft.preconnect ? canRecordRouterReview(inventory) : canReviewRouterDevice(inventory, device))) {
+    return setNotice('حدّث قائمة الراوتر وتحقق من اتصال الجهاز قبل المتابعة.');
+  }
+  const mac = (draft.enterMac ? value('router-device-review-mac') : draft.mac).trim().toLowerCase().replaceAll('-', ':');
+  if (!/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac) || mac === '00:00:00:00:00:00' || (parseInt(mac.slice(0, 2), 16) & 1)) {
+    return setNotice('أدخل عنوان MAC صالحًا للجهاز.');
+  }
+  const name = value('router-device-review-name').trim();
+  const type = value('router-device-review-type');
+  if (!name || name.length > 80 || !types.includes(type)) return setNotice('أدخل اسم الجهاز واختر نوعه قبل تسجيل القرار.');
+  return perform('network.deviceReview', {
+    binding: draft.binding, mac, name, type, decision, ...(draft.preconnect ? { preconnect: true } : {}),
+  }, discardRouterDeviceReview);
+}
+
+function scanRouterDeviceTypes() {
+  if (!isOwner() || busy || sessionEnded) return;
+  routerTypeScan = { pending: true };
+  updateRouterDevices();
+  return perform('network.detectDeviceTypes', {}, (result) => { routerTypeScan = result; });
+}
+
+function configureFing(remove = false) {
+  if (!isOwner() || !state.canConfigureFing || busy || sessionEnded || (remove && !state.fingConfigured)) return;
+  const input = $('fing-api-key');
+  const apiKey = (input?.value ?? '').trim();
+  if (input) input.value = '';
+  if (!remove && (apiKey.length < 8 || apiKey.length > 64 || /[\s\p{C}]/u.test(apiKey))) {
+    return setNotice('أدخل مفتاح Fing من 8 إلى 64 حرفًا بدون مسافات.');
+  }
+  return perform(remove ? 'network.fing.remove' : 'network.fing.save', remove ? {} : { apiKey }, () => {
+    routerTypeScan = null;
+  });
+}
+
+function clearRouterVerification() {
+  routerVerification = null;
+  $('router-verification-success')?.remove();
+}
+
+function inspectRouter() {
+  if (!isOwner() || !state.network?.canInspect || busy) return;
+  const manual = routerInput.method === 'manual';
+  const address = manual ? value('router-inspect-address').trim() : '';
+  const model = manual ? value('router-inspect-model').trim() : '';
+  if (manual && !privateRouterAddress(address)) return setNotice('أدخل عنوان IPv4 محليًا مثل 192.168.3.1.');
+  if (!manual) autoRouterAttempted = true;
+  routerInput.address = manual ? address : routerInput.address;
+  routerInput.model = manual ? model : routerInput.model;
+  clearRouterVerification();
+  return perform('network.inspect', { address, model }, (result) => { routerInspection = result.inspection; });
+}
+
+function verifyRouterLogin() {
+  const connect = state.network?.canConnectRouter;
+  if (!isOwner() || !state.network?.canInspect || (!state.network.canVerifyRouter && !connect) || busy || sessionEnded) return;
+  const target = routerVerificationTarget(routerInspection);
+  if (!target) return;
+  const username = value('router-login-name').trim();
+  const passwordInput = $('router-login-password');
+  const password = passwordInput?.value ?? '';
+  if (passwordInput) passwordInput.value = '';
+  clearRouterVerification();
+  if (!username || username.length > 64 || !password || password.length > 256) {
+    return setNotice('أدخل اسم مستخدم الراوتر وكلمة مرور الإدارة.');
+  }
+  return perform(connect ? 'network.connectRouter' : 'network.verifyRouter', { ...target, username, password }, (result) => {
+    routerVerification = result.verification;
+  });
+}
+
+function securityCredentials() {
+  const password = value('security-password');
+  const factor = value('security-factor').trim();
+  if ($('security-password')) $('security-password').value = '';
+  if ($('security-factor')) $('security-factor').value = '';
+  return { password, factor };
+}
+
+async function backupAction(restore) {
+  if (busy || !isOwner() || sessionEnded) return;
+  const passphrase = value('backup-passphrase');
+  if (passphrase.length < 16) return setNotice('أدخل عبارة مرور النسخة الاحتياطية. الحد الأدنى 16 حرفًا.');
+  const file = restore ? $('backup-file')?.files?.[0] : null;
+  if (restore && (!file || file.size > 8 * 1024 * 1024)) return setNotice('اختر ملف نسخة احتياطية بحجم لا يتجاوز 8 ميجابايت.');
+  if (restore && !confirm('استعادة النسخة تستبدل بيانات الأسرة الحالية وتلغي الاقترانات والتفويضات السابقة. هل تريد المتابعة؟')) return;
+  const credentials = securityCredentials();
+  $('backup-passphrase').value = '';
+  busy = true;
+  refreshController?.abort();
+  setNotice(restore ? 'جارٍ التحقق من النسخة واستعادتها…' : 'جارٍ تشفير النسخة الاحتياطية…');
+  try {
+    const fields = { ...credentials, passphrase };
+    if (restore) {
+      const data = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < data.length; offset += 16384) {
+        binary += String.fromCharCode(...data.subarray(offset, offset + 16384));
+      }
+      fields.file = btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+      const result = await api('/api/backup/restore', fields);
+      if (!result) return;
+      updateState(result.state);
+      notice = 'استُعيدت البيانات. راجع سياسات الأجهزة قبل استئناف التنفيذ.';
+      render();
+    } else {
+      const response = await fetch('/api/backup/save', {
+        method: 'POST', cache: 'no-store', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-FamilyNito': '1' }, body: JSON.stringify(fields),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401 && !result.code) return location.replace('/');
+        throw new Error(result.error || 'تعذر إنشاء النسخة الاحتياطية.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'FamilyNito-backup.fnv8';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice('أُنشئت النسخة المشفّرة. احتفظ بعبارة مرورها في مكان آمن.');
+    }
+  } catch (error) {
+    setNotice(error.message || 'تعذر التعامل مع النسخة الاحتياطية.');
+  } finally { busy = false; }
+}
+
+function withRetryId(action, fields) {
+  const signature = JSON.stringify([action, fields]);
+  if (!retryIds.has(signature)) retryIds.set(signature, clientId());
+  return perform(action, { ...fields, clientId: retryIds.get(signature) }, () => retryIds.delete(signature));
+}
+
+function changeScope(key, target) {
+  if (key === 'dash') dashScope = target;
+  if (key === 'manage') manageScope = target;
+  if (key === 'schedule') { scheduleScope = target; scheduleView = 'allow'; }
+  if (key === 'filter') filterScope = target;
+  if (key === 'mobile') mobileScope = target;
+  if (key === 'mode') modeScope = target;
+  if (key === 'quick' && isOwner()) quickScope = target;
+  render();
+}
+
+function setDevicePolicy(target, policy) {
+  if (policy === 1 || policy === 3) {
+    if (!fullAccess()) {
+      setNotice('يحتاج الحجب الجزئي أو الزمني صلاحية إدارة السياسات.');
+      render();
+      return;
+    }
+    if (policy === 1) {
+      filterScope = target;
+      tab = 4;
+    } else {
+      scheduleScope = target;
+      scheduleView = 'allow';
+      tab = 3;
+    }
+    render();
+    return;
+  }
+  if (!target.startsWith('d') && !confirm(`${policy === 2 ? 'إيقاف الإنترنت' : 'تشغيل الإنترنت'} — ${scopeName(target)}؟`)) {
+    render();
+    return;
+  }
+  return perform('policy.setState', { target, state: policy });
+}
+
+function saveSchedule(phone) {
+  const [target, day, from, to] = phone
+    ? [mobileScope, value('phoneDay'), value('phoneFrom'), value('phoneTo')]
+    : [scheduleScope, value('day'), value('from'), value('to')];
+  return perform('schedule.save', { target, day, from, to, kind: 'allow' });
+}
+
+function removeRule(target, category) {
+  const rule = (state.rules || []).find((r) => r.t === target && r.c === category);
+  if (rule) return perform('rule.remove', { id: rule.id });
+  setNotice('لا توجد قاعدة محفوظة لهذا الاختيار.');
+}
+
+function chooseMode(mode) {
+  const target = tab === 5 ? modeScope : tab === 10 ? mobileScope : 'all';
+  const duration = mode === 'عادي' ? null : Number(value('mode-duration') || modeDuration);
+  if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 1440)) {
+    setNotice('حدد مدة بين دقيقة و1440 دقيقة.');
+    return;
+  }
+  return perform('mode.set', { mode, target, duration });
+}
+
+function speak() {
+  if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) return;
+  speechSynthesis.cancel();
+  const text = new SpeechSynthesisUtterance(desc[tab]);
+  text.lang = 'ar-SA';
+  speechSynthesis.speak(text);
+}
+
+async function copyMobileUrl() {
+  const address = mobileAddress();
+  if (!address) return;
+  try {
+    await navigator.clipboard.writeText(address);
+    setNotice('تم نسخ رابط الجوال.');
+  } catch {
+    const input = $('mobile-url');
+    input.focus();
+    input.select();
+    setNotice('انسخ الرابط المحدد.');
+  }
+}
+
+async function readPhoneSetup(fields) {
+  if (!isOwner() || !state.canConfigurePhone || phoneSetupPending || sessionEnded) return;
+  phoneSetupPending = true;
+  if (fields) {
+    phoneSetup = { mode: fields.mode, status: 'running', message: 'جارٍ إعداد ربط الجوال…' };
+    render();
+  }
+  const wasRunning = phoneSetup?.status === 'running';
+  try {
+    phoneSetup = (await api('/api/phone-setup', fields))?.setup ?? null;
+    if (wasRunning && ['done', 'warning'].includes(phoneSetup?.status)) {
+      refreshController?.abort();
+      const latest = await api('/api/state').catch(() => null);
+      if (latest) updateState(latest.state);
+    }
+  } catch (error) {
+    if (wasRunning && !error.status) {
+      phoneSetup = { ...phoneSetup, message: 'تعذر قراءة حالة الربط مؤقتًا. جارٍ إعادة المحاولة…' };
+    } else {
+      phoneSetup = { status: 'error', message: error.status ? error.message : 'تعذر الاتصال بخدمة إعداد الجوال. حاول مرة أخرى.' };
+    }
+  } finally {
+    phoneSetupPending = false;
+    if (tab === 10 && mobilePage === 'share' && !sessionEnded) render();
+    if (phoneSetup?.status === 'running' && !sessionEnded) setTimeout(readPhoneSetup, 1500);
+  }
+}
+
+function pushKey(value) {
+  const address = value.replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(address.padEnd(Math.ceil(address.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+}
+
+async function managePush(enable) {
+  if (pushBusy || !state.pushPublicKey) return;
+  pushBusy = true;
+  try {
+    let registration;
+    if (enable) {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') return setNotice('اسمح بإشعارات الموقع من إعدادات المتصفح.');
+      registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    } else registration = await navigator.serviceWorker.getRegistration('/');
+    if (!registration) return setNotice('لا يوجد اشتراك إشعارات على هذا المتصفح.');
+    const existing = await registration.pushManager.getSubscription();
+    if (!enable) {
+      if (!existing) return setNotice('لا يوجد اشتراك إشعارات على هذا المتصفح.');
+      let removed = false;
+      await perform('push.unsubscribe', { endpoint: existing.endpoint }, () => { removed = true; });
+      if (removed) await existing.unsubscribe().catch(() => {});
+      return;
+    }
+    if (!registration.active) await Promise.race([navigator.serviceWorker.ready, new Promise((resolve) => setTimeout(resolve, 4000))]);
+    const subscription = existing || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey(state.pushPublicKey) });
+    let saved = false;
+    await perform('push.subscribe', { subscription: subscription.toJSON() }, () => { saved = true; });
+    if (!saved && !existing) await subscription.unsubscribe().catch(() => {});
+  } catch {
+    setNotice('تعذر ضبط إشعارات المتصفح.');
+  } finally {
+    pushBusy = false;
+  }
+}
+
+function withClientId(action, fields) {
+  const identity = JSON.stringify([action, fields]);
+  let id = retryIds.get(identity);
+  if (!id) {
+    if (retryIds.size >= 32) retryIds.delete(retryIds.keys().next().value);
+    id = clientId();
+    retryIds.set(identity, id);
+  }
+  return perform(action, { ...fields, clientId: id }, () => retryIds.delete(identity));
+}
+
+function editHotspotRule(mac) {
+  const filter = state.network?.windowsFilter;
+  if (!isOwner() || !filter?.canConfigure) return;
+  const rule = filter.rules?.find((item) => item.mac === mac);
+  if (mac && !rule) return;
+  hotspotRuleDraft = { originalMac: mac, mac, services: [...(rule?.services || [])], domains: (rule?.domains || []).join('\n'),
+    rulesVersion: filter.rulesVersion };
+  render();
+  ($('hotspot-rule-device') || $('hotspot-rule-domains'))?.focus();
+}
+
+function saveHotspotRule() {
+  const filter = state.network?.windowsFilter;
+  if (!isOwner() || !filter?.canConfigure || !hotspotRuleDraft) return;
+  const { originalMac, mac, services, domains: domainText, rulesVersion } = hotspotRuleDraft;
+  const rules = filter.rules || [];
+  if (rulesVersion !== filter.rulesVersion) {
+    return setNotice('تغيّرت قواعد الحجب. أغلق التعديل وافتحه مرة ثانية لقراءة القائمة الحالية.');
+  }
+  if (originalMac && !rules.some((item) => item.mac === originalMac)) {
+    hotspotRuleDraft = null;
+    render();
+    return setNotice('لم تعد القاعدة موجودة. أضف قاعدة جديدة للجهاز.');
+  }
+  if (!originalMac && (!filter.devices?.some((client) => client.mac === mac) || rules.some((item) => item.mac === mac))) {
+    return setNotice('اختر جهازًا ظاهرًا في الشبكة بلا قاعدة حجب.');
+  }
+  const domains = [...new Set(domainText.split(/[\s,،]+/u).filter(Boolean).map((domain) => domain.toLowerCase()))];
+  if (!services.length && !domains.length) return setNotice('اختر تطبيقًا واحدًا على الأقل أو أدخل نطاقًا للحجب.');
+  const next = [...rules.filter((item) => item.mac !== mac), { mac, services, domains }];
+  return writeHotspotRules(filter, next, () => { hotspotRuleDraft = null; });
+}
+
+function removeHotspotRule(mac) {
+  const filter = state.network?.windowsFilter;
+  if (!isOwner() || !filter?.canConfigure || !filter.rules?.some((item) => item.mac === mac)) return;
+  return writeHotspotRules(filter, filter.rules.filter((item) => item.mac !== mac));
+}
+
+function writeHotspotRules(filter, rules, onSuccess) {
+  return perform('network.configureWindowsFilter', { enabled: filter.enabled, rulesVersion: filter.rulesVersion,
+    rules: rules.map(({ mac, services, domains }) => ({ mac, services, domains })) }, onSuccess);
+}
+
+function handleAction(action, selected) {
+  const id = Number(selected);
+  switch (action) {
+    case 'tab':
+      if (id !== 9) { mfaSetup = null; recoveryCodes = []; }
+      tab = id;
+      if (phoneViewport()) globalThis.scrollTo?.(0, 0);
+      break;
+    case 'mobile-display':
+      if (!isOwner() || !phoneViewport() || !['quick', 'detail'].includes(selected)) return;
+      ownerMobileView = selected;
+      try { globalThis.localStorage?.setItem(mobileViewKey, selected); } catch {}
+      if (selected === 'detail') tab = 0;
+      globalThis.scrollTo?.(0, 0);
+      break;
+    case 'mobile-section':
+      if (!isOwner() || !phoneViewport() || !visibleTabs().includes(id)) return;
+      ownerMobileView = 'detail';
+      tab = id;
+      globalThis.scrollTo?.(0, 0);
+      break;
+    case 'mobile-router-scan':
+      if (!isOwner() || !phoneViewport() || !state.network?.ready || !portalOnline || busy || sessionEnded) return;
+      ownerMobileView = 'detail';
+      openRouterInventory('connected');
+      render();
+      $('router-device-results')?.scrollIntoView({ block: 'start' });
+      return scanRouterDeviceTypes();
+    case 'save-page': {
+      if (!phoneViewport() || !homeScreen?.isPhone()) return;
+      globalThis.scrollTo?.(0, 0);
+      const wasSaved = homeScreen.state().saved;
+      return homeScreen.save()?.then?.(() => { if (!wasSaved && homeScreen.state().saved) startInstallProgress(); });
+    }
+    case 'install-open':
+      installPhase = null;
+      setNotice('افتح «فاميلي نيتو» من الشاشة الرئيسية لجوالك.');
+      if (/Android/i.test(globalThis.navigator?.userAgent || '')) try { globalThis.open?.('/?view=mobile', '_blank'); } catch {}
+      break;
+    case 'install-close': installPhase = null; break;
+    case 'dismiss-save': return homeScreen?.dismiss();
+    case 'open-share': tab = 10; mobilePage = 'share'; break;
+    case 'scope': return changeScope(...selected.split(':'));
+    case 'manage-view': manageView = selected; break;
+    case 'inventory-view':
+      if (!Object.hasOwn(inventoryTabs, selected)) return;
+      inventoryView = selected;
+      if (updateRouterDevices()) {
+        syncInventoryHash(false);
+        return;
+      }
+      break;
+    case 'router-device-label':
+      if (!isOwner() || !state.deviceInventory?.devices.some((device) => device.mac === selected)) return;
+      discardRouterDeviceReview();
+      inventoryLabelMac = selected;
+      render();
+      $('router-device-alias')?.focus();
+      return;
+    case 'router-device-label-save':
+      if (!inventoryLabelMac) return;
+      return perform('network.deviceLabel', { mac: inventoryLabelMac, alias: value('router-device-alias'),
+        type: value('router-device-type') }, () => { inventoryLabelMac = ''; });
+    case 'router-device-label-cancel': inventoryLabelMac = ''; break;
+    case 'router-device-review': return openRouterDeviceReview(selected, false);
+    case 'router-device-review-before': return openRouterDeviceReview(selected, true);
+    case 'router-device-review-save': return saveRouterDeviceReview(selected);
+    case 'router-device-review-cancel': discardRouterDeviceReview(); break;
+    case 'router-detect-types': return scanRouterDeviceTypes();
+    case 'router-identify-device': return perform('network.identifyDevice');
+    case 'schedule-view': scheduleView = selected; break;
+    case 'mobile-page': mobilePage = selected; break;
+    case 'mobile-pane': mobilePane = selected; break;
+    case 'clear-filters': Object.keys(filters).forEach((key) => { filters[key] = ''; }); break;
+    case 'person-add': return perform('person.add', { n: value('pn').trim(), sex: value('ps'), adult: $('adult').checked }, () => { manageView = 'list'; });
+    case 'person-remove': {
+      const member = person(id);
+      if (!member) return;
+      const assigned = scope('p' + id);
+      const reassignTo = assigned.length ? numerical('delete-person-' + id) : undefined;
+      if (assigned.length && !reassignTo) return setNotice('اختر الفرد الذي ستُنقل إليه الأجهزة أولًا.');
+      const move = reassignTo ? ` ستُنقل أجهزته إلى ${pname(reassignTo)}.` : '';
+      if (!confirm(`حذف ${member.n} ومحادثته العائلية؟${move} سيبقى سجل طلبات السماح.`)) return;
+      return perform('person.remove', { id, reassignTo });
+    }
+    case 'device-add': return perform('device.add', { n: value('dn').trim(), type: value('dt'), p: numerical('dp'), mac: value('dm').trim() }, () => { manageView = 'list'; });
+    case 'show-detected-devices':
+      if (!isOwner() || !state.network?.ready) return;
+      openRouterInventory();
+      break;
+    case 'discovered-add': {
+      const discovered = (state.discovered || []).find((d) => d.mac === selected);
+      if (!discovered?.canControl || devices().some((device) => device.mac === selected)) return setNotice('هذا الجهاز غير متاح للإضافة من نتائج الراوتر.');
+      manageView = 'add';
+      render();
+      const reported = state.deviceInventory?.devices.find((device) => device.mac === selected);
+      $('dn').value = reported?.alias || discovered.name || '';
+      $('dm').value = discovered.mac;
+      const suggested = reported?.userType || reported?.type || discovered.type;
+      $('dt').value = types.includes(suggested) ? suggested : 'أخرى';
+      $('dp').focus();
+      return;
+    }
+    case 'allow': return setDevicePolicy(selected, 0);
+    case 'pause': return setDevicePolicy(selected, 2);
+    case 'time-preset': {
+      const [fromId, toId, from, to] = String(selected).split('|');
+      const fromInput = $(fromId), toInput = $(toId);
+      if (!fromInput || !toInput) return;
+      fromInput.value = from; toInput.value = to;
+      refreshTimeRange(fromInput.closest?.('[data-time-range]'));
+      return;
+    }
+    case 'inventory-type':
+      inventoryTypeFilter = selected;
+      updateRouterDevices();
+      return;
+    case 'schedule-save': return saveSchedule(false);
+    case 'phone-schedule-save': return saveSchedule(true);
+    case 'schedule-remove':
+      if (!confirm('حذف هذه الفترة من الجدول؟')) return;
+      return perform('schedule.remove', { id });
+    case 'timed-block': {
+      const daysToBlock = selected === 'custom' ? numerical('blockdays') : id;
+      if (!Number.isInteger(daysToBlock) || daysToBlock < 1 || daysToBlock > 365) return setNotice('حدد مدة بين يوم و365 يومًا.');
+      if (!confirm(`قطع الإنترنت لمدة ${daysToBlock} يوم — ${scopeName(scheduleScope)}؟`)) return;
+      return perform('device.block', { target: scheduleScope, minutes: daysToBlock * 1440 });
+    }
+    case 'cancel-block': return perform('device.unblock', { id });
+    case 'rule-save': return perform('rule.save', { target: filterScope, category: cats[id], mode: value('rk' + id), from: value('rf' + id), to: value('rt' + id), day: value('rd' + id) });
+    case 'rule-remove': return removeRule(filterScope, cats[id]);
+    case 'domain-save': return perform('rule.save', { target: filterScope, category: value('domain').trim().toLowerCase(), mode: value('domain-kind'), from: value('domain-f0'), to: value('domain-t0'), day: value('domain-d0') });
+    case 'domain-remove': return perform('rule.remove', { id });
+    case 'mobile-rule': {
+      const target = 'd' + mobileDevice;
+      const mode = value('mk' + id);
+      if (mode === 'مسموح') return removeRule(target, cats[id]);
+      return perform('rule.save', { target, category: cats[id], mode, from: value('mf' + id), to: value('mt' + id), day: value('md' + id) });
+    }
+    case 'mode': return chooseMode(selected);
+    case 'domains-save': {
+      if (!domainSettings.has(selected)) return;
+      const domains = value(selected).trim().split(/[\s,،]+/u).filter(Boolean);
+      return perform('settings.update', { key: selected, value: domains });
+    }
+    case 'request-create': return withClientId('request.create', { deviceId: actor().deviceId, minutes: numerical('reqmin'), reason: value('reqreason').trim() });
+    case 'request-approve':
+    case 'request-reject': return perform('request.decide', { id, approve: action === 'request-approve' });
+    case 'network-inspect': return inspectRouter();
+    case 'network-verify': return verifyRouterLogin();
+    case 'network-refresh': return perform('network.refresh');
+    case 'hotspot-filter-refresh':
+      if (!isOwner() || !state.network?.windowsFilter) return;
+      return perform('network.refreshWindowsFilter');
+    case 'hotspot-filter-toggle': {
+      const filter = state.network?.windowsFilter;
+      if (!isOwner() || !filter) return;
+      if (selected === 'on' && filter.canStart && filter.status !== 'ready') return perform('network.configureWindowsFilter', { enabled: true });
+      if (selected === 'off' && filter.enabled && filter.canConfigure) return perform('network.configureWindowsFilter', { enabled: false });
+      return;
+    }
+    case 'hotspot-rule-edit': return editHotspotRule(selected);
+    case 'hotspot-rule-save': return saveHotspotRule();
+    case 'hotspot-rule-remove': return removeHotspotRule(selected);
+    case 'hotspot-rule-cancel': hotspotRuleDraft = null; break;
+    case 'fing-save': return configureFing();
+    case 'fing-remove': return configureFing(true);
+    case 'report-export': location.assign('/api/report'); return;
+    case 'report-clear':
+      if (!confirm('حذف السجل الإداري المحفوظ؟')) return;
+      return perform('report.clear');
+    case 'wifi-alerts-clear':
+      if (!confirm('حذف سجل تنبيهات غياب الواي فاي؟')) return;
+      return perform('wifi.events.clear');
+    case 'chat-send': {
+      const message = value('chat-text').trim();
+      if (!message) return setNotice('اكتب رسالة أولًا.');
+      return withClientId('chat.send', { personId: id, text: message });
+    }
+    case 'chat-toggle': return perform('chat.toggle', { personId: id });
+    case 'chat-schedule-save': return perform('chat.schedule.save', { personId: id, day: value('chat-schedule-day'), from: value('chat-schedule-from'), to: value('chat-schedule-to') });
+    case 'chat-schedule-clear': return perform('chat.schedule.clear', { personId: id });
+    case 'chat-urgent': return withClientId('chat.urgent', { personId: id });
+    case 'mfa-begin': return perform('security.mfa.begin', securityCredentials(), (result) => { mfaSetup = result; recoveryCodes = []; });
+    case 'mfa-confirm': {
+      if (!mfaSetup) return;
+      const factor = value('mfa-enroll-factor').trim();
+      $('mfa-enroll-factor').value = '';
+      return perform('security.mfa.confirm', { challenge: mfaSetup.challenge, factor }, (result) => {
+        mfaSetup = null;
+        recoveryCodes = result.recoveryCodes || [];
+      });
+    }
+    case 'mfa-disable': return perform('security.mfa.disable', securityCredentials(), () => { mfaSetup = null; recoveryCodes = []; });
+    case 'recovery-codes':
+      if (state.security.recoveryRemaining && !confirm('إنشاء رموز جديدة يلغي الرموز السابقة. هل تريد المتابعة؟')) return;
+      return perform('security.recovery.codes', securityCredentials(), (result) => { recoveryCodes = result.recoveryCodes || []; });
+    case 'recovery-hide': recoveryCodes = []; break;
+    case 'backup-save': return backupAction(false);
+    case 'backup-restore': return backupAction(true);
+    case 'backup-resume':
+      if (!confirm('استئناف إرسال السياسات المستعادة إلى الراوتر؟')) return;
+      return perform('backup.resume');
+    case 'push-on': return managePush(true);
+    case 'push-off': return managePush(false);
+    case 'person-consent': return perform('person.consent', { id });
+    case 'grant-create': return perform('grant.create', { personId: numerical('grantPerson'), role: value('grantRole'), scope: value('grantScope'), days: numerical('grantDuration'), adult: $('grantAdult').checked }, (result) => { invitation = result.invite; });
+    case 'grant-revoke': return perform('grant.revoke', { id }, () => { invitation = null; });
+    case 'owner-pair': return perform('pair.create', { kind: 'owner' }, (result) => { invitation = result.invite; });
+    case 'phone-setup':
+      if (phoneSetup?.status !== 'running' && ['home', 'remote'].includes(selected)) return readPhoneSetup({ mode: selected });
+      return;
+    case 'phone-allow-lan':
+      if (phoneSetup?.status !== 'running') return readPhoneSetup({ mode: 'home', firewall: true });
+      return;
+    case 'copy-mobile-url': return copyMobileUrl();
+    case 'child-pair': {
+      const current = device(id);
+      if (!current) return;
+      return perform('pair.create', { kind: 'child', personId: current.p, deviceId: id }, (result) => {
+        invitation = result.invite;
+        tab = 10;
+        mobilePage = 'share';
+      });
+    }
+    case 'speak': return speak();
+    case 'fullscreen': return document.documentElement.requestFullscreen?.().catch(() => setNotice('ملء الشاشة غير متاح حاليًا.'));
+    case 'logout':
+      if (busy) return;
+      return api('/api/logout', {}).then(() => location.reload()).catch(() => setNotice('تعذر إغلاق الجلسة. حاول مجددًا.'));
+    default: return;
+  }
+  render();
+  if (action === 'tab' && tab === 7 && !autoRouterAttempted && routerInput.method === 'auto') return inspectRouter();
+}
+
+document.addEventListener('click', (event) => {
+  const control = event.target.closest('button[data-act]');
+  if (!control || busy || sessionEnded) return;
+  if (!state && !['fullscreen', 'speak', 'logout'].includes(control.dataset.act)) return;
+  handleAction(control.dataset.act, control.dataset.value || '');
+});
+
+document.addEventListener('submit', (event) => {
+  const actions = { 'router-inspect-form': 'network-inspect', 'router-verify-form': 'network-verify',
+    'fing-setup-form': 'fing-save', 'router-device-review-form': 'router-device-review-save',
+    'hotspot-rule-form': 'hotspot-rule-save' };
+  if (!Object.hasOwn(actions, event.target.id)) return;
+  event.preventDefault();
+  if (busy || sessionEnded) return;
+  handleAction(actions[event.target.id], event.submitter?.value || '');
+});
+
+document.addEventListener('change', (event) => {
+  const control = event.target;
+  if (busy || !state || sessionEnded) return;
+  if (hotspotRuleDraft && control.id === 'hotspot-rule-device') {
+    hotspotRuleDraft.mac = control.value;
+    return;
+  }
+  if (hotspotRuleDraft && hotspotServices.has(control.dataset.hotspotService)) {
+    const service = control.dataset.hotspotService;
+    hotspotRuleDraft.services = control.checked
+      ? [...new Set([...hotspotRuleDraft.services, service])]
+      : hotspotRuleDraft.services.filter((item) => item !== service);
+    return;
+  }
+  if (control.id === 'router-inventory-kind') {
+    inventoryTypeFilter = control.value;
+    updateRouterDevices();
+    return;
+  }
+  if (control.id === 'router-inspect-method') {
+    if (control.value === 'manual' && !routerInput.address && privateRouterAddress(routerInspection?.address)) {
+      routerInput.address = routerInspection.address;
+    }
+    routerInput.method = control.value;
+    routerInspection = null;
+    clearRouterVerification();
+    render();
+    $('router-inspect-method')?.focus();
+    return;
+  }
+  const { selectScope, selectDevice, reassign, filter, setting, wifiAlert, chatPerson: chatPicker, mobileDevice: mobilePicker } = control.dataset;
+  if (selectScope) return changeScope(selectScope, control.value);
+  if (selectDevice && control.value !== '') return setDevicePolicy('d' + selectDevice, Number(control.value));
+  if (reassign) {
+    const current = device(reassign);
+    const p = Number(control.value);
+    if (!p || !current || p === current.p) return render();
+    if (!confirm(`نقل ${current.n} إلى ${pname(p)}؟ ستُلغى طلبات السماح المعلقة لهذا الإسناد.`)) return render();
+    return perform('device.assign', { id: current.id, p });
+  }
+  if (filter && filter !== 'query') { filters[filter] = control.value; return render(); }
+  if (wifiAlert) {
+    const enabled = control.checked;
+    control.checked = Boolean(device(wifiAlert)?.wifiAlert);
+    return perform('device.wifiAlert', { id: Number(wifiAlert), enabled });
+  }
+  if (setting) {
+    const checked = control.checked;
+    control.checked = Boolean(state.settings?.[setting]);
+    return perform('settings.update', { key: setting, value: checked });
+  }
+  if (chatPicker !== undefined) { chatPerson = Number(control.value); return render(); }
+  if (mobilePicker !== undefined) { mobileDevice = Number(control.value); return render(); }
+});
+
+document.addEventListener('input', (event) => {
+  const control = event.target;
+  if (control.matches?.('[data-time-input]')) {
+    refreshTimeRange(control.closest('[data-time-range]'));
+    return;
+  }
+  if (hotspotRuleDraft && control.id === 'hotspot-rule-domains') {
+    hotspotRuleDraft.domains = control.value;
+    return;
+  }
+  if (inventoryReviewDraft && control.id.startsWith('router-device-review-')) {
+    const field = control.id.slice('router-device-review-'.length);
+    inventoryReviewDraft[field] = control.value;
+    return;
+  }
+  if (control.id === 'router-inventory-search') {
+    inventorySearch = control.value;
+    updateRouterDevices();
+    return;
+  }
+  if (control.id === 'mode-duration') modeDuration = control.value;
+  if (control.id === 'router-inspect-address') routerInput.address = control.value;
+  if (control.id === 'router-inspect-model') routerInput.model = control.value;
+  if (control.dataset.filter !== 'query') return;
+  filters.query = control.value;
+  const { selectionStart, selectionEnd } = control;
+  render();
+  const current = document.querySelector('[data-filter="query"]');
+  current?.focus();
+  current?.setSelectionRange(selectionStart, selectionEnd);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.target.id !== 'chat-text' || event.isComposing || busy) return;
+  event.preventDefault();
+  handleAction('chat-send', String(chatPerson));
+});
+
+homeScreen?.onChange(() => { if (state && phoneViewport() && homeScreen.isPhone()) render(); });
+try {
+  if (globalThis.matchMedia?.('(display-mode: standalone)')?.matches && globalThis.localStorage?.getItem('family-nito.welcome') !== '1') {
+    globalThis.localStorage.setItem('family-nito.welcome', '1');
+    setTimeout(() => setNotice('أهلًا بك في تطبيق فاميلي نيتو.'), 1200);
+  }
+} catch {}
+phoneMedia?.addEventListener?.('change', render);
+render();
+refresh();
+setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', refresh);
+globalThis.addEventListener?.('pageshow', refresh);
+globalThis.addEventListener?.('focus', refresh);
+globalThis.addEventListener?.('hashchange', () => {
+  if (!state) return;
+  if (location.hash === '#phone-pairing') {
+    tab = 10;
+    mobilePage = 'control';
+  } else {
+    const view = inventoryViewFromHash();
+    if (!view || !isOwner()) return;
+    if (phoneViewport()) ownerMobileView = 'detail';
+    openRouterInventory(view);
+  }
+  render();
+});
+

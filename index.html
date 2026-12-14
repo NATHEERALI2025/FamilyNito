@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="claude:search" content="نسخة تجريبية تفاعلية من برنامج فاميلي نيتو لإدارة إنترنت العائلة ببيانات وهمية. يتنقل الزائر بين لوحة التحكم والأجهزة والحجب والجداول، ويجرب تشغيل الإنترنت وإيقافه. واجهة عربية فاتحة بشريط جانبي كحلي.">
+  <title>فاميلي نيتو - FamilyNito</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="app-icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+</head>
+<body>
+  <div class="demo-ribbon">نسخة تجريبية ببيانات وهمية — لا تتصل بأي راوتر</div>
+  <header class="app-header">
+    <div class="brand-logo">
+      <span class="brand-mark"><img alt="شعار فاميلي نيتو" src="/logo.png"></span>
+      <div class="brand-copy">
+        <h2 class="brand-name"><span class="brand-name-en" lang="en" dir="ltr">FamilyNito</span> <span class="brand-name-divider" aria-hidden="true">|</span> <span class="brand-name-ar">فاميلي نيتو</span></h2>
+        <small>إدارة الإنترنت والحماية الرقمية للعائلة</small>
+      </div>
+    </div>
+    <div class="row header-actions">
+      <button type="button" data-act="fullscreen">ملء الشاشة</button>
+      <button type="button" id="share-header" data-act="open-share" hidden>مشاركة الجوال</button>
+      <button type="button" data-act="speak">🔊 شرح القسم</button>
+      <button type="button" data-act="logout">تسجيل الخروج</button>
+    </div>
+    <div class="mobile-brand-tagline"><small>إدارة الإنترنت والحماية الرقمية للعائلة</small></div>
+  </header>
+  <main>
+    <aside id="nav" aria-label="أقسام فاميلي نيتو"></aside>
+    <article id="body"></article>
+  </main>
+  <script src="mobile-install.js"></script>
+  <script src="demo-api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
