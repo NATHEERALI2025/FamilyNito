@@ -2,14 +2,14 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const tabs = ['لوحة التحكم','أفراد العائلة','إدارة الأجهزة والأبناء','الجداول الزمنية','حجب التطبيقات والمواقع','الأوضاع الذكية','طلبات السماح','الربط والشبكات','التقارير','الإعدادات والحماية','واجهة الجوال','التواصل العائلي'];
-const mobileTabs = [[0,'لوحة التحكم'],[1,'أفراد العائلة'],[2,'إدارة الأجهزة'],[3,'التوقيت'],
+const tabs = ['لوحة التحكم','أفراد العائلة','إدارة الأجهزة والأبناء','الجداول الزمنية','حجب التطبيقات والمواقع','الأوضاع الذكية','طلبات السماح','الربط والشبكات','التقارير','الإعدادات والحماية','واجهة الجوال','التواصل العائلي','الأجهزة المتصلة'];
+const mobileTabs = [[0,'لوحة التحكم'],[12,'الأجهزة المتصلة'],[1,'أفراد العائلة'],[2,'إدارة الأجهزة'],[3,'التوقيت'],
   [4,'حجب التطبيقات'],[5,'الأوضاع الذكية'],[6,'طلبات السماح'],[11,'تواصل عائلي'],
   [7,'ربط الشبكات'],[8,'التقارير'],[9,'الحماية'],[10,'واجهة الجوال']];
 const phoneMedia = globalThis.matchMedia?.('(max-width: 850px), (hover: none) and (pointer: coarse)');
 const homeScreen = globalThis.FamilyNitoHomeScreen;
 const mobileViewKey = 'familynito.owner-mobile-view';
-const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة'];
+const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة','الأجهزة الموجودة على شبكة البيت الآن مع أنواعها'];
 const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر','لابتوب'];
 const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇','💻'];
 const states = ['متاح','حجب جزئي','حجب كامل','حجب زمني'];
@@ -1151,12 +1151,12 @@ function phoneView() {
 
 function visibleTabs() {
   if (isChild()) return [10];
-  if (isOwner()) return [0,1,2,3,4,5,6,11,7,8,9,10];
+  if (isOwner()) return [0,12,1,2,3,4,5,6,11,7,8,9,10];
   if (fullAccess()) return [0,1,2,3,4,5,6,7,10];
   return [0,1,2,6,10];
 }
 
-const views = [dashboardView,familyView,manageDevicesView,schedulesView,rulesView,modesView,() => card('<p>تظهر بيانات الطلب كما حُفظت وقت تقديمه.</p>') + card(requestCards(true)),networkView,reportsView,privacyView,phoneView,() => chatView(false)];
+const views = [dashboardView,familyView,manageDevicesView,schedulesView,rulesView,modesView,() => card('<p>تظهر بيانات الطلب كما حُفظت وقت تقديمه.</p>') + card(requestCards(true)),networkView,reportsView,privacyView,phoneView,() => chatView(false),connectedDevicesView];
 
 function mobileNavigation(visible, quick, saving) {
   const displayButtons = [['quick','التحكم السريع'],['detail','الإدارة الكاملة']].map(([view, label]) => {
@@ -1233,14 +1233,25 @@ function mobileSaveNotice(saving) {
     <div class="install-actions">${btn('تثبيت التطبيق', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div>`, 'تثبيت التطبيق');
 }
 
-function routerBadge() {
+function connectionStrip() {
   const link = state?.network;
-  if (!link || isChild()) return '';
-  const model = link.router?.model || link.name || '';
-  const [cls, label] = link.ready ? ['on', 'متصل بالراوتر الآن']
-    : link.configured ? ['warn', 'الراوتر غير متصل'] : ['off', 'الراوتر غير مربوط'];
-  const detail = link.ready && model ? `<small dir="auto">${esc(model)}</small>` : '';
-  return `<button type="button" class="router-badge router-${cls}" data-act="${phoneViewport() ? 'mobile-section' : 'tab'}" data-value="7" title="الربط والشبكات"><i aria-hidden="true"></i><span>${label}</span>${detail}</button>`;
+  if (!link || !isOwner()) return '';
+  const model = link.router?.model || link.name || 'الراوتر';
+  const router = link.ready ? ['on', 'متصل'] : link.configured ? ['warn', 'غير متصل'] : ['off', 'غير مربوط'];
+  const fingState = state.fingLink?.status || (state.fingConfigured ? 'checking' : 'notConfigured');
+  const fing = { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
+    unavailable: ['warn', 'غير متصل — شغّل Fing'], notConfigured: ['off', 'غير مربوط'] }[fingState] || ['off', 'غير مؤكد'];
+  const go = phoneViewport() ? 'mobile-section' : 'tab';
+  const pill = (name, [cls, label], target, title) => `<button type="button" class="link-pill link-${cls}" data-act="${go}" data-value="${target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
+  const showFing = state.canConfigureFing || state.fingConfigured;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}</div>`;
+}
+
+function connectedDevicesView() {
+  if (!isOwner()) return empty('هذا القسم لولي الأمر.');
+  const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
+  const tools = `<div class="tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+  return card(`${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
 }
 
 function render() {
@@ -1277,8 +1288,8 @@ function render() {
     if (sections) sections.scrollLeft = sectionsOffset;
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
-  const content = quick ? routerBadge() + quickOwnerControl()
-    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${routerBadge()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+  const content = quick ? connectionStrip() + quickOwnerControl()
+    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${connectionStrip()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;

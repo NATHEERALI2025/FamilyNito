@@ -567,7 +567,7 @@ test('phone links and touch viewports enter the mobile page directly while deskt
       },
     });
     assert.equal(page.run('state = null; updateState(fixtureState); tab'), expected);
-    assert.equal(page.run('visibleTabs().length'), 12);
+    assert.equal(page.run('visibleTabs().length'), 13);
   }
 });
 
