@@ -58,7 +58,9 @@ internal static class WindowsInstaller
                             Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify);
                         string desktop = installOnly ? SafePath(root, "desktop") :
                             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify);
-                        AddShortcuts(directory, programs, desktop, missingShortcuts);
+                        string startup = installOnly ? SafePath(root, "startup") :
+                            Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify);
+                        AddShortcuts(directory, programs, desktop, startup, missingShortcuts);
                     }
                     finally { installation.ReleaseMutex(); }
                 }
@@ -141,8 +143,9 @@ internal static class WindowsInstaller
         }
     }
 
-    private static void AddShortcuts(string directory, string programs, string desktop, List<string> missing)
+    private static void AddShortcuts(string directory, string programs, string desktop, string startup, List<string> missing)
     {
+        CreateShortcut(startup, directory, "FamilyNito V8", Launcher, "تشغيل محرّك FamilyNito في الخلفية مع ويندوز", missing, "--background", "بدء التشغيل");
         CreateShortcut(programs, directory, "FamilyNito V8", Launcher, "فتح صفحة FamilyNito V8", missing, "--start", "قائمة ابدأ");
         CreateShortcut(desktop, directory, "FamilyNito V8", Launcher, "فتح صفحة FamilyNito V8", missing, "--start", "سطح المكتب");
         CreateShortcut(programs, directory, "FamilyNito V8 - إيقاف الخدمة", Launcher, "إيقاف تشغيل FamilyNito في الخلفية", missing, "--stop");
