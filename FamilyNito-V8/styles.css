@@ -832,3 +832,16 @@ body[data-mode] .install-actions button { min-height: 50px; font-size: 16px; bor
 @keyframes fn-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fn-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .install-sheet, .install-backdrop, .install-done-mark, .install-home .install-icon { animation: none !important; } }
+
+/* Router connection badge */
+.section-head{gap:12px;flex-wrap:wrap}
+.router-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-weight:600;font-size:.92rem;border:1px solid transparent;cursor:pointer;white-space:nowrap;margin-inline-start:auto}
+.router-badge i{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+.router-badge small{font-weight:500;opacity:.8}
+.router-badge.router-on{background:#e3f6ee;color:#0b7a55;border-color:#b6e6d1}
+.router-badge.router-on i{box-shadow:0 0 0 0 rgba(11,122,85,.5);animation:fn-pulse 2s infinite}
+.router-badge.router-warn{background:#fff3e0;color:#b45309;border-color:#f6d7a7}
+.router-badge.router-off{background:#eef2f6;color:#5b6b7b;border-color:#d8e0e8}
+.mobile-quick .router-badge,.mobile-layout .router-badge{margin:0 0 10px;width:100%;justify-content:center}
+@keyframes fn-pulse{0%{box-shadow:0 0 0 0 rgba(11,122,85,.45)}70%{box-shadow:0 0 0 8px rgba(11,122,85,0)}100%{box-shadow:0 0 0 0 rgba(11,122,85,0)}}
+@media (prefers-reduced-motion:reduce){.router-badge.router-on i{animation:none}}

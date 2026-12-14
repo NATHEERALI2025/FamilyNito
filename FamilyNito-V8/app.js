@@ -1233,6 +1233,16 @@ function mobileSaveNotice(saving) {
     <div class="install-actions">${btn('تثبيت التطبيق', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div>`, 'تثبيت التطبيق');
 }
 
+function routerBadge() {
+  const link = state?.network;
+  if (!link || isChild()) return '';
+  const model = link.router?.model || link.name || '';
+  const [cls, label] = link.ready ? ['on', 'متصل بالراوتر الآن']
+    : link.configured ? ['warn', 'الراوتر غير متصل'] : ['off', 'الراوتر غير مربوط'];
+  const detail = link.ready && model ? `<small dir="auto">${esc(model)}</small>` : '';
+  return `<button type="button" class="router-badge router-${cls}" data-act="${phoneViewport() ? 'mobile-section' : 'tab'}" data-value="7" title="الربط والشبكات"><i aria-hidden="true"></i><span>${label}</span>${detail}</button>`;
+}
+
 function render() {
   const target = $('body');
   if (!target) return;
@@ -1267,8 +1277,8 @@ function render() {
     if (sections) sections.scrollLeft = sectionsOffset;
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
-  const content = quick ? quickOwnerControl()
-    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+  const content = quick ? routerBadge() + quickOwnerControl()
+    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${routerBadge()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
