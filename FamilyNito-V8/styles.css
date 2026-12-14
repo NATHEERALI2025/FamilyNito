@@ -856,6 +856,6 @@ body[data-mode] .install-actions button { min-height: 50px; font-size: 16px; bor
 /* الشعار الملوّن: بدون قلب الألوان، وبطاقة بيضاء على الخلفيات الداكنة */
 .brand-mark, .mobile-layout .app-header .brand-mark, .login-header .brand-mark, .phonehead .brand-mark { mix-blend-mode: normal !important; aspect-ratio: auto !important; overflow: visible !important; }
 .brand-mark img { filter: none !important; }
-body:not(.mobile-layout) .app-header .brand-mark { width: 236px; background: #fff; border-radius: 16px; padding: 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+body:not(.mobile-layout) .app-header .brand-mark { width: 250px; background: #fff; border-radius: 16px; padding: 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 .mobile-layout.night .app-header .brand-mark, body.night .phonehead .brand-mark { background: #fff; border-radius: 12px; padding: 4px 6px; }
 .login-header .brand-mark { width: 300px; }

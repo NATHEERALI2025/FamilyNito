@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -45,25 +46,29 @@ internal static class WindowsInstaller
                 }
                 string directory = SafePath(root, release);
                 List<string> missingShortcuts = new List<string>();
-                using (Mutex installation = new Mutex(false, @"Local\FamilyNito-V8-Setup"))
+                Action install = () =>
                 {
-                    bool acquired;
-                    try { acquired = installation.WaitOne(TimeSpan.FromSeconds(30)); }
-                    catch (AbandonedMutexException) { acquired = true; }
-                    if (!acquired) throw new IOException("التثبيت مفتوح في نافذة أخرى.");
-                    try
+                    using (Mutex installation = new Mutex(false, @"Local\FamilyNito-V8-Setup"))
                     {
-                        InstallFiles(payload, assembly.Location, root, directory);
-                        string programs = installOnly ? SafePath(root, "shortcuts") :
-                            Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify);
-                        string desktop = installOnly ? SafePath(root, "desktop") :
-                            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify);
-                        string startup = installOnly ? SafePath(root, "startup") :
-                            Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify);
-                        AddShortcuts(directory, programs, desktop, startup, missingShortcuts);
+                        bool acquired;
+                        try { acquired = installation.WaitOne(TimeSpan.FromSeconds(30)); }
+                        catch (AbandonedMutexException) { acquired = true; }
+                        if (!acquired) throw new IOException("التثبيت مفتوح في نافذة أخرى.");
+                        try
+                        {
+                            InstallFiles(payload, assembly.Location, root, directory);
+                            string programs = installOnly ? SafePath(root, "shortcuts") :
+                                Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify);
+                            string desktop = installOnly ? SafePath(root, "desktop") :
+                                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify);
+                            string startup = installOnly ? SafePath(root, "startup") :
+                                Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify);
+                            AddShortcuts(directory, programs, desktop, startup, missingShortcuts);
+                        }
+                        finally { installation.ReleaseMutex(); }
                     }
-                    finally { installation.ReleaseMutex(); }
-                }
+                };
+                if (installOnly) install(); else ShowProgress(install);
                 if (!installOnly)
                 {
                     Process.Start(new ProcessStartInfo(Path.Combine(directory, Launcher), "--restart")
@@ -94,6 +99,69 @@ internal static class WindowsInstaller
             }
             return 1;
         }
+    }
+
+    private static void ShowProgress(Action work)
+    {
+        Exception failure = null;
+        bool done = false;
+        Application.EnableVisualStyles();
+        using (Form window = new Form())
+        {
+            window.Text = "تثبيت فاميلي نيتو";
+            window.FormBorderStyle = FormBorderStyle.FixedDialog;
+            window.MaximizeBox = false;
+            window.MinimizeBox = false;
+            window.StartPosition = FormStartPosition.CenterScreen;
+            window.RightToLeft = RightToLeft.Yes;
+            window.RightToLeftLayout = true;
+            window.BackColor = Color.White;
+            window.ClientSize = new Size(600, 360);
+            try { window.Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); }
+            catch (Exception) { }
+
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("FamilyNito.Banner"))
+            {
+                if (source != null)
+                {
+                    MemoryStream copy = new MemoryStream();
+                    source.CopyTo(copy);
+                    PictureBox banner = new PictureBox();
+                    banner.Image = Image.FromStream(copy);
+                    banner.SizeMode = PictureBoxSizeMode.Zoom;
+                    banner.SetBounds(0, 0, 600, 280);
+                    window.Controls.Add(banner);
+                }
+            }
+            Label status = new Label();
+            status.Text = "جارٍ تثبيت فاميلي نيتو… لحظات";
+            status.TextAlign = ContentAlignment.MiddleCenter;
+            status.Font = new Font("Segoe UI", 11f);
+            status.SetBounds(20, 288, 560, 28);
+            window.Controls.Add(status);
+            ProgressBar bar = new ProgressBar();
+            bar.Style = ProgressBarStyle.Marquee;
+            bar.MarqueeAnimationSpeed = 30;
+            bar.SetBounds(40, 322, 520, 16);
+            window.Controls.Add(bar);
+
+            window.FormClosing += (sender, args) => { if (!done) args.Cancel = true; };
+            window.Shown += (sender, args) =>
+            {
+                Thread worker = new Thread(() =>
+                {
+                    try { work(); }
+                    catch (Exception error) { failure = error; }
+                    done = true;
+                    try { window.BeginInvoke((Action)window.Close); }
+                    catch (InvalidOperationException) { }
+                });
+                worker.IsBackground = true;
+                worker.Start();
+            };
+            Application.Run(window);
+        }
+        if (failure != null) throw failure;
     }
 
     private static string SafePath(string root, string name)
