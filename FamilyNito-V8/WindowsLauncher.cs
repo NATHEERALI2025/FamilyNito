@@ -162,6 +162,18 @@ internal static class WindowsLauncher
 
     private static void OpenPage(string url)
     {
+        // واجهة التطبيق: نافذة مستقلة بمحرك WebView2 (Edge) بدون شريط عناوين، وإلا المتصفح الافتراضي.
+        foreach (Environment.SpecialFolder root in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
+        {
+            string edge = Path.Combine(Environment.GetFolderPath(root), "Microsoft", "Edge", "Application", "msedge.exe");
+            if (!File.Exists(edge)) continue;
+            try
+            {
+                using (Process window = Process.Start(new ProcessStartInfo(edge, "--app=" + url + " --window-size=1400,900") { UseShellExecute = false })) { }
+                return;
+            }
+            catch (Exception) { }
+        }
         try
         {
             using (Process browser = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { }
