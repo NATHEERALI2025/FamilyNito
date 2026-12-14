@@ -35,6 +35,10 @@ try {
         $path = Join-Path $desktop $old
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
+    foreach ($old in 'Check-FamilyNito.cmd', 'Copy-RouterConnector.cmd', 'copy-log.txt', 'start-log.txt') {
+        $path = Join-Path $app $old
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+    }
     Write-Host 'INSTALL DONE'
 } catch {
     Write-Host "FAILED: $($_.Exception.Message)"
