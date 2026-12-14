@@ -97,7 +97,10 @@ try {
     } finally { $runtime.Dispose() }
 
     & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$([IO.Path]::GetFullPath($Output))" `
-        "/resource:$payloadFile,FamilyNito.Payload" /reference:System.Windows.Forms.dll `
+        "/resource:$payloadFile,FamilyNito.Payload" `
+        ("/resource:" + (Join-Path $PSScriptRoot 'setup-banner.png') + ",FamilyNito.Banner") `
+        ("/win32icon:" + (Join-Path $PSScriptRoot 'FamilyNito.ico')) `
+        /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
         ("/reference:" + (Join-Path $framework 'System.IO.Compression.dll')) `
         (Join-Path $PSScriptRoot 'WindowsInstaller.cs') (Join-Path $PSScriptRoot 'WindowsLauncher.cs')
     if ($LASTEXITCODE -ne 0) { throw 'FamilyNito installer compilation failed.' }
