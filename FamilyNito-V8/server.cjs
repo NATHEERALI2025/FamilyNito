@@ -283,6 +283,25 @@ function start(options) {
     });
   }
 
+  let fingLink = { status: 'notConfigured', checkedAt: 0 };
+  let fingProbe = null;
+  function fingLinkState() {
+    const configuration = findFingKey.get();
+    if (!configuration) {
+      fingLink = { status: 'notConfigured', checkedAt: 0 };
+      return fingLink;
+    }
+    if (!fingProbe && !closing && Date.now() - fingLink.checkedAt > 20_000) {
+      fingProbe = (async () => {
+        const key = access.decryptSecret(configuration.encrypted, FING_KEY_LABEL).toString('utf8');
+        return (options.checkFing || ((value) => readFingTypes(value, [])))(key);
+      })().then((reading) => {
+        fingLink = { status: ['ready', 'rejected'].includes(reading?.status) ? reading.status : 'unavailable', checkedAt: Date.now() };
+      }, () => { fingLink = { status: 'unavailable', checkedAt: Date.now() }; }).finally(() => { fingProbe = null; });
+    }
+    return fingLink.checkedAt ? fingLink : { status: 'checking', checkedAt: 0 };
+  }
+
   async function fingEvidence(configuration, peers) {
     try {
       const key = access.decryptSecret(configuration.encrypted, FING_KEY_LABEL).toString('utf8');
@@ -573,7 +592,7 @@ function start(options) {
     const filterNames = new Map([...(deviceInventory?.devices || []), ...devices]
       .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
     return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
-      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()),
+      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()), fingLink: localSetup ? fingLinkState() : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
@@ -907,6 +926,7 @@ function start(options) {
           saveFingKey.run(access.encryptSecret(Buffer.from(key), FING_KEY_LABEL));
         } else removeFingKey.run();
         fingInventory = null;
+        fingLink = { status: 'notConfigured', checkedAt: 0 };
       } else if (action === 'network.detectDeviceTypes') {
         if (!network.ready) throw failure(409, 'اربط الراوتر أو حدّث الاتصال قبل فحص الأنواع.');
         const report = await gateway.read();

@@ -394,6 +394,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   };
   const f = await localServer(t, 0, { gateway: null, routerService, phoneOrigin,
     inventoryInterfaces: () => ({ wifi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
     readFingTypes: async (key, peers) => {
       fingReads++;
       assert.equal(key, fingKey);
@@ -455,6 +456,12 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal((await f.action('network.fing.save', { apiKey: 'invalid key' })).status, 400);
   const saved = await f.success(f.query('/api/action', fingSetup, f.owner));
   assert.equal(saved.data.state.fingConfigured, true);
+  let fingLink = null;
+  for (let i = 0; i < 50 && fingLink?.status !== 'ready'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fingLink = (await f.state()).fingLink;
+  }
+  assert.equal(fingLink.status, 'ready');
   assert.equal(saved.raw.includes(fingKey), false);
   assert.equal(fingReads, 0);
   const phoneOwner = (await f.success(f.query('/api/login', { password: PASSWORD }, '', phone))).cookie;
@@ -1013,7 +1020,7 @@ async function until(read) {
   throw new Error('Expected browser state was not reached.');
 }
 
-test('V8 Chrome creates the owner, opens all 12 desktop sections, and controls a fixture device in the mobile viewport',
+test('V8 Chrome creates the owner, opens all 13 desktop sections, and controls a fixture device in the mobile viewport',
   { skip: !chromePath, timeout: 45000 }, async (t) => {
     const port = 18817;
     const origin = `http://127.0.0.1:${port}`;
@@ -1102,7 +1109,7 @@ test('V8 Chrome creates the owner, opens all 12 desktop sections, and controls a
       assert.equal(await run("document.activeElement.id + '|' + document.querySelector('#dn').value + '|' + document.activeElement.value"),
         'router-inventory-search|اسم قيد الإدخال|laserjet');
       const tabs = await until(() => run("[...document.querySelectorAll('#nav [data-act=tab]')].map((x) => x.getAttribute('data-value')).join(',')"));
-      assert.equal(tabs.split(',').length, 12);
+      assert.equal(tabs.split(',').length, 13);
       for (const tab of tabs.split(',')) {
         const title = await run(`document.querySelector('#nav [data-value="${tab}"]').click(); document.querySelector('#body h2').textContent`);
         assert.ok(title.length > 2);
@@ -1176,7 +1183,7 @@ test('V8 Chrome creates the owner, opens all 12 desktop sections, and controls a
       assert.deepEqual(f.gateway.changed, [{ mac: MAC_A, paused: true }, { mac: MAC_A, paused: false }]);
       await until(() => run("document.querySelector('#notice').textContent.includes('أكد الراوتر إتاحة')"));
       await run("document.querySelector('[data-act=mobile-display][data-value=detail]').click()");
-      assert.equal(await run("document.querySelectorAll('#nav .mobile-nav-tabs [data-act=tab]').length"), 12);
+      assert.equal(await run("document.querySelectorAll('#nav .mobile-nav-tabs [data-act=tab]').length"), 13);
       await run("document.querySelector('#nav [data-act=tab][data-value=\"10\"]').click()");
       await until(() => run("Boolean(document.querySelector('.phone [data-select-device]'))"));
       const mobileLayout = () => run(`(() => {
