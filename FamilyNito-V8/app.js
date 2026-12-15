@@ -468,7 +468,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
     const unknown = !routerDeviceCategory(device, memberDevice);
-    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
       <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
@@ -551,6 +551,35 @@ function routerTypeScanSummary() {
     <p>${esc(detail)}</p>${fing ? empty(fing) : ''}${fingRead || `<small>${esc(timeLabel(scan.at))}</small>`}</div>`;
 }
 
+const FINGERBANK_STATUS = { ready: 'يعمل ✓', rejected: 'رفض المفتاح — انسخه من حسابك في Fingerbank من جديد.',
+  limited: 'وصل الحد المجاني (300 طلب في الساعة) — حاول بعد ساعة.', unavailable: 'لم يرد — تحقق من اتصال الإنترنت.' };
+
+function fingerbankSetupView() {
+  if (!isOwner() || !state.canConfigureFing) return '';
+  const configured = state.fingerbankConfigured;
+  const open = $('fingerbank-setup')?.open ? ' open' : '';
+  return `<details class="sharepanel" id="fingerbank-setup"${open}><summary>تعرّف احتياطي عبر Fingerbank</summary>
+    <p>اختياري. يُستخدم فقط للأجهزة التي لم يتعرّف عليها FamilyNito ولا Fing، مثل بعض الجوالات. سجّل مجانًا في <bdi>fingerbank.org</bdi> وانسخ مفتاح API من حسابك.</p>
+    <p>يُرسل إلى Fingerbank عنوان MAC واسم الجهاز فقط للأجهزة غير المعروفة، بحد أقصى 25 جهازًا في كل فحص، ويُحفظ الناتج 7 أيام.</p>
+    <p><a href="https://www.fingerbank.org/usage/" target="_blank" rel="noopener noreferrer">التسجيل في Fingerbank</a></p>
+    <form id="fingerbank-setup-form" method="post" autocomplete="off">
+      <label>مفتاح Fingerbank <input id="fingerbank-api-key" type="password" dir="ltr" required minlength="20" maxlength="80" autocomplete="off"></label>
+      <div class="tools"><button type="submit" class="primary">${configured ? 'تحديث مفتاح Fingerbank' : 'حفظ مفتاح Fingerbank'}</button>
+        ${configured ? btn('إزالة مفتاح Fingerbank', 'fingerbank-remove') : ''}</div>
+    </form>
+    ${configured ? `<p>مفتاح Fingerbank محفوظ.${state.fingerbankStatus ? ` آخر فحص: ${esc(FINGERBANK_STATUS[state.fingerbankStatus] || '')}` : ' سيُستخدم في فحص الأنواع القادم.'}</p>` : ''}
+  </details>`;
+}
+
+function configureFingerbank(remove = false) {
+  if (!isOwner() || !state.canConfigureFing || busy || sessionEnded || (remove && !state.fingerbankConfigured)) return;
+  const input = $('fingerbank-api-key');
+  const apiKey = (input?.value ?? '').trim();
+  if (input) input.value = '';
+  if (!remove && !/^[A-Za-z0-9]{20,80}$/u.test(apiKey)) return setNotice('مفتاح Fingerbank أحرف إنجليزية وأرقام فقط (20 إلى 80 خانة).');
+  return perform(remove ? 'network.fingerbank.remove' : 'network.fingerbank.save', remove ? {} : { apiKey }, () => { routerTypeScan = null; });
+}
+
 function fingSetupView() {
   if (!isOwner() || !state.canConfigureFing) return '';
   const configured = state.fingConfigured;
@@ -613,7 +642,7 @@ function manageDevicesView() {
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
       const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
   return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
@@ -1308,7 +1337,7 @@ function connectedDevicesView() {
   if (!isOwner()) return empty('هذا القسم لولي الأمر.');
   const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
   const tools = `<div class="tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-  return card(`${tools}${fingSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+  return card(`${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
 }
 
 function render() {
@@ -1485,6 +1514,8 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'network.fingerbank.save') return 'حُفظ مفتاح Fingerbank. اضغط «فحص أنواع الأجهزة» لاستخدامه.';
+  if (action === 'network.fingerbank.remove') return 'أُزيل مفتاح Fingerbank.';
   if (action === 'network.fing.stabilize') return 'ظهرت رسالة ويندوز على الكمبيوتر: اضغط «نعم»، وستظهر رسالة «تم» عند الانتهاء.';
   if (action === 'network.wifi.read') return 'قُرئت إعدادات الواي فاي من الراوتر.';
   if (action === 'network.wifi.update') return 'طبّق الراوتر إعدادات الواي فاي وتأكد البرنامج منها. أعد توصيل الأجهزة إذا غيّرت كلمة المرور أو أخفيت الشبكة.';
@@ -2101,6 +2132,8 @@ function handleAction(action, selected) {
     case 'hotspot-rule-remove': return removeHotspotRule(selected);
     case 'hotspot-rule-cancel': hotspotRuleDraft = null; break;
     case 'fing-save': return configureFing();
+    case 'fingerbank-save': return configureFingerbank();
+    case 'fingerbank-remove': return configureFingerbank(true);
     case 'fing-stabilize': return perform('network.fing.stabilize', {});
     case 'wifi-read': return perform('network.wifi.read', {}, (result) => { wifiInfo = result.wifi; });
     case 'wifi-save': return wifiSave();
@@ -2183,7 +2216,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('submit', (event) => {
   const actions = { 'router-inspect-form': 'network-inspect', 'router-verify-form': 'network-verify',
-    'fing-setup-form': 'fing-save', 'wifi-settings-form': 'wifi-save', 'router-device-review-form': 'router-device-review-save',
+    'fing-setup-form': 'fing-save', 'fingerbank-setup-form': 'fingerbank-save', 'wifi-settings-form': 'wifi-save', 'router-device-review-form': 'router-device-review-save',
     'hotspot-rule-form': 'hotspot-rule-save' };
   if (!Object.hasOwn(actions, event.target.id)) return;
   event.preventDefault();

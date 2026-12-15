@@ -387,6 +387,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   let attempts = 0;
   let fingReads = 0;
   let stabilized = 0;
+  const bankCalls = [];
   let localReads = 0;
   let fingAvailable = true;
   let closed = false;
@@ -405,6 +406,12 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
     inventoryInterfaces: () => ({ wifi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
     checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
     stabilizeFing: async () => { stabilized++; },
+    readFingerbankTypes: async (key, peers) => {
+      assert.equal(key, 'fingerbankKey0123456789AB');
+      bankCalls.push(peers.map((peer) => peer.mac));
+      return { status: 'ready', devices: peers.filter((peer) => peer.mac === MAC_B)
+        .map((peer) => ({ mac: peer.mac, address: peer.address, type: 'جوال', model: 'iPhone' })) };
+    },
     readFingTypes: async (key, peers) => {
       fingReads++;
       assert.equal(key, fingKey);
@@ -443,6 +450,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(linked.data.state.discovered.find(d => d.mac === ADMIN_MAC).canControl, false);
   assert.equal(linked.data.state.deviceInventory.current, true);
   assert.equal(linked.data.state.deviceInventory.canRecordReview, true);
+  assert.ok(linked.data.state.deviceInventory.devices.some((device) => device.presence === 'connected' && /^\d+\.\d+\.\d+\.\d+$/.test(device.address)));
   assert.equal((await f.success(f.action('network.wifi.read'))).data.wifi.networks[0].ssid, 'Home');
   assert.equal((await f.action('network.wifi.update', { hidden: true, ownerPassword: 'wrong-owner' })).status, 401);
   assert.equal((await f.action('network.wifi.update', { password: 'short', passwordConfirm: 'short', ownerPassword: PASSWORD })).data.code, 'invalidWifiPassword');
@@ -470,7 +478,8 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(advertised.typeSource, 'network');
   assert.deepEqual({ ...types.data.typeScan, at: 0 }, { at: 0, localSetup: true, connected: 3,
     routerAddresses: 2, eligible: 2, dnsMatches: 1, upnpMatches: 1, localMatches: 1,
-    fingAllowed: true, fingStatus: 'notConfigured', fingReadAt: null, fingMatches: 0 });
+    fingAllowed: true, fingStatus: 'notConfigured', fingReadAt: null, fingMatches: 0,
+    fingerbankStatus: null, fingerbankMatches: 0 });
   assert.equal(fingReads, 0);
   const fingSetup = { action: 'network.fing.save', apiKey: fingKey };
   assert.equal((await f.query('/api/action', fingSetup, f.owner, phone)).status, 403);
@@ -516,6 +525,20 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(withFingInventory.find(d => d.mac === MAC_B).typeSource, 'fing');
   assert.equal(withFingInventory.find(d => d.mac === ADMIN_MAC).typeSource, 'network');
   assert.equal(withFingInventory.find(d => d.mac === MAC_A).type, undefined);
+  assert.equal((await f.action('network.fingerbank.save', { apiKey: 'bad key' })).status, 400);
+  await f.success(f.action('network.fingerbank.save', { apiKey: 'fingerbankKey0123456789AB' }));
+  fingAvailable = false;
+  const withBank = (await f.success(f.action('network.detectDeviceTypes'))).data;
+  fingAvailable = true;
+  assert.deepEqual(bankCalls, [[MAC_B]]);
+  assert.equal(withBank.typeScan.fingerbankStatus, 'ready');
+  const bankDevice = withBank.state.deviceInventory.devices.find(d => d.mac === MAC_B);
+  assert.equal(bankDevice.type, 'جوال');
+  assert.equal(bankDevice.typeSource, 'fingerbank');
+  assert.equal(JSON.stringify(withBank).includes('fingerbankKey0123456789AB'), false);
+  await f.success(f.action('network.detectDeviceTypes'));
+  assert.equal(bankCalls.length, 1);
+  await f.success(f.action('network.fingerbank.remove'));
   fingAvailable = false;
   const withoutFing = (await f.success(f.action('network.detectDeviceTypes'))).data;
   assert.equal(withoutFing.typeScan.fingStatus, 'unavailable');
@@ -526,7 +549,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(removed.fingConfigured, false);
   assert.equal(removed.deviceInventory.devices.find(d => d.mac === MAC_B).type, undefined);
   assert.equal(removed.deviceInventory.devices.find(d => d.mac === ADMIN_MAC).typeSource, 'network');
-  assert.equal(JSON.stringify(types.data.state).includes('192.168.1.60'), false);
+  assert.equal(types.data.state.deviceInventory.devices.some((device) => device.address === '192.168.1.60'), true);
   assert.deepEqual(linked.data.state.deviceInventory.devices.find(d => d.presence === 'offline'),
     { mac: '02:00:00:00:00:99', name: 'Offline fixture', lastSeenAt: null, presence: 'offline' });
   assert.equal(linked.data.state.discovered.some(d => d.mac === '02:00:00:00:00:99'), false);
