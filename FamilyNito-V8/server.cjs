@@ -1140,9 +1140,18 @@ function start(options) {
     }).catch(() => {}).finally(() => { tickPending = false; });
   }, 8000);
   timer.unref();
+  // بعد إعادة تشغيل الكمبيوتر أو انقطاع الشبكة: أعد ربط الراوتر تلقائيًا حتى ينجح.
+  let routerRetryPending = false;
+  const routerRetry = setInterval(() => {
+    if (closing || routerRetryPending || network.ready || !routerService?.configured()) return;
+    routerRetryPending = true;
+    serialize(restoreRouter).catch(() => {}).finally(() => { routerRetryPending = false; });
+  }, options.routerRetryMs ?? 30_000);
+  routerRetry.unref();
   const closed = new Promise((resolve) => server.once('close', resolve)).then(async () => {
     closing = true;
     setupAbort?.abort();
+    clearInterval(routerRetry);
     clearInterval(timer);
     clearInterval(dnsTimer);
     await windowsFilter.close();
