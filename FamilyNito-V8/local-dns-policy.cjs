@@ -19,7 +19,16 @@ const SERVICES = {
   whatsapp: ['whatsapp.com', 'whatsapp.net'],
   snapchat: ['snapchat.com', 'sc-cdn.net', 'snapkit.com', 'snapads.com'],
   youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com'],
+  // برامج VPN الشائعة وخوادم DNS المشفّر التي تُستخدم لتجاوز الفلترة.
+  vpn: ['nordvpn.com', 'nordcdn.com', 'expressvpn.com', 'expressapisv2.net', 'surfshark.com', 'protonvpn.com', 'protonvpn.ch',
+    'windscribe.com', 'hotspotshield.com', 'hsselite.com', 'tunnelbear.com', 'psiphon.ca', 'psiphon3.com', 'hide.me',
+    'cyberghostvpn.com', 'privateinternetaccess.com', 'ipvanish.com', 'vyprvpn.com', 'hola.org', 'holavpn.net', 'urban-vpn.com',
+    'betternet.co', 'turbovpn.com', 'innovativeconnecting.com', 'thundervpn.net', 'vpnsuper.net', 'snapvpn.net', 'x-vpn.com',
+    'browsec.com', 'zenmate.com', 'speedify.com', 'atlasvpn.com', 'purevpn.com', 'strongvpn.com', 'mullvad.net', 'ivpn.net',
+    'privadovpn.com', 'kaspersky-vpn.com', 'cloudflareclient.com', 'warp.plus',
+    'dns.google', 'cloudflare-dns.com', 'one.one.one.one', 'dns.quad9.net', 'doh.opendns.com', 'dns.nextdns.io', 'dns.adguard-dns.com'],
 };
+const VPN_DOMAINS = new Set(SERVICES.vpn);
 
 function validDomain(value) {
   if (typeof value !== 'string' || value.length > 253) return null;
@@ -38,7 +47,7 @@ function sanitizeRules(rows) {
   const rules = rows.map(row => {
     const mac = normalizeMac(row?.mac);
     const domains = row?.domains ?? [];
-    if (!mac || seen.has(mac) || !Array.isArray(row.services) || row.services.length > 3
+    if (!mac || seen.has(mac) || !Array.isArray(row.services) || row.services.length > 4
         || row.services.some(key => typeof key !== 'string' || !Object.hasOwn(SERVICES, key))
         || !Array.isArray(domains) || domains.length > 12) throw invalid();
     const services = [...new Set(row.services)].sort();
@@ -133,7 +142,7 @@ const rulesVersion = rules => createHash('sha256').update(JSON.stringify(rules))
 const networkBinding = ({ address, gateway, prefixLength }) => `${address}/${prefixLength}|${gateway}`;
 
 function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
-  interfaces = os.networkInterfaces, available = process.platform === 'win32' } = {}) {
+  interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {} } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS local_dns_filter (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)');
   const read = db.prepare('SELECT settings FROM local_dns_filter WHERE id=1');
   const save = db.prepare('INSERT INTO local_dns_filter VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings');
@@ -178,10 +187,21 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     dnsSeen.set(mac, { address, at: Date.now() });
     let target = domain;
     while (target.includes('.')) {
-      if (domains.has(target)) return true;
+      if (domains.has(target)) {
+        if (VPN_DOMAINS.has(target)) noteVpn(mac, target);
+        return true;
+      }
       target = target.slice(target.indexOf('.') + 1);
     }
     return false;
+  }
+
+  const vpnNoticed = new Map();
+  function noteVpn(mac, domain) {
+    const now = Date.now();
+    if (now - (vpnNoticed.get(mac) ?? 0) < 30 * 60_000) return;
+    vpnNoticed.set(mac, now);
+    try { onVpnAttempt(mac, domain); } catch { /* Alerts never break DNS answers. */ }
   }
 
   async function stop() {
@@ -281,4 +301,4 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
   } };
 }
 
-module.exports = { createWindowsDnsFilter, sanitizeRules };
+module.exports = { createWindowsDnsFilter, sanitizeRules, SERVICES };
