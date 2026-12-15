@@ -864,3 +864,4 @@ body:not(.mobile-layout) .app-header .brand-mark img, .mobile-layout.night .app-
 .wifi-form{display:grid;gap:12px;max-width:560px;margin-top:12px}
 .wifi-form label{display:grid;gap:6px;font-weight:600}
 .wifi-form .notice-warn{background:#fff6e6;border:1px solid #f6d7a7;color:#8a4b06;border-radius:10px;padding:10px 12px;font-size:.92rem;line-height:1.7}
+.inv-ip{display:inline-block;font:600 .82rem/1.4 ui-monospace,Consolas,monospace;color:#0b6b8a;background:#eaf6fb;border:1px solid #cfe9f3;border-radius:6px;padding:1px 7px;margin:3px 0 2px;width:fit-content}

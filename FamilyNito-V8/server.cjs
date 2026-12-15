@@ -26,6 +26,7 @@ const { DEVICE_TYPES, matchInventoryPeer, onLinkCandidates } = require('./device
 const { detectAdvertisedTypes } = require('./device-dns-sd.cjs');
 const { detectUpnpTypes } = require('./device-upnp.cjs');
 const { readFingTypes, validFingKey } = require('./device-fing.cjs');
+const { readFingerbankTypes, validFingerbankKey } = require('./device-fingerbank.cjs');
 const { createWindowsDnsFilter } = require('./local-dns-policy.cjs');
 
 const ASSETS = {
@@ -51,7 +52,7 @@ const ASSETS = {
 const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
-  'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize',
+  'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
@@ -70,6 +71,7 @@ const ROUTER_TOOL_FILES = new Map([
 ]);
 const ROUTER_CHECKS = new Set(['network.inspect', 'network.verifyRouter', 'network.connectRouter']);
 const FING_KEY_LABEL = 'device-identification:fing-local-api';
+const FINGERBANK_KEY_LABEL = 'device-identification:fingerbank-cloud-api';
 const ROUTER_LOGIN_FAILURES = new Map([
   ['identityMismatch', [409, 'الراوتر لم يؤكد الموديل المحدد. راجع الموديل وعنوان الإدارة.']],
   ['loginFailed', [422, 'لم يقبل الراوتر بيانات الإدارة. تحقق من اسم المستخدم وكلمة مرور الإدارة، ثم أعد المحاولة.']],
@@ -186,6 +188,14 @@ function start(options) {
   const saveFingKey = db.prepare(`INSERT INTO fing_local_api VALUES (1, ?)
     ON CONFLICT(id) DO UPDATE SET encrypted = excluded.encrypted`);
   const removeFingKey = db.prepare('DELETE FROM fing_local_api WHERE id = 1');
+  db.exec('CREATE TABLE IF NOT EXISTS fingerbank_api (id INTEGER PRIMARY KEY CHECK (id = 1), encrypted TEXT NOT NULL)');
+  const findFingerbankKey = db.prepare('SELECT encrypted FROM fingerbank_api WHERE id = 1');
+  const saveFingerbankKey = db.prepare(`INSERT INTO fingerbank_api VALUES (1, ?)
+    ON CONFLICT(id) DO UPDATE SET encrypted = excluded.encrypted`);
+  const removeFingerbankKey = db.prepare('DELETE FROM fingerbank_api WHERE id = 1');
+  const fingerbankCache = new Map();
+  let fingerbankInventory = null;
+  let fingerbankStatus = null;
   const findNotice = db.prepare('SELECT kind,at FROM access_notices WHERE device_id=? AND assignment=?');
   const saveNotice = db.prepare(`INSERT INTO access_notices VALUES (?, ?, ?, ?)
     ON CONFLICT(device_id) DO UPDATE SET assignment=excluded.assignment, kind=excluded.kind, at=excluded.at`);
@@ -276,25 +286,34 @@ function start(options) {
     observe(connection.report, resetInventory);
   }
 
+  function withAddresses(devices) {
+    if (!peerInventory) return devices;
+    const peers = new Map(peerInventory.devices.map((device) => [device.mac, device.address]));
+    return devices.map((device) => (device.presence === 'connected' && peers.get(device.mac)
+      ? { ...device, address: peers.get(device.mac) } : device));
+  }
+
   function applyAdvertisedTypes(devices) {
     if (!peerInventory) return devices;
     const now = Date.now();
     const evidenceFor = (inventory) => inventory?.binding === peerInventory.binding
       && now - inventory.capturedAt < 30 * 60_000 ? inventory.devices : null;
-    const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory);
-    if (!local && !fing) return devices;
+    const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory), bank = evidenceFor(fingerbankInventory);
+    if (!local && !fing && !bank) return devices;
     const peers = new Map(peerInventory.devices.map((device) => [device.mac, device.address]));
     return devices.map((device) => {
       const address = peers.get(device.mac);
       if (!address || device.presence !== 'connected') return device;
       const fingEntry = fing?.get(device.mac);
       const localEntry = local?.get(device.mac);
-      const model = (fingEntry?.address === address && fingEntry.model) || (localEntry?.address === address && localEntry.model) || device.model;
+      const bankEntry = bank?.get(device.mac);
+      const model = (fingEntry?.address === address && fingEntry.model) || (localEntry?.address === address && localEntry.model)
+        || (bankEntry?.address === address && bankEntry.model) || device.model;
       const withModel = model && model !== device.model ? { ...device, model } : device;
       if (device.type && device.typeSource !== 'name') return withModel;
       const announced = local?.get(device.mac);
-      const evidence = announced?.address === address ? announced : fingEntry;
-      if (!evidence?.type || evidence.address !== address) return withModel;
+      const evidence = [announced, fingEntry, bankEntry].find((entry) => entry?.type && entry.address === address);
+      if (!evidence) return withModel;
       return { ...withModel, type: evidence.type, typeSource: evidence.source };
     });
   }
@@ -605,13 +624,14 @@ function start(options) {
       canRecordReview: inventoryCurrent,
       capturedAt: savedInventory.capturedAt,
       reviewedUnseen: savedInventory.reviewedUnseen || [],
-      devices: inventoryCurrent ? applyAdvertisedTypes(savedInventory.devices) : savedInventory.devices
+      devices: inventoryCurrent ? withAddresses(applyAdvertisedTypes(savedInventory.devices)) : savedInventory.devices
         .filter((device) => device.lastSeenAt !== null).map((device) => ({ ...device, presence: 'unknown' })),
     } : null;
     const filterNames = new Map([...(deviceInventory?.devices || []), ...devices]
       .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
     return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
-      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()), fingLink: localSetup ? fingLinkState() : null,
+      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()),
+      fingerbankConfigured: localSetup && Boolean(findFingerbankKey.get()), fingerbankStatus: localSetup ? fingerbankStatus : null, fingLink: localSetup ? fingLinkState() : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
@@ -972,6 +992,16 @@ function start(options) {
         } else removeFingKey.run();
         fingInventory = null;
         fingLink = { status: 'notConfigured', checkedAt: 0 };
+      } else if (action === 'network.fingerbank.save' || action === 'network.fingerbank.remove') {
+        if (!localSetup) throw failure(403, 'اضبط Fingerbank من صفحة المالك على كمبيوتر البيت.');
+        if (action === 'network.fingerbank.save') {
+          const key = typeof fields.apiKey === 'string' ? fields.apiKey.trim() : '';
+          if (!validFingerbankKey(key)) throw failure(400, 'مفتاح Fingerbank أحرف إنجليزية وأرقام فقط (20 إلى 80 خانة).');
+          saveFingerbankKey.run(access.encryptSecret(Buffer.from(key), FINGERBANK_KEY_LABEL));
+        } else removeFingerbankKey.run();
+        fingerbankCache.clear();
+        fingerbankInventory = null;
+        fingerbankStatus = null;
       } else if (action === 'network.fing.stabilize') {
         if (!localSetup) throw failure(403, 'اضبط Fing من صفحة المالك على كمبيوتر البيت.');
         if (process.platform !== 'win32') throw failure(409, 'تثبيت خدمة Fing متاح على ويندوز فقط.');
@@ -1027,12 +1057,42 @@ function start(options) {
               devices: new Map(accepted(reading.devices).map((entry) => [entry.mac, { ...entry, source: 'fing' }])) } : null;
           }
         }
+        const bankConfig = localSetup && scanPeers.length ? findFingerbankKey.get() : null;
+        let fingerbankMatches = 0;
+        if (bankConfig) {
+          const known = presentState(actor).deviceInventory?.devices || [];
+          const typed = new Set(known.filter((device) => device.userType || device.type).map((device) => device.mac));
+          const names = new Map(known.map((device) => [device.mac, device.hostname || device.name]));
+          const now = Date.now();
+          const pending = scanPeers.filter((peer) => !typed.has(peer.mac)
+            && !(now - (fingerbankCache.get(peer.mac)?.at ?? 0) < 7 * 86_400_000))
+            .map((peer) => ({ ...peer, hostname: names.get(peer.mac) }));
+          if (pending.length) {
+            let reading;
+            try {
+              const key = access.decryptSecret(bankConfig.encrypted, FINGERBANK_KEY_LABEL).toString('utf8');
+              reading = await (options.readFingerbankTypes || readFingerbankTypes)(key, pending);
+            } catch { reading = { status: 'unavailable', devices: [] }; }
+            fingerbankStatus = reading.status;
+            const found = new Map(reading.devices.filter((entry) => DEVICE_TYPES.includes(entry.type)).map((entry) => [entry.mac, entry]));
+            for (const peer of pending.slice(0, 25)) {
+              if (reading.status === 'ready' || found.has(peer.mac)) {
+                fingerbankCache.set(peer.mac, { at: now, type: found.get(peer.mac)?.type || null, model: found.get(peer.mac)?.model || null });
+              }
+            }
+          } else fingerbankStatus = fingerbankStatus || 'ready';
+          const entries = scanPeers.filter((peer) => fingerbankCache.get(peer.mac)?.type)
+            .map((peer) => [peer.mac, { mac: peer.mac, address: peer.address, ...fingerbankCache.get(peer.mac), source: 'fingerbank' }]);
+          fingerbankMatches = entries.length;
+          fingerbankInventory = { binding: observedPeers.binding, capturedAt: Date.now(), devices: new Map(entries) };
+        }
         const refreshed = presentState(actor);
         const listed = refreshed.deviceInventory?.devices || refreshed.discovered;
         result = { deviceCount: listed.length, identifiedCount: listed.filter((device) => device.userType || device.type).length,
           typeScan: { at: Date.now(), localSetup, fingAllowed, connected: refreshed.deviceInventory
             ? listed.filter((device) => device.presence === 'connected').length : refreshed.discovered.length,
             routerAddresses: currentPeers.length, eligible: scanPeers.length, dnsMatches, upnpMatches, localMatches,
+            fingerbankStatus: bankConfig ? fingerbankStatus : null, fingerbankMatches,
             fingStatus, fingReadAt, fingMatches: fingReadAt ? listed.filter((device) => !device.userType && device.typeSource === 'fing').length : 0 } };
       } else if (action === 'backup.resume') backup.resume();
       else if (action === 'wifi.events.clear') presence.erase();
