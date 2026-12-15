@@ -566,7 +566,7 @@ function fingSetupView() {
         ${configured ? btn('إزالة مفتاح Fing', 'fing-remove') : ''}</div>
     </form>
     <div class="tools">${btn('تثبيت خدمة Fing', 'fing-stabilize')}<small>مرة واحدة: تجعل Fing يبدأ مع ويندوز ويعيد تشغيل نفسه إذا توقف، حتى لا يتغيّر مفتاحه. يطلب ويندوز موافقتك.</small></div>
-    ${configured ? `<p>مفتاح Fing محفوظ.${state.fingLink?.status === 'ready' ? ' Fing متصل ويعمل ✓' : state.fingLink?.status === 'rejected' ? ' Fing رفض المفتاح — انسخه من Local API واحفظه من جديد.' : FING_REASONS[state.fingLink?.reason] ? ` ${FING_REASONS[state.fingLink.reason].long}` : ''}</p>` : ''}
+    ${configured ? `<p>مفتاح Fing محفوظ.${state.fingLink?.status === 'ready' ? ' Fing متصل ويعمل ✓' : state.fingLink?.status === 'rejected' ? ' Fing رفض المفتاح — انسخه من Local API واحفظه من جديد.' : FING_REASONS[state.fingLink?.reason] ? ` ${FING_REASONS[state.fingLink.reason].long}${state.fingLink.detail ? ` (رمز: <bdi>${esc(state.fingLink.detail)}</bdi>)` : ''}` : ''}</p>` : ''}
   </details>`;
 }
 
