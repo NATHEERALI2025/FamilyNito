@@ -73,7 +73,7 @@ try {
                     } finally { $inputStream.Dispose() }
                 }
             } finally { $legacyArchive.Dispose() }
-            foreach ($helper in 'control.py', 'huawei_b315.py', 'huawei_connector.py', 'familynito_router_check.py', 'familynito_huawei_service.py') {
+            foreach ($helper in 'control.py', 'huawei_b315.py', 'huawei_connector.py', 'familynito_router_check.py', 'familynito_huawei_service.py', 'familynito_wifi.py') {
                 $file = Join-Path $workspace "home-internet-control/$helper"
                 [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($payload, $file, "router-auth/python/$helper")
             }

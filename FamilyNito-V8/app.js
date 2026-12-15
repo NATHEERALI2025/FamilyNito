@@ -952,7 +952,54 @@ function networkView() {
     ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
   const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
   const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
-  return routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + hotspotFilterView(link.windowsFilter);
+  return routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
+}
+
+let wifiInfo = null;
+const WIFI_SECURITY = { wpa2: 'WPA2 (قوية ومتوافقة مع كل الأجهزة)', wpa2wpa3: 'WPA2/WPA3 مختلط (أقوى، مع دعم الأجهزة القديمة)',
+  wpa3: 'WPA3 فقط (الأقوى، قد لا تتصل الأجهزة القديمة)', open: 'مفتوحة بدون حماية', other: 'نوع آخر' };
+
+function wifiSettingsView() {
+  if (!isOwner() || !state.canConfigureFing || !state.network?.ready) return '';
+  if (!wifiInfo) {
+    return card(`<h3>إعدادات الواي فاي</h3><p>اقرأ إعدادات شبكة البيت من الراوتر لتغيير نوع الحماية أو إخفاء الشبكة أو تغيير كلمة المرور.</p>${btn('قراءة إعدادات الواي فاي', 'wifi-read', '', 'primary')}`);
+  }
+  const first = wifiInfo.networks[0] || {};
+  const list = wifiInfo.networks.map((n) => `<li><span dir="auto">${esc(n.ssid || 'شبكة بدون اسم')}</span><small>${esc(WIFI_SECURITY[n.security] || n.security)} · ${n.hidden === null ? 'الظهور غير معروف' : n.hidden ? 'مخفية' : 'ظاهرة'}</small></li>`).join('');
+  const options = wifiInfo.securityModes.map((m) => `<option value="${m}"${m === (wifiInfo.securityModes.includes(first.security) ? first.security : wifiInfo.strongest) ? ' selected' : ''}>${esc(WIFI_SECURITY[m])}${m === wifiInfo.strongest ? ' — الأقوى' : ''}</option>`).join('');
+  return card(`<h3>إعدادات الواي فاي</h3><ul class="capabilities">${list}</ul>
+<form id="wifi-settings-form" class="wifi-form" autocomplete="off">
+<label>نوع الحماية <select name="security">${options}</select></label>
+<label>ظهور الشبكة <select name="hidden"><option value="0"${first.hidden ? '' : ' selected'}>ظاهرة في قائمة الشبكات</option><option value="1"${first.hidden ? ' selected' : ''}>مخفية (تُضاف يدويًا بالاسم)</option></select></label>
+<label>كلمة مرور جديدة للواي فاي (اختياري) <input name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="اتركها فارغة إذا لا تريد تغييرها"></label>
+<label>تأكيد كلمة المرور الجديدة <input name="passwordConfirm" type="password" maxlength="63" autocomplete="new-password"></label>
+<label>كلمة مرور المالك (للتأكيد) <input name="ownerPassword" type="password" required autocomplete="current-password"></label>
+<p class="notice-warn">تنبيه: عند الحفظ يعيد الراوتر تشغيل الواي فاي، فتنقطع كل الأجهزة لحظات. إذا غيّرت كلمة المرور أو أخفيت الشبكة فيجب إعادة توصيل كل جهاز بالبيانات الجديدة، ومنها هذا الكمبيوتر إن كان متصلًا بالواي فاي.</p>
+<div class="tools"><button type="submit" class="primary">تطبيق على الراوتر</button>${btn('إعادة القراءة', 'wifi-read')}</div></form>`);
+}
+
+function wifiSave() {
+  const form = document.getElementById('wifi-settings-form');
+  if (!form || !wifiInfo) return;
+  const data = new FormData(form);
+  const first = wifiInfo.networks[0] || {};
+  const fields = { ownerPassword: String(data.get('ownerPassword') || '') };
+  const security = String(data.get('security') || '');
+  if (security && security !== first.security) fields.security = security;
+  const hidden = data.get('hidden') === '1';
+  if (first.hidden === null || hidden !== first.hidden) fields.hidden = hidden;
+  const password = String(data.get('password') || '');
+  if (password) {
+    if (password.length < 8) return setNotice('كلمة مرور الواي فاي 8 أحرف على الأقل.');
+    if (password !== String(data.get('passwordConfirm') || '')) return setNotice('تأكيد كلمة مرور الواي فاي غير مطابق.');
+    fields.password = password;
+    fields.passwordConfirm = password;
+  }
+  if (!('security' in fields) && !('hidden' in fields) && !('password' in fields)) return setNotice('لم تغيّر أي إعداد.');
+  const parts = [fields.security && `الحماية: ${WIFI_SECURITY[fields.security]}`, 'hidden' in fields && (fields.hidden ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
+    fields.password && 'تغيير كلمة المرور'].filter(Boolean);
+  if (!confirm(`تطبيق على الراوتر: ${parts.join('، ')}؟\nستنقطع الأجهزة لحظات وقد تحتاج لإعادة توصيلها.`)) return;
+  return perform('network.wifi.update', fields, (result) => { wifiInfo = result.wifi; form.reset(); });
 }
 
 function reportsView() {
@@ -1428,6 +1475,8 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'network.wifi.read') return 'قُرئت إعدادات الواي فاي من الراوتر.';
+  if (action === 'network.wifi.update') return 'طبّق الراوتر إعدادات الواي فاي وتأكد البرنامج منها. أعد توصيل الأجهزة إذا غيّرت كلمة المرور أو أخفيت الشبكة.';
   if (result.enforcement?.review) return 'حُفظ التغيير. راجع السياسات واستأنف تنفيذها من الإعدادات.';
   if (action === 'person.remove') return 'حُذف الفرد، ونُقلت أجهزته عند الحاجة، وحُفظ سجل طلبات السماح.';
   if (action === 'security.mfa.confirm') return 'فُعّلت المصادقة بخطوتين. احفظ رموز الاستعادة.';
@@ -2041,6 +2090,8 @@ function handleAction(action, selected) {
     case 'hotspot-rule-remove': return removeHotspotRule(selected);
     case 'hotspot-rule-cancel': hotspotRuleDraft = null; break;
     case 'fing-save': return configureFing();
+    case 'wifi-read': return perform('network.wifi.read', {}, (result) => { wifiInfo = result.wifi; });
+    case 'wifi-save': return wifiSave();
     case 'fing-remove': return configureFing(true);
     case 'report-export': location.assign('/api/report'); return;
     case 'report-clear':
@@ -2120,7 +2171,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('submit', (event) => {
   const actions = { 'router-inspect-form': 'network-inspect', 'router-verify-form': 'network-verify',
-    'fing-setup-form': 'fing-save', 'router-device-review-form': 'router-device-review-save',
+    'fing-setup-form': 'fing-save', 'wifi-settings-form': 'wifi-save', 'router-device-review-form': 'router-device-review-save',
     'hotspot-rule-form': 'hotspot-rule-save' };
   if (!Object.hasOwn(actions, event.target.id)) return;
   event.preventDefault();

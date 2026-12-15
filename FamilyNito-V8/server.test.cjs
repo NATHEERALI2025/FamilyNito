@@ -363,6 +363,14 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   const valid = { action: 'network.connectRouter', address, model, username: 'admin', password: 'router-fixture-only' };
   const fingKey = 'test-local-fing-key';
   const gateway = testGateway();
+  const wifiChanges = [];
+  let wifiNow = { networks: [{ ssid: 'Home', security: 'wpa2', hidden: false }], securityModes: ['wpa2'], strongest: 'wpa2' };
+  gateway.readWifi = async () => wifiNow;
+  gateway.setWifi = async (change) => {
+    wifiChanges.push(change);
+    wifiNow = { ...wifiNow, networks: [{ ...wifiNow.networks[0], hidden: change.hidden ?? wifiNow.networks[0].hidden }] };
+    return wifiNow;
+  };
   const read = gateway.read;
   gateway.read = async () => {
     const report = await read();
@@ -433,6 +441,17 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(linked.data.state.discovered.find(d => d.mac === ADMIN_MAC).canControl, false);
   assert.equal(linked.data.state.deviceInventory.current, true);
   assert.equal(linked.data.state.deviceInventory.canRecordReview, true);
+  assert.equal((await f.success(f.action('network.wifi.read'))).data.wifi.networks[0].ssid, 'Home');
+  assert.equal((await f.action('network.wifi.update', { hidden: true, ownerPassword: 'wrong-owner' })).status, 401);
+  assert.equal((await f.action('network.wifi.update', { password: 'short', passwordConfirm: 'short', ownerPassword: PASSWORD })).data.code, 'invalidWifiPassword');
+  assert.equal((await f.action('network.wifi.update', { password: 'new-wifi-pass', passwordConfirm: 'other-pass', ownerPassword: PASSWORD })).data.code, 'wifiPasswordMismatch');
+  assert.equal((await f.action('network.wifi.update', { ownerPassword: PASSWORD })).data.code, 'noWifiChange');
+  assert.deepEqual(wifiChanges, []);
+  const hidden = await f.success(f.action('network.wifi.update', { hidden: true, password: 'new-wifi-pass', passwordConfirm: 'new-wifi-pass', ownerPassword: PASSWORD }));
+  assert.equal(hidden.data.wifi.networks[0].hidden, true);
+  assert.deepEqual(wifiChanges, [{ hidden: true, password: 'new-wifi-pass' }]);
+  assert.equal(hidden.raw.includes('new-wifi-pass'), false);
+  assert.equal((await f.query('/api/action', { action: 'network.wifi.read' }, f.owner, phone)).status, 403);
   const reviewFields = { mac: MAC_B, binding: linked.data.state.deviceInventory.router, name: 'جهاز الاختبار', type: 'كمبيوتر', decision: 'approved' };
   assert.equal((await f.action('network.deviceReview', { ...reviewFields, binding: 'previous-link' })).status, 409);
   const reviewed = (await f.success(f.action('network.deviceReview', reviewFields))).data.state;

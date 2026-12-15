@@ -1,0 +1,77 @@
+import unittest
+
+from familynito_wifi import WifiSettings, changed_rows, summary, validate
+from huawei_b315 import HuaweiError
+
+
+def row(index, ssid, auth="WPA2-PSK", broadcast="0", guest="0", psk="old-password"):
+    return {"Index": index, "WifiEnable": "1", "WifiSsid": ssid, "WifiBroadcast": broadcast,
+            "WifiAuthmode": auth, "WifiWpaencryptionmodes": "AES", "WifiWpapsk": psk,
+            "wifiisguestnetwork": guest, "WifiMac": "AA", "Extra": "keep"}
+
+
+class FakeWlan:
+    def __init__(self, rows, features=None, accept=True):
+        self.rows, self.features, self.accept, self.posted = rows, features or {}, accept, None
+
+    def multi_basic_settings(self):
+        return {"Ssids": {"Ssid": [dict(r) for r in self.rows]}}
+
+    def wifi_feature_switch(self):
+        return self.features
+
+    def set_multi_basic_settings(self, rows):
+        self.posted = rows
+        if self.accept:
+            self.rows = [dict(r) for r in rows]
+
+
+class FakeRouter:
+    def __init__(self, wlan):
+        self._wlan = wlan
+
+    def wlan(self):
+        return self._wlan
+
+
+class WifiTests(unittest.TestCase):
+    def test_summary_lists_family_networks_and_hides_guest(self):
+        rows = [row("0", "Home"), row("1", "Home-5G"), row("2", "Guest", guest="1")]
+        result = summary(rows, {})
+        self.assertEqual([n["ssid"] for n in result["networks"]], ["Home", "Home-5G"])
+        self.assertEqual(result["securityModes"], ["wpa2"])
+        self.assertIs(result["networks"][0]["hidden"], False)
+        self.assertNotIn("old-password", repr(result))
+
+    def test_wpa3_offered_only_when_supported(self):
+        self.assertEqual(summary([row("0", "Home")], {"wifiwpa3enable": "1"})["strongest"], "wpa3")
+
+    def test_change_keeps_other_fields_and_guest_network(self):
+        rows = [row("0", "Home"), row("2", "Guest", guest="1")]
+        out = changed_rows(rows, {"hidden": True, "password": "new-password-1"})
+        self.assertEqual(out[0]["WifiBroadcast"], "1")
+        self.assertEqual(out[0]["WifiWpapsk"], "new-password-1")
+        self.assertEqual(out[0]["Extra"], "keep")
+        self.assertEqual(out[1], rows[1])
+
+    def test_validation_rejects_short_password_and_unknown_mode(self):
+        with self.assertRaises(ValueError):
+            validate({"password": "short"}, ["wpa2"])
+        with self.assertRaises(ValueError):
+            validate({"security": "wpa3"}, ["wpa2"])
+        with self.assertRaises(ValueError):
+            validate({"ssid": "x"}, ["wpa2"])
+
+    def test_apply_verifies_read_back(self):
+        wlan = FakeWlan([row("0", "Home")])
+        result = WifiSettings(FakeRouter(wlan), sleep=lambda s: None).apply({"hidden": True, "security": "wpa2"})
+        self.assertIs(result["networks"][0]["hidden"], True)
+
+    def test_apply_reports_router_ignoring_change(self):
+        wlan = FakeWlan([row("0", "Home")], accept=False)
+        with self.assertRaises(HuaweiError):
+            WifiSettings(FakeRouter(wlan), sleep=lambda s: None).apply({"hidden": True})
+
+
+if __name__ == "__main__":
+    unittest.main()
