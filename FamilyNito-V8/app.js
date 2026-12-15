@@ -281,6 +281,28 @@ function bulk(target, allLabels = true) {
   return `<div class="tools">${btn(allow,'allow',target,'primary')}${btn(pause,'pause',target,'danger')}</div>`;
 }
 
+function presenceOf(mac) {
+  const row = (state.deviceInventory?.devices || state.discovered || []).find((entry) => entry.mac === mac);
+  if (!state.network?.ready || !state.deviceInventory?.current) return row?.presence === 'connected' ? 'connected' : 'unknown';
+  return row?.presence === 'connected' ? 'connected' : 'offline';
+}
+
+function mobileLinks() {
+  const link = state.network;
+  const filter = link?.windowsFilter;
+  const vpnOn = Boolean(filter?.enabled && filter.rules?.some((rule) => rule.services?.includes('vpn')));
+  const fing = state.fingLink?.status;
+  const chips = [
+    ['الراوتر', link?.ready ? 'on' : link?.configured ? 'warn' : 'off', link?.ready ? 'متصل' : link?.configured ? 'غير متصل' : 'غير مربوط', 7],
+    ['Fing', fing === 'ready' ? 'on' : state.fingConfigured ? 'warn' : 'off', fing === 'ready' ? 'متصل' : state.fingConfigured ? 'غير متصل' : 'غير مربوط', 12],
+    ['Fingerbank', state.fingerbankConfigured ? (state.fingerbankStatus && state.fingerbankStatus !== 'ready' ? 'warn' : 'on') : 'off',
+      state.fingerbankConfigured ? (state.fingerbankStatus && state.fingerbankStatus !== 'ready' ? 'تنبيه' : 'مربوط') : 'غير مربوط', 12],
+    ['حماية VPN', vpnOn && filter?.status === 'ready' ? 'on' : vpnOn ? 'warn' : 'off', vpnOn && filter?.status === 'ready' ? 'مفعّلة' : vpnOn ? 'تنتظر DNS' : 'غير مفعّلة', 4],
+  ];
+  return `<div class="m-links" role="status" aria-label="حالة الربط">${chips.map(([name, cls, label, target]) =>
+    `<button type="button" class="m-link link-${cls}" data-act="mobile-section" data-value="${target}"><i aria-hidden="true"></i><span>${esc(name)}</span><b>${esc(label)}</b></button>`).join('')}</div>`;
+}
+
 function quickOwnerControl() {
   if (!isOwner()) return '';
   const link = state.network;
@@ -291,9 +313,10 @@ function quickOwnerControl() {
     : !link.capabilities?.pause ? 'موصل الراوتر الحالي لا يتيح إيقاف الإنترنت وتشغيله للأجهزة.' : '';
   const banner = unavailable ? `<div class="banner warn-banner quick-banner" role="status"><span aria-hidden="true">⚠</span><p>${esc(unavailable)}</p>${state.backupReview
     ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary') : btn('ربط الشبكات', 'mobile-section', 7, 'primary')}</div>` : '';
+  const apps = `<div class="m-apps"><div><strong>التطبيقات والمواقع</strong><small>حجب واتساب وسناب ويوتيوب وبرامج VPN أو أي موقع لكل جهاز.</small></div>${btn('إدارة الحجب', 'mobile-section', 4, 'primary')}</div>`;
   if (!devices().length) {
-    return `<section class="card quick-control" aria-label="التحكم السريع">${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
-      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div></section>`;
+    return `<section class="card quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
+      <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div>${apps}</section>`;
   }
   const restrictionOf = (d) => {
     const member = person(d.p);
@@ -305,24 +328,33 @@ function quickOwnerControl() {
     const result = checkDeviceState(d);
     const restriction = restrictionOf(d);
     const target = `d${d.id}`;
+    const presence = presenceOf(d.mac);
+    const online = `<span class="m-presence is-${presence}"><i aria-hidden="true"></i>${presence === 'connected' ? 'متصل الآن' : presence === 'offline' ? 'غير متصل' : 'غير معروف'}</span>`;
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
-      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}</div>`;
-    return `<div class="device quick-device"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}</small>${status}</div>${controls}</div>`;
+      : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}${btn('جزئي', 'quick-partial', target)}</div>`;
+    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}</small><div class="m-tags">${online}${status}</div></div>${controls}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
-    .filter((b) => b.list.length);
-  const kid = ({ id, name, adult, list }) => {
+    .filter((b) => b.list.length)
+    .map((b) => ({ ...b, online: b.list.filter((d) => presenceOf(d.mac) === 'connected').length }))
+    .sort((a, b) => (b.online > 0) - (a.online > 0));
+  const kid = ({ id, name, adult, list, online }) => {
     const controllable = !unavailable && id && list.some((d) => !restrictionOf(d));
-    const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('إيقاف الكل', 'pause', id, 'danger')}</div>` : '';
-    return `<section class="kid-block"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3><small>${list.length === 1 ? 'جهاز واحد' : list.length === 2 ? 'جهازان' : `${list.length} أجهزة`}${adult ? ' • بالغ' : ''}</small></div>${actions}</header>
+    const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('قطع كلي', 'pause', id, 'danger')}${btn('حجب جزئي', 'quick-partial', id)}</div>` : '';
+    const badge = online ? `<span class="m-kid-on">متصل • ${online === 1 ? 'جهاز واحد' : online === 2 ? 'جهازان' : `${online} أجهزة`}</span>` : '<span class="m-kid-off">غير متصل</span>';
+    return `<section class="kid-block ${online ? 'is-online' : 'is-offline'}"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3>${badge}<small>الأجهزة المسجّلة: ${list.length}${adult ? ' • بالغ' : ''}</small></div></header>${actions}
       <div class="quick-devices">${list.map(deviceRow).join('')}</div></section>`;
   };
+  const onlineKids = blocks.filter((b) => b.id && b.online).length;
+  const offlineKids = blocks.filter((b) => b.id && !b.online).length;
+  const onlineDevices = devices().filter((d) => presenceOf(d.mac) === 'connected').length;
+  const summary = `<div class="m-summary"><div class="m-tile on"><b>${onlineKids}</b><span>متصلون</span></div><div class="m-tile off"><b>${offlineKids}</b><span>غير متصلين</span></div><div class="m-tile dev"><b>${onlineDevices}</b><span>أجهزة متصلة</span></div></div>`;
   const all = !unavailable && devices().some((d) => !restrictionOf(d))
     ? `<div class="tools quick-all">${btn('تشغيل إنترنت الجميع', 'allow', 'all', 'primary')}${btn('إيقاف إنترنت الجميع', 'pause', 'all', 'danger')}</div>` : '';
-  return `<section class="quick-control" aria-label="التحكم السريع">${banner}${all}${scan ? `<div class="tools">${scan}</div>` : ''}
-    <div class="quick-kids">${blocks.map(kid).join('')}</div></section>`;
+  return `<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${all}
+    <div class="quick-kids">${blocks.map(kid).join('')}</div>${apps}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
 }
 
 function dashboardView() {
@@ -1389,7 +1421,7 @@ function render() {
     if (sections) sections.scrollLeft = sectionsOffset;
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
-  const content = quick ? connectionStrip() + quickOwnerControl()
+  const content = quick ? quickOwnerControl()
     : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${connectionStrip()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
@@ -2000,6 +2032,13 @@ function handleAction(action, selected) {
       if (!isOwner() || !phoneViewport() || !visibleTabs().includes(id)) return;
       ownerMobileView = 'detail';
       tab = id;
+      globalThis.scrollTo?.(0, 0);
+      break;
+    case 'quick-partial':
+      if (!isOwner() || typeof selected !== 'string' || !/^(?:all|[pd][\w-]{1,64})$/u.test(selected)) return;
+      filterScope = selected;
+      if (phoneViewport()) ownerMobileView = 'detail';
+      tab = 4;
       globalThis.scrollTo?.(0, 0);
       break;
     case 'mobile-router-scan':
