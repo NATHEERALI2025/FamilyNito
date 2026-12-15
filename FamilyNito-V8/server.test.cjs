@@ -386,6 +386,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   let configured = false;
   let attempts = 0;
   let fingReads = 0;
+  let stabilized = 0;
   let localReads = 0;
   let fingAvailable = true;
   let closed = false;
@@ -403,6 +404,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   const f = await localServer(t, 0, { gateway: null, routerService, phoneOrigin,
     inventoryInterfaces: () => ({ wifi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
     checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
+    stabilizeFing: async () => { stabilized++; },
     readFingTypes: async (key, peers) => {
       fingReads++;
       assert.equal(key, fingKey);
@@ -481,6 +483,10 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
     fingLink = (await f.state()).fingLink;
   }
   assert.equal(fingLink.status, 'ready');
+  if (process.platform === 'win32') {
+    await f.success(f.action('network.fing.stabilize'));
+    assert.equal(stabilized, 1);
+  } else assert.equal((await f.action('network.fing.stabilize')).status, 409);
   assert.equal(saved.raw.includes(fingKey), false);
   assert.equal(fingReads, 0);
   const phoneOwner = (await f.success(f.query('/api/login', { password: PASSWORD }, '', phone))).cookie;

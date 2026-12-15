@@ -13,7 +13,7 @@ $compiler = Join-Path $framework 'csc.exe'
 $files = @('server.cjs', 'engine.cjs', 'access.cjs', 'gateway.cjs', 'family-communication.cjs', 'device-identification.cjs', 'device-dns-sd.cjs', 'device-upnp.cjs',
     'device-fing.cjs', 'router-catalog.cjs', 'router-discovery.cjs', 'router-auth.cjs', 'router-service.cjs',
     'local-dns-policy.cjs', 'local-dns-filter.cjs', 'Read-LocalFilterPeers.ps1',
-    'index.html', 'app.js', 'styles.css', 'logo.png', 'logo-dark.png', 'login.html', 'login.js', 'Start-FamilyNito.cmd',
+    'index.html', 'app.js', 'styles.css', 'logo.png', 'logo-dark.png', 'Fing-Stable.ps1', 'login.html', 'login.js', 'Start-FamilyNito.cmd',
     'README-AR.txt', 'TEST-RESULTS.txt', 'Algorithms.md', 'design-tokens.json', 'remote-access.cjs', 'phone-setup.cjs',
     'push.cjs', 'sw.js', 'manifest.webmanifest', 'mobile-install.js', 'app-icon-192.png', 'app-icon-512.png',
     'Enable-PhoneAccess.cmd', 'Enable-PhoneAccess.ps1',
