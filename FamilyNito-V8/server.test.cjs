@@ -1235,3 +1235,22 @@ test('V8 Chrome creates the owner, opens all 13 desktop sections, and controls a
       fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
     }
   });
+
+test('a saved router link is restored automatically after the router or network comes back', async (t) => {
+  const gateway = testGateway();
+  let attempts = 0;
+  const routerService = {
+    configured: () => true,
+    connect: async () => { throw new Error('unused'); },
+    restore: async () => {
+      attempts++;
+      if (attempts < 3) throw Object.assign(new Error('offline'), { code: 'unavailable' });
+      return { gateway, report: await gateway.read(), localAddress: '192.168.1.2' };
+    },
+    close: async () => {},
+  };
+  const f = await localServer(t, 0, { gateway: null, routerService, routerRetryMs: 30 });
+  for (let i = 0; i < 100 && !(await f.state()).network.ready; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((await f.state()).network.ready, true);
+  assert.equal(attempts, 3);
+});
