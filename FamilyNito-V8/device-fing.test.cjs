@@ -114,7 +114,10 @@ test('Fing validates keys and handles auth, malformed data, redirects and oversi
   ];
   for (const [status, expected, fields] of failures) {
     const fixture = transport({ status, ...fields });
-    assert.deepEqual(await readFingTypes(KEY, peers, fixture.options), { status: expected, devices: [] });
+    const { reason, ...reading } = await readFingTypes(KEY, peers, fixture.options);
+    assert.deepEqual(reading, { status: expected, devices: [] });
+    assert.equal(reason === undefined || /^[a-z0-9]{1,16}$/u.test(reason), true);
+    assert.equal(String(reason).includes(KEY), false);
     assert.equal(fixture.calls.length, 1);
     assert.equal(fixture.closed, true);
   }
@@ -124,9 +127,9 @@ test('the Fing deadline covers a response that has started sending its body', as
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const fixture = transport({ body: '{"devices":[', incomplete: true });
   const result = readFingTypes(KEY, peers, fixture.options);
-  t.mock.timers.tick(1999);
+  t.mock.timers.tick(7999);
   assert.equal(fixture.closed, false);
   t.mock.timers.tick(1);
   assert.equal(fixture.closed, true);
-  assert.deepEqual(await result, { status: 'unavailable', devices: [] });
+  assert.deepEqual(await result, { status: 'unavailable', devices: [], reason: 'timeout' });
 });
