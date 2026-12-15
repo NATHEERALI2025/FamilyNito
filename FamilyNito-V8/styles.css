@@ -894,3 +894,21 @@ body:not(.mobile-layout) .app-header .brand-mark img, .mobile-layout.night .app-
 .m-apps strong{display:block}.m-apps small{color:#5b6b7b;font-size:.8rem}
 .mobile-layout .quick-group-actions{margin:8px 0}
 .mobile-layout .quick-group-actions > button{flex:1 1 90px}
+
+/* مستويات الجوال: المستوى ثم القسم */
+.m-scope{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 0 8px;scrollbar-width:none}
+.m-scope button{flex:none;border-radius:999px;padding:6px 14px;font-weight:700;background:#fff;border:1px solid #d8e0e8;color:#28405a}
+.m-scope button.active{background:#10354f;color:#fff;border-color:#10354f}
+.m-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#e8eef3;border-radius:12px;padding:4px;margin:0 0 10px}
+.m-tabs button{border:0;background:transparent;border-radius:9px;padding:8px 4px;font-weight:700;color:#4a5d70}
+.m-tabs button.active{background:#fff;color:#0b6b5f;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.m-title{font-size:1rem;margin:4px 0 8px}
+.m-apps-list{display:grid;gap:8px}
+.m-app{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e2e8ee;border-radius:12px;padding:10px 12px}
+.m-app span{font-weight:700;flex:1}
+.m-app b{font-size:.8rem;padding:2px 9px;border-radius:999px;background:#eef2f6;color:#5b6b7b}
+.m-app.is-blocked b{background:#fde2e2;color:#a51d1d}.m-app.is-some b{background:#fde7c4;color:#9a4a07}.m-app.is-open b{background:#e3f6ee;color:#0b7a55}
+.m-app button{min-width:64px;padding:6px 10px}
+.m-note{background:#fffaf0;border:1px solid #f3d48e;border-radius:12px;padding:12px}
+.m-note p{margin:4px 0 8px}
+.m-hint{display:block;color:#7a5b20;margin-top:8px}

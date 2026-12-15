@@ -37,6 +37,7 @@ let mfaSetup = null;
 let recoveryCodes = [];
 let portalOnline = true;
 let pushBusy = false;
+let mScope = 'all', mTab = 'net';
 let scheduleScope = 'all', dashScope = 'all', manageScope = 'all', filterScope = 'all', mobileScope = 'all';
 let quickScope = 'all';
 let manageView = 'list', scheduleView = 'allow', mobilePage = 'control', mobilePane = 'devices', mobileDevice = 0;
@@ -287,6 +288,53 @@ function presenceOf(mac) {
   return row?.presence === 'connected' ? 'connected' : 'offline';
 }
 
+function inventoryAddress(mac) {
+  return (state.deviceInventory?.devices || []).find((entry) => entry.mac === mac)?.address || '';
+}
+
+const M_APPS = [['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['vpn', 'برامج VPN']];
+
+function mobileAppsPanel(list, scopeName) {
+  const filter = state.network?.windowsFilter;
+  if (!filter?.canConfigure || !filter.enabled) {
+    return `<div class="m-note"><strong>حجب التطبيقات يحتاج تشغيل فلترة DNS</strong><p>شغّلها مرة واحدة من كمبيوتر البيت، ثم تتحكم بالتطبيقات من هنا.</p>${btn('إعداد الفلترة', 'mobile-section', 7, 'primary')}</div>`;
+  }
+  const eligible = new Set([...(filter.devices || []).map((d) => d.mac), ...(filter.rules || []).map((r) => r.mac)]);
+  const targets = list.filter((d) => eligible.has(d.mac));
+  const ruleOf = (mac) => (filter.rules || []).find((r) => r.mac === mac);
+  const rows = M_APPS.map(([key, label]) => {
+    const blocked = targets.filter((d) => ruleOf(d.mac)?.services.includes(key)).length;
+    const state = !targets.length ? 'off' : blocked === targets.length ? 'blocked' : blocked ? 'some' : 'open';
+    const text = { blocked: 'محجوب', some: `محجوب على ${blocked}`, open: 'مسموح', off: '—' }[state];
+    return `<div class="m-app is-${state}"><span>${esc(label)}</span><b>${esc(text)}</b>${targets.length ? btn(state === 'blocked' ? 'سماح' : 'حجب', 'm-app', key, state === 'blocked' ? 'primary' : 'danger') : ''}</div>`;
+  }).join('');
+  const missing = list.length - targets.length;
+  return `<h3 class="m-title">تطبيقات ${esc(scopeName)}</h3><div class="m-apps-list">${rows}</div>
+    ${missing ? `<small class="m-hint">${esc(missing)} من الأجهزة لم تظهر بعد على فلترة DNS، فلا يُطبّق عليها الحجب حتى تتصل.</small>` : ''}
+    <div class="tools">${btn('حجب موقع أو تطبيق آخر', 'mobile-section', 7)}</div>`;
+}
+
+function mobileAppToggle(service) {
+  const filter = state.network?.windowsFilter;
+  if (!isOwner() || !filter?.canConfigure || !M_APPS.some(([key]) => key === service)) return;
+  const list = mScope === 'all' ? devices() : devices().filter((d) => `p${d.p}` === mScope);
+  const eligible = new Set([...(filter.devices || []).map((d) => d.mac), ...(filter.rules || []).map((r) => r.mac)]);
+  const targets = list.filter((d) => eligible.has(d.mac)).map((d) => d.mac);
+  if (!targets.length) return setNotice('لا أجهزة ظاهرة على فلترة DNS لهذا المستوى بعد.');
+  const rules = (filter.rules || []).map((r) => ({ mac: r.mac, services: [...r.services], domains: [...(r.domains || [])] }));
+  const blockAll = !targets.every((mac) => rules.find((r) => r.mac === mac)?.services.includes(service));
+  for (const mac of targets) {
+    let rule = rules.find((r) => r.mac === mac);
+    if (blockAll) {
+      if (!rule) { rule = { mac, services: [], domains: [] }; rules.push(rule); }
+      if (!rule.services.includes(service)) rule.services.push(service);
+    } else if (rule) rule.services = rule.services.filter((item) => item !== service);
+  }
+  const next = rules.filter((r) => r.services.length || r.domains.length);
+  if (next.length > 16) return setNotice('وصلت الحد الأعلى (16 جهازًا في فلترة DNS).');
+  return writeHotspotRules(filter, next);
+}
+
 function mobileLinks() {
   const link = state.network;
   const filter = link?.windowsFilter;
@@ -324,7 +372,7 @@ function quickOwnerControl() {
       : d.verified === false ? 'التحكم غير متاح حتى يؤكّد الراوتر هوية الجهاز'
       : member?.adult && !member.consentedAt ? 'بانتظار موافقة البالغ' : '';
   };
-  const deviceRow = (d) => {
+  const deviceRow = (d, showOwner = false) => {
     const result = checkDeviceState(d);
     const restriction = restrictionOf(d);
     const target = `d${d.id}`;
@@ -333,7 +381,7 @@ function quickOwnerControl() {
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
       : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}${btn('جزئي', 'quick-partial', target)}</div>`;
-    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}</small><div class="m-tags">${online}${status}</div></div>${controls}</div>`;
+    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}${showOwner && person(d.p) ? ` • ${esc(person(d.p).n)}` : ''}${mTab === 'devices' && inventoryAddress(d.mac) ? ` • <bdi dir="ltr">${esc(inventoryAddress(d.mac))}</bdi>` : ''}</small><div class="m-tags">${online}${status}</div></div>${controls}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
@@ -345,7 +393,7 @@ function quickOwnerControl() {
     const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('قطع كلي', 'pause', id, 'danger')}${btn('حجب جزئي', 'quick-partial', id)}</div>` : '';
     const badge = online ? `<span class="m-kid-on">متصل • ${online === 1 ? 'جهاز واحد' : online === 2 ? 'جهازان' : `${online} أجهزة`}</span>` : '<span class="m-kid-off">غير متصل</span>';
     return `<section class="kid-block ${online ? 'is-online' : 'is-offline'}"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3>${badge}<small>الأجهزة المسجّلة: ${list.length}${adult ? ' • بالغ' : ''}</small></div></header>${actions}
-      <div class="quick-devices">${list.map(deviceRow).join('')}</div></section>`;
+      <div class="quick-devices">${list.map((d) => deviceRow(d)).join('')}</div></section>`;
   };
   const onlineKids = blocks.filter((b) => b.id && b.online).length;
   const offlineKids = blocks.filter((b) => b.id && !b.online).length;
@@ -353,8 +401,24 @@ function quickOwnerControl() {
   const summary = `<div class="m-summary"><div class="m-tile on"><b>${onlineKids}</b><span>متصلون</span></div><div class="m-tile off"><b>${offlineKids}</b><span>غير متصلين</span></div><div class="m-tile dev"><b>${onlineDevices}</b><span>أجهزة متصلة</span></div></div>`;
   const all = !unavailable && devices().some((d) => !restrictionOf(d))
     ? `<div class="tools quick-all">${btn('تشغيل إنترنت الجميع', 'allow', 'all', 'primary')}${btn('إيقاف إنترنت الجميع', 'pause', 'all', 'danger')}</div>` : '';
-  return `<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${all}
-    <div class="quick-kids">${blocks.map(kid).join('')}</div>${apps}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
+  if (mScope !== 'all' && !blocks.some((b) => b.id === mScope)) mScope = 'all';
+  const chosen = mScope === 'all' ? blocks : blocks.filter((b) => b.id === mScope);
+  const scoped = mScope === 'all' ? devices() : chosen.flatMap((b) => b.list);
+  const scopeName = mScope === 'all' ? 'جميع الأبناء' : chosen[0]?.name || '';
+  const scopes = `<div class="m-scope" role="tablist" aria-label="المستوى">${btn('الجميع', 'm-scope', 'all', mScope === 'all' ? 'active' : '')}${blocks.filter((b) => b.id)
+    .map((b) => btn(`${b.online ? '● ' : ''}${b.name}`, 'm-scope', b.id, mScope === b.id ? 'active' : '')).join('')}</div>`;
+  const tabs = `<div class="m-tabs" role="tablist">${[['net', 'الإنترنت'], ['apps', 'التطبيقات'], ['devices', 'الأجهزة']]
+    .map(([key, label]) => btn(label, 'm-tab', key, mTab === key ? 'active' : '')).join('')}</div>`;
+  let body;
+  if (mTab === 'apps') body = mobileAppsPanel(scoped, scopeName);
+  else if (mTab === 'devices') {
+    const rows = [...scoped].sort((a, b) => (presenceOf(b.mac) === 'connected') - (presenceOf(a.mac) === 'connected'));
+    body = `<h3 class="m-title">أجهزة ${esc(scopeName)} (${rows.length})</h3><section class="kid-block m-dev-list"><div class="quick-devices">${rows.map((d) => deviceRow(d, mScope === 'all')).join('') || empty('لا أجهزة.')}</div></section>`;
+  } else {
+    const allBar = mScope === 'all' ? all : '';
+    body = `${allBar}<div class="quick-kids">${chosen.map(kid).join('')}</div>`;
+  }
+  return `<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${scopes}${tabs}${body}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
 }
 
 function dashboardView() {
@@ -2034,8 +2098,16 @@ function handleAction(action, selected) {
       tab = id;
       globalThis.scrollTo?.(0, 0);
       break;
+    case 'm-scope':
+      if (typeof selected === 'string' && /^(?:all|p[\w-]{1,64})$/u.test(selected)) mScope = selected;
+      break;
+    case 'm-tab':
+      if (['net', 'apps', 'devices'].includes(selected)) mTab = selected;
+      break;
+    case 'm-app': return mobileAppToggle(selected);
     case 'quick-partial':
       if (!isOwner() || typeof selected !== 'string' || !/^(?:all|[pd][\w-]{1,64})$/u.test(selected)) return;
+      if (phoneViewport() && /^(?:all|p)/u.test(selected)) { mScope = selected; mTab = 'apps'; break; }
       filterScope = selected;
       if (phoneViewport()) ownerMobileView = 'detail';
       tab = 4;
