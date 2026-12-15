@@ -314,7 +314,8 @@ function start(options) {
       })().then((reading) => {
         const status = ['ready', 'rejected'].includes(reading?.status) ? reading.status : 'unavailable';
         fingLink = { status, checkedAt: Date.now(),
-          ...(status === 'unavailable' && /^[a-z0-9]{1,16}$/u.test(reading?.reason || '') ? { reason: reading.reason } : {}) };
+          ...(status === 'unavailable' && /^[a-z0-9]{1,16}$/u.test(reading?.reason || '') ? { reason: reading.reason } : {}),
+          ...(status === 'unavailable' && /^[a-z0-9]{1,24}$/u.test(reading?.detail || '') ? { detail: reading.detail } : {}) };
       }, () => { fingLink = { status: 'unavailable', checkedAt: Date.now(), reason: 'key' }; }).finally(() => { fingProbe = null; });
     }
     return fingLink.checkedAt ? fingLink : { status: 'checking', checkedAt: 0 };

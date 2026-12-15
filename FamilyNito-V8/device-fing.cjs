@@ -78,19 +78,20 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
     let req;
     let done = false;
     const deadline = setTimeout(() => finish('unavailable', [], 'timeout'), TIMEOUT_MS);
-    function finish(status, devices = [], reason) {
+    function finish(status, devices = [], reason, detail) {
       if (done) return;
       done = true;
       clearTimeout(deadline);
       req?.destroy();
-      resolve(reason ? { status, devices, reason } : { status, devices });
+      const code = typeof detail === 'string' ? detail.toLowerCase().replace(/[^a-z0-9]/gu, '').slice(0, 24) : '';
+      resolve(reason ? { status, devices, reason, ...(code ? { detail: code } : {}) } : { status, devices });
     }
     try {
       req = requestFactory(url, {
-        method: 'GET', agent: false, maxHeaderSize: 8192,
+        method: 'GET', agent: false, maxHeaderSize: 8192, insecureHTTPParser: true,
         headers: { Accept: 'application/json', Connection: 'close' },
       }, (res) => {
-        res.on('error', () => finish('unavailable'));
+        res.on('error', (error) => finish('unavailable', [], 'connection', error?.code));
         if (done) return res.destroy();
         if (!['127.0.0.1', '::ffff:127.0.0.1'].includes(res.socket?.remoteAddress)) return finish('unavailable', [], 'address');
         if (res.statusCode === 401 || res.statusCode === 403) return finish('rejected');
@@ -111,7 +112,7 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
           if (size > MAX_BYTES) return finish('unavailable', [], 'size');
           chunks.push(chunk);
         });
-        res.once('aborted', () => finish('unavailable'));
+        res.once('aborted', () => finish('unavailable', [], 'connection', 'aborted'));
         res.once('end', () => {
           if (done) return;
           try {
@@ -121,7 +122,7 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
           finish('unavailable', [], 'format');
         });
       });
-      req.on('error', () => finish('unavailable', [], 'connection'));
+      req.on('error', (error) => finish('unavailable', [], 'connection', error?.code));
       req.end();
     } catch { finish('unavailable'); }
   });
