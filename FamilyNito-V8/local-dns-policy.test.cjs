@@ -86,5 +86,9 @@ test('VPN attempts are blocked and reported once per device every 30 minutes', a
   assert.equal(listener.shouldBlock('192.168.1.11', 'www.surfshark.com'), true);
   assert.equal(listener.shouldBlock('192.168.1.11', 'example.com'), false);
   assert.deepEqual(alerts, [[FIRST, 'expressvpn.com']]);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'v16.tiktokcdn.com'), false);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'www.tiktok.com.'), false);
+  const usage = filter.report(true).usage[FIRST];
+  assert.deepEqual(usage.map(({ service, count, blocked }) => [service, count, blocked]), [['vpn', 2, 2], ['tiktok', 2, 0]]);
   await filter.close();
 });

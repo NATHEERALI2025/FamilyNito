@@ -81,7 +81,7 @@ const ROUTER_LOGIN_FAILURES = new Map([
 const DELEGATE_ENROLLMENT = '/api/delegate/enrollment';
 const PUSH = new Set(['push.subscribe', 'push.unsubscribe']);
 const CONTENT_CHANGES = new Set(['rule.save', 'rule.remove', 'settings.update']);
-const EFFECTS = new Set([...SHARED, 'schedule.save', 'schedule.remove', 'mode.set', 'device.add',
+const EFFECTS = new Set([...SHARED, 'person.quota', 'quota.extra', 'schedule.save', 'schedule.remove', 'mode.set', 'device.add',
   'device.assign', 'person.remove', 'person.consent', 'network.refresh', 'backup.resume', ...CONTENT_CHANGES]);
 const TRANSPORT_FAILURES = new Set(['gatewayTimeout', 'gatewayUnavailable', 'gatewayAuth']);
 const LINK_FAILURE_STATUS = {
@@ -184,7 +184,34 @@ function start(options) {
       const device = engine.state().devices.find((entry) => entry.mac === mac);
       const label = device?.n ? `«${device.n}»` : 'جهاز محجوب';
       dispatch('owner', 'vpn', `حاول ${label} الوصول إلى برنامج VPN أو DNS مشفّر لتجاوز الحجب، ومنعه FamilyNito.`);
+      const person = device?.p;
+      if (person) dailyNotes.vpn.set(person, (dailyNotes.vpn.get(person) ?? 0) + 1);
     } });
+  // تنبيهات الحصة اليومية والتقرير المسائي (مرة واحدة في اليوم).
+  const dailyNotes = { day: null, quota: new Set(), reported: false, vpn: new Map() };
+  const reportHour = options.reportHour ?? 21;
+  function familyAlerts(now = Date.now()) {
+    const model = engine.state(now);
+    const zone = model.settings.timezone;
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
+    if (dailyNotes.day !== day) Object.assign(dailyNotes, { day, quota: new Set(), reported: false, vpn: new Map() });
+    for (const person of model.people) {
+      const usage = model.usage?.[person.id];
+      if (!usage?.quota || dailyNotes.quota.has(person.id) || usage.minutes < usage.quota + usage.extra) continue;
+      dailyNotes.quota.add(person.id);
+      dispatch('owner', 'quota', `انتهت حصة «${person.n}» اليومية وفُصل الإنترنت عن أجهزته. يمكنك إضافة 30 دقيقة من FamilyNito.`);
+    }
+    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+    if (!dailyNotes.reported && hour >= reportHour) {
+      dailyNotes.reported = true;
+      const lines = model.people.filter((person) => !person.adult || person.consentedAt).map((person) => {
+        const minutes = model.usage?.[person.id]?.minutes ?? 0;
+        const vpn = dailyNotes.vpn.get(person.id) ?? 0;
+        return `${person.n}: ${Math.floor(minutes / 60)}س ${minutes % 60}د${vpn ? `، محاولات VPN ${vpn}` : ''}`;
+      });
+      if (lines.length) dispatch('owner', 'report', `تقرير اليوم — ${lines.slice(0, 8).join(' • ')}`);
+    }
+  }
   let notifications = new Notifications(db, mobileUrl || initialHome?.origin.origin, options.pushProvider);
   db.exec(`CREATE TABLE IF NOT EXISTS access_notices (
     device_id INTEGER PRIMARY KEY, assignment INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL);
@@ -270,12 +297,24 @@ function start(options) {
         devices: report.devices.filter((device) => device.presence === 'connected' && device.inventoryAddress)
           .map(({ mac, inventoryAddress }) => ({ mac, address: inventoryAddress })) };
     }
+    const saved = engine.state().deviceInventory;
+    const known = new Set(saved && saved.router === inventoryRouter ? saved.devices.map((d) => d.mac) : []);
     engine.observe(report.devices.map((d) => ({
       mac: d.mac, name: d.name, paused: d.currentPaused, explicitPaused: d.explicitPaused, canControl: d.canControl,
       connected: d.known, router, presence: d.presence, hostname: d.hostname, typeHint: d.typeHint,
       typeHints: d.typeHints, modelHints: d.modelHints, osHints: d.osHints,
     })), Date.now(), { router: inventoryRouter, capturedAt: report.inventoryCapturedAt, reset: resetInventory });
+    // تنبيه الجهاز الجديد: جهاز متصل لم يظهر من قبل على هذا الراوتر.
+    if (inventoryRouter && report.inventoryCapturedAt && known.size && !resetInventory) {
+      const fresh = report.devices.filter((d) => d.presence === 'connected' && !known.has(d.mac) && !alertedDevices.has(d.mac));
+      for (const device of fresh) alertedDevices.add(device.mac);
+      if (fresh.length) {
+        const names = fresh.slice(0, 3).map((d) => `«${String(d.hostname || d.name || d.mac).slice(0, 40)}»`).join('، ');
+        dispatch('owner', 'device', `جهاز جديد على شبكة البيت: ${names}${fresh.length > 3 ? ` و${fresh.length - 3} غيرها` : ''}. افتح FamilyNito لتسجيله لأحد الأبناء أو حجبه.`);
+      }
+    }
   }
+  const alertedDevices = new Set();
 
   function activateRouter(connection, resetInventory = false) {
     gateway = connection.gateway;
@@ -404,6 +443,7 @@ function start(options) {
   }
 
   function dispatch(account, topic, message) {
+    options.onNotify?.(account, topic, message);
     const delivery = notifications.send(account, topic, message).catch(() => {});
     deliveries.add(delivery);
     delivery.finally(() => deliveries.delete(delivery));
@@ -904,6 +944,15 @@ function start(options) {
             if (fields.password !== fields.passwordConfirm) throw failure(400, 'تأكيد كلمة مرور الواي فاي غير مطابق.', 'wifiPasswordMismatch');
             change.password = fields.password;
           }
+          const guest = {};
+          if (typeof fields.guestEnabled === 'boolean') guest.enabled = fields.guestEnabled;
+          if (typeof fields.guestPassword === 'string' && fields.guestPassword) {
+            if (!/^[\x20-\x7e]{8,63}$/.test(fields.guestPassword)) {
+              throw failure(400, 'كلمة مرور شبكة الضيوف من 8 إلى 63 حرفًا إنجليزيًا أو رقمًا أو رمزًا.', 'invalidWifiPassword');
+            }
+            guest.password = fields.guestPassword;
+          }
+          if (Object.keys(guest).length) change.guest = guest;
           if (!Object.keys(change).length) throw failure(400, 'لم تختر أي تغيير.', 'noWifiChange');
           wifi = await gateway.setWifi(change);
         }
@@ -1225,6 +1274,7 @@ function start(options) {
     serialize(async () => {
       communication.expire();
       await reconcile();
+      try { familyAlerts(); } catch { /* التنبيهات لا تُوقف التحكم */ }
     }).catch(() => {}).finally(() => { tickPending = false; });
   }, 8000);
   timer.unref();

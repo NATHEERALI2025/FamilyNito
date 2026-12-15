@@ -43,6 +43,24 @@ class WifiTests(unittest.TestCase):
         self.assertIs(result["networks"][0]["hidden"], False)
         self.assertNotIn("old-password", repr(result))
 
+    def test_guest_network_toggle_and_password_touch_only_guest_rows(self):
+        rows = [row("0", "Home"), row("2", "Guest", guest="1", auth="OPEN")]
+        rows[1]["WifiEnable"] = "0"
+        self.assertEqual(summary(rows, {})["guest"], {"supported": True, "enabled": False, "ssid": "Guest", "security": "open"})
+        out = changed_rows(rows, {"guest": {"enabled": True, "password": "guest-pass-9"}})
+        self.assertEqual(out[0], rows[0])
+        self.assertEqual(out[1]["WifiEnable"], "1")
+        self.assertEqual(out[1]["WifiWpapsk"], "guest-pass-9")
+        self.assertEqual(out[1]["WifiAuthmode"], "WPA2-PSK")
+        with self.assertRaises(ValueError):
+            validate({"guest": {"enabled": "yes"}}, ["wpa2"])
+        wlan = FakeWlan(rows)
+        result = WifiSettings(FakeRouter(wlan), sleep=lambda _: None).apply({"guest": {"enabled": True}})
+        self.assertIs(result["guest"]["enabled"], True)
+        self.assertEqual(summary([row("0", "Home")], {})["guest"], {"supported": False})
+        with self.assertRaises(HuaweiError):
+            WifiSettings(FakeRouter(FakeWlan([row("0", "Home")])), sleep=lambda _: None).apply({"guest": {"enabled": True}})
+
     def test_wpa3_offered_only_when_supported(self):
         self.assertEqual(summary([row("0", "Home")], {"wifiwpa3enable": "1"})["strongest"], "wpa3")
 

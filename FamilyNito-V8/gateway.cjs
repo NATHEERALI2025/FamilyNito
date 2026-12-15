@@ -417,7 +417,9 @@ function createGateway(config) {
             hidden: typeof n?.hidden === 'boolean' ? n.hidden : null,
         })) : [];
         if (!networks.length || !modes.length) throw new GatewayError('wifiFormat', 'صيغة إعدادات الواي فاي غير مدعومة.', 502);
-        return { networks, securityModes: modes, strongest: modes.includes(wifi.strongest) ? wifi.strongest : modes.at(-1) };
+        const guest = wifi.guest?.supported === true ? { supported: true, enabled: wifi.guest.enabled === true,
+            ssid: typeof wifi.guest.ssid === 'string' ? wifi.guest.ssid.slice(0, 64) : '' } : { supported: false };
+        return { networks, securityModes: modes, strongest: modes.includes(wifi.strongest) ? wifi.strongest : modes.at(-1), guest };
     }
     async function readWifi() {
         if (!options.local) throw new GatewayError('wifiUnsupported', 'إعدادات الواي فاي متاحة مع الراوتر المربوط مباشرة فقط.', 409);

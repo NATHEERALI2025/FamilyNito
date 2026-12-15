@@ -19,7 +19,7 @@ const cats = ['Snapchat','TikTok','Instagram','YouTube','Netflix','Roblox','Face
 const domainSettings = new Set(['educationDomains','entertainmentDomains','essentialDomains']);
 const routerSourceHosts = new Set(['consumer.huawei.com', 'www.ghtelcom.com', 'openwrt.org']);
 const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380']]);
-const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['vpn', 'برامج VPN وتجاوز الحجب']]);
+const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['tiktok', 'تيك توك'], ['instagram', 'إنستغرام'], ['facebook', 'فيسبوك وماسنجر'], ['x', 'إكس (تويتر)'], ['telegram', 'تيليجرام'], ['discord', 'ديسكورد'], ['roblox', 'روبلوكس'], ['fortnite', 'فورتنايت'], ['pubg', 'ببجي'], ['netflix', 'نتفليكس'], ['vpn', 'برامج VPN وتجاوز الحجب']]);
 let state = null;
 let tab = 0;
 let ownerMobileView = 'quick';
@@ -292,7 +292,7 @@ function inventoryAddress(mac) {
   return (state.deviceInventory?.devices || []).find((entry) => entry.mac === mac)?.address || '';
 }
 
-const M_APPS = [['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['vpn', 'برامج VPN']];
+const M_APPS = [...hotspotServices];
 
 function mobileAppsPanel(list, scopeName) {
   const filter = state.network?.windowsFilter;
@@ -302,11 +302,16 @@ function mobileAppsPanel(list, scopeName) {
   const eligible = new Set([...(filter.devices || []).map((d) => d.mac), ...(filter.rules || []).map((r) => r.mac)]);
   const targets = list.filter((d) => eligible.has(d.mac));
   const ruleOf = (mac) => (filter.rules || []).find((r) => r.mac === mac);
-  const rows = M_APPS.map(([key, label]) => {
+  // الخدمات المستخدمة اليوم (من طلبات DNS) تظهر أولًا مع عدد مرات الاستخدام.
+  const used = new Map();
+  for (const d of list) for (const row of filter.usage?.[d.mac] || []) used.set(row.service, (used.get(row.service) || 0) + row.count);
+  const ordered = [...M_APPS].sort(([a], [b]) => (used.get(b) || 0) - (used.get(a) || 0));
+  const rows = ordered.map(([key, label]) => {
     const blocked = targets.filter((d) => ruleOf(d.mac)?.services.includes(key)).length;
     const state = !targets.length ? 'off' : blocked === targets.length ? 'blocked' : blocked ? 'some' : 'open';
     const text = { blocked: 'محجوب', some: `محجوب على ${blocked}`, open: 'مسموح', off: '—' }[state];
-    return `<div class="m-app is-${state}"><span>${esc(label)}</span><b>${esc(text)}</b>${targets.length ? btn(state === 'blocked' ? 'سماح' : 'حجب', 'm-app', key, state === 'blocked' ? 'primary' : 'danger') : ''}</div>`;
+    const seen = used.get(key) ? `<small class="m-used">استُخدم اليوم • ${used.get(key)} طلب</small>` : '';
+    return `<div class="m-app is-${state}${used.get(key) ? ' is-used' : ''}"><span>${esc(label)}${seen}</span><b>${esc(text)}</b>${targets.length ? btn(state === 'blocked' ? 'سماح' : 'حجب', 'm-app', key, state === 'blocked' ? 'primary' : 'danger') : ''}</div>`;
   }).join('');
   const missing = list.length - targets.length;
   return `<h3 class="m-title">تطبيقات ${esc(scopeName)}</h3><div class="m-apps-list">${rows}</div>
@@ -351,6 +356,34 @@ function mobileLinks() {
     `<button type="button" class="m-link link-${cls}" data-act="mobile-section" data-value="${target}"><i aria-hidden="true"></i><span>${esc(name)}</span><b>${esc(label)}</b></button>`).join('')}</div>`;
 }
 
+
+// الحصة اليومية ووضع النوم: أدوات بسيطة لكل ابن.
+const QUOTA_CHOICES = [[0, 'بدون حصة'], [60, 'ساعة'], [120, 'ساعتان'], [180, '3 ساعات'], [240, '4 ساعات'], [360, '6 ساعات']];
+const SLEEP = { from: '22:00', to: '06:00' };
+function hoursText(minutes) {
+  const h = Math.floor(minutes / 60), m = Math.round(minutes % 60);
+  return h ? `${h}س${m ? ` ${m}د` : ''}` : `${m}د`;
+}
+function sleepSchedule(personId) {
+  return (state.schedules || []).find((s) => s.t === `p${personId}` && s.kind === 'block' && s.day === 'كل يوم' && s.from === SLEEP.from && s.to === SLEEP.to);
+}
+function quotaControls(personId) {
+  if (!isOwner()) return '';
+  const usage = state.usage?.[personId] || { minutes: 0, quota: 0, extra: 0 };
+  const limit = usage.quota + usage.extra;
+  const used = Math.min(usage.minutes, limit || usage.minutes);
+  const over = usage.quota && usage.minutes >= limit;
+  const bar = usage.quota ? `<div class="m-quota-bar${over ? ' is-over' : ''}"><i style="width:${Math.min(100, Math.round((used / limit) * 100))}%"></i></div>` : '';
+  const select = `<label class="m-quota-pick">الحصة اليومية <select data-quota="${esc(personId)}">${QUOTA_CHOICES.map(([value, label]) =>
+    `<option value="${value}"${Number(usage.quota) === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  const sleep = sleepSchedule(personId);
+  const sleepBtn = sleep ? btn('إلغاء وضع النوم', 'sleep-off', sleep.id) : btn('🌙 وضع النوم 10م–6ص', 'sleep-on', personId);
+  const text = usage.quota
+    ? `استخدم اليوم ${hoursText(usage.minutes)} من ${hoursText(limit)}${over ? ' — انتهت الحصة' : ''}`
+    : `استخدم اليوم ${hoursText(usage.minutes)}`;
+  return `<div class="m-quota"><small>${esc(text)}</small>${bar}<div class="tools">${select}${usage.quota ? btn('+30 دقيقة', 'quota-extra', personId, over ? 'primary' : '') : ''}${sleepBtn}</div></div>`;
+}
+
 function quickOwnerControl() {
   if (!isOwner()) return '';
   const link = state.network;
@@ -392,7 +425,7 @@ function quickOwnerControl() {
     const controllable = !unavailable && id && list.some((d) => !restrictionOf(d));
     const actions = controllable ? `<div class="tools quick-group-actions">${btn('تشغيل الكل', 'allow', id, 'primary')}${btn('قطع كلي', 'pause', id, 'danger')}${btn('حجب جزئي', 'quick-partial', id)}</div>` : '';
     const badge = online ? `<span class="m-kid-on">متصل • ${online === 1 ? 'جهاز واحد' : online === 2 ? 'جهازان' : `${online} أجهزة`}</span>` : '<span class="m-kid-off">غير متصل</span>';
-    return `<section class="kid-block ${online ? 'is-online' : 'is-offline'}"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3>${badge}<small>الأجهزة المسجّلة: ${list.length}${adult ? ' • بالغ' : ''}</small></div></header>${actions}
+    return `<section class="kid-block ${online ? 'is-online' : 'is-offline'}"><header><span class="kid-avatar" aria-hidden="true">${esc(String(name).trim().slice(0, 1) || '؟')}</span><div><h3>${esc(name)}</h3>${badge}<small>الأجهزة المسجّلة: ${list.length}${adult ? ' • بالغ' : ''}</small></div></header>${actions}${id ? quotaControls(id.slice(1)) : ''}
       <div class="quick-devices">${list.map((d) => deviceRow(d)).join('')}</div></section>`;
   };
   const onlineKids = blocks.filter((b) => b.id && b.online).length;
@@ -436,7 +469,7 @@ function familyView() {
     const transfer = assigned.length ? `<label>نقل الأجهزة عند حذف ${esc(p.n)} <select id="delete-person-${esc(p.id)}">
       ${option('', 'اختر الفرد الجديد', '')}${alternatives.map((candidate) => option(candidate.id,candidate.n)).join('')}</select></label>` : '';
     const remove = isOwner() ? `<div class="tools">${transfer}${btn('حذف الفرد','person-remove',p.id,'danger')}</div>` : '';
-    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
+    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${quotaControls(p.id)}${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
   }).join('') || card(empty('لا أفراد مسجلون.'));
 }
 
@@ -1114,6 +1147,11 @@ function wifiSettingsView() {
 <label>ظهور الشبكة <select name="hidden"><option value="0"${first.hidden ? '' : ' selected'}>ظاهرة في قائمة الشبكات</option><option value="1"${first.hidden ? ' selected' : ''}>مخفية (تُضاف يدويًا بالاسم)</option></select></label>
 <label>كلمة مرور جديدة للواي فاي (اختياري) <input name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="اتركها فارغة إذا لا تريد تغييرها"></label>
 <label>تأكيد كلمة المرور الجديدة <input name="passwordConfirm" type="password" maxlength="63" autocomplete="new-password"></label>
+${wifiInfo.guest?.supported ? `<fieldset class="wifi-guest"><legend>شبكة الضيوف${wifiInfo.guest.ssid ? ` <bdi dir="auto">(${esc(wifiInfo.guest.ssid)})</bdi>` : ''}</legend>
+<label>الحالة <select name="guestEnabled"><option value="0"${wifiInfo.guest.enabled ? '' : ' selected'}>متوقفة</option><option value="1"${wifiInfo.guest.enabled ? ' selected' : ''}>شغّالة للضيوف</option></select></label>
+<label>كلمة مرور الضيوف (اختياري) <input name="guestPassword" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="اتركها فارغة إذا لا تريد تغييرها"></label>
+<small>شبكة الضيوف منفصلة عن أجهزة البيت؛ أعطها للزوار بدل كلمة مرور الشبكة الرئيسية.</small></fieldset>`
+  : '<p class="m-hint">شبكة الضيوف غير ظاهرة في إعدادات هذا الراوتر.</p>'}
 <label>كلمة مرور المالك (للتأكيد) <input name="ownerPassword" type="password" required autocomplete="current-password"></label>
 <p class="notice-warn">تنبيه: عند الحفظ يعيد الراوتر تشغيل الواي فاي، فتنقطع كل الأجهزة لحظات. إذا غيّرت كلمة المرور أو أخفيت الشبكة فيجب إعادة توصيل كل جهاز بالبيانات الجديدة، ومنها هذا الكمبيوتر إن كان متصلًا بالواي فاي.</p>
 <div class="tools"><button type="submit" class="primary">تطبيق على الراوتر</button>${btn('إعادة القراءة', 'wifi-read')}</div></form>`);
@@ -1136,9 +1174,19 @@ function wifiSave() {
     fields.password = password;
     fields.passwordConfirm = password;
   }
-  if (!('security' in fields) && !('hidden' in fields) && !('password' in fields)) return setNotice('لم تغيّر أي إعداد.');
+  if (wifiInfo.guest?.supported) {
+    const guestOn = data.get('guestEnabled') === '1';
+    if (guestOn !== wifiInfo.guest.enabled) fields.guestEnabled = guestOn;
+    const guestPassword = String(data.get('guestPassword') || '');
+    if (guestPassword) {
+      if (guestPassword.length < 8) return setNotice('كلمة مرور الضيوف 8 أحرف على الأقل.');
+      fields.guestPassword = guestPassword;
+    }
+  }
+  if (!['security', 'hidden', 'password', 'guestEnabled', 'guestPassword'].some((key) => key in fields)) return setNotice('لم تغيّر أي إعداد.');
   const parts = [fields.security && `الحماية: ${WIFI_SECURITY[fields.security]}`, 'hidden' in fields && (fields.hidden ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
-    fields.password && 'تغيير كلمة المرور'].filter(Boolean);
+    fields.password && 'تغيير كلمة المرور', 'guestEnabled' in fields && (fields.guestEnabled ? 'تشغيل شبكة الضيوف' : 'إيقاف شبكة الضيوف'),
+    fields.guestPassword && 'تغيير كلمة مرور الضيوف'].filter(Boolean);
   if (!confirm(`تطبيق على الراوتر: ${parts.join('، ')}؟\nستنقطع الأجهزة لحظات وقد تحتاج لإعادة توصيلها.`)) return;
   return perform('network.wifi.update', fields, (result) => { wifiInfo = result.wifi; form.reset(); });
 }
@@ -1662,6 +1710,9 @@ function actionMessage(action, fields, result) {
     if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
     return '';
   }
+  if (action === 'person.quota') return fields.minutes ? `حُفظت الحصة اليومية: ${hoursText(fields.minutes)}. يُفصل الإنترنت تلقائيًا عند انتهائها.` : 'أُلغيت الحصة اليومية.';
+  if (action === 'quota.extra') return 'أُضيفت 30 دقيقة لحصة اليوم.';
+  if (action === 'schedule.save' && fields.from === SLEEP.from && fields.to === SLEEP.to && fields.kind === 'block') return 'فُعّل وضع النوم: يُفصل الإنترنت يوميًا من 10 مساءً حتى 6 صباحًا.';
   if (action === 'push.subscribe') return 'فُعّلت إشعارات FamilyNito على هذا المتصفح.';
   if (action === 'push.unsubscribe') return 'أُوقفت إشعارات FamilyNito على هذا المتصفح.';
   if (action === 'chat.send' || action === 'chat.urgent') return result.deliveredToServer ? 'استلمت خدمة فاميلي نيتو الرسالة.' : 'تعذر تأكيد استلام الرسالة.';
@@ -2105,6 +2156,15 @@ function handleAction(action, selected) {
       if (['net', 'apps', 'devices'].includes(selected)) mTab = selected;
       break;
     case 'm-app': return mobileAppToggle(selected);
+    case 'quota-extra':
+      if (!isOwner()) return;
+      return perform('quota.extra', { id, minutes: 30 });
+    case 'sleep-on':
+      if (!isOwner()) return;
+      return perform('schedule.save', { target: `p${id}`, day: 'كل يوم', from: SLEEP.from, to: SLEEP.to, kind: 'block' });
+    case 'sleep-off':
+      if (!isOwner()) return;
+      return perform('schedule.remove', { id });
     case 'quick-partial':
       if (!isOwner() || typeof selected !== 'string' || !/^(?:all|[pd][\w-]{1,64})$/u.test(selected)) return;
       if (phoneViewport() && /^(?:all|p)/u.test(selected)) { mScope = selected; mTab = 'apps'; break; }
@@ -2362,6 +2422,10 @@ document.addEventListener('change', (event) => {
     hotspotRuleDraft.services = control.checked
       ? [...new Set([...hotspotRuleDraft.services, service])]
       : hotspotRuleDraft.services.filter((item) => item !== service);
+    return;
+  }
+  if (control.dataset.quota) {
+    perform('person.quota', { id: Number(control.dataset.quota), minutes: Number(control.value) });
     return;
   }
   if (control.id === 'router-inventory-kind') {
