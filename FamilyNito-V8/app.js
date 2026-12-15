@@ -138,6 +138,11 @@ function deviceLook(type, ...names) {
   }[kind] || 'unknown';
 }
 
+// عنوان MAC «خاص» (عشوائي): البت الثاني من أول خانة = 1 (الخانة الثانية 2 أو 6 أو A أو E).
+function privateMac(mac) {
+  return typeof mac === 'string' && /^[0-9a-f][26ae][:-]/iu.test(mac);
+}
+
 function inventoryModel(mac) {
   return (state.deviceInventory?.devices || []).find((device) => device.mac === mac)?.model || '';
 }
@@ -468,7 +473,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
     const unknown = !routerDeviceCategory(device, memberDevice);
-    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}${privateMac(device.mac) ? `<span class="inv-private" title="هذا الجهاز يستخدم «عنوان Wi-Fi خاص» عشوائيًا؛ قد يتغيّر ولا يكشف نوعه. أطفئه لشبكة البيت من إعدادات الجوال، أو افتح رابط FamilyNito منه واضغط «تعرّف على هذا الجهاز».">عنوان خاص</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
       <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
@@ -599,11 +604,21 @@ function fingSetupView() {
   </details>`;
 }
 
+function privateMacNotice(list) {
+  const hidden = (list || []).filter((device) => device.presence === 'connected' && privateMac(device.mac) && !device.userType && !device.type);
+  if (!hidden.length) return '';
+  return `<div class="notice-private"><strong>${esc(hidden.length)} جهاز متصل يستخدم «عنوان Wi-Fi خاص»</strong>
+    <p>غالبًا جوالات. هذا العنوان عشوائي فلا يكشف نوع الجهاز، وقد يتغيّر فيُفلت من الحجب. لكل جوال من جوالات العائلة اختر واحدًا:</p>
+    <ul><li><b>آيفون:</b> الإعدادات ← Wi-Fi ← (i) بجانب شبكة البيت ← أطفئ «عنوان Wi-Fi خاص».</li>
+    <li><b>أندرويد:</b> الإعدادات ← Wi-Fi ← شبكة البيت ← الخصوصية ← «استخدام عنوان MAC الجهاز».</li>
+    <li>أو افتح رابط FamilyNito من الجوال وهو على واي فاي البيت واضغط «تعرّف على هذا الجهاز».</li></ul></div>`;
+}
+
 function routerDeviceResults() {
   const discovered = state.discovered || [];
   const assigned = new Map(devices().map((device) => [device.mac, device]));
   const summary = routerTypeScanSummary();
-  if (state.deviceInventory) return summary + routerInventoryResults(state.deviceInventory, assigned, discovered);
+  if (state.deviceInventory) return summary + privateMacNotice(state.deviceInventory.devices) + routerInventoryResults(state.deviceInventory, assigned, discovered);
   if (!state.network?.ready) return summary + empty(state.network?.configured
     ? 'بانتظار قراءة الراوتر. ستظهر الأجهزة تلقائيًا عند اكتمال الاتصال.' : 'اربط الراوتر لعرض الأجهزة المتصلة.');
   const query = inventorySearch.trim().toLowerCase();
