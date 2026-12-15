@@ -70,3 +70,21 @@ test('a per-device DNS rule survives restart without following its prior IP to a
     db.close();
   }
 });
+
+test('VPN attempts are blocked and reported once per device every 30 minutes', async () => {
+  const db = new DatabaseSync(':memory:');
+  const alerts = [];
+  let listener;
+  const filter = createWindowsDnsFilter(db, { available: true, onVpnAttempt: (mac, domain) => alerts.push([mac, domain]),
+    interfaces: () => ({ WiFi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address: '192.168.1.2', gateway: '192.168.1.1', prefixLength: 24,
+      devices: [{ mac: FIRST, address: '192.168.1.11' }] }),
+    openListener: async (options) => { listener = options; return { async close() {} }; } });
+  await filter.refresh();
+  await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [{ mac: FIRST, services: ['vpn'], domains: [] }] }, true);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'api.expressvpn.com'), true);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'www.surfshark.com'), true);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'example.com'), false);
+  assert.deepEqual(alerts, [[FIRST, 'expressvpn.com']]);
+  await filter.close();
+});

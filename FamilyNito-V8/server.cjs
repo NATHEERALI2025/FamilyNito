@@ -179,7 +179,12 @@ function start(options) {
   const communication = new FamilyCommunication(db, storageKey);
   const backup = new FamilyBackup(db, engine, communication);
   const presence = new WifiPresence(db, options.presenceOptions);
-  const windowsFilter = createWindowsDnsFilter(db, options.windowsFilter || { available: false });
+  const windowsFilter = createWindowsDnsFilter(db, { ...(options.windowsFilter || { available: false }),
+    onVpnAttempt: (mac) => {
+      const device = engine.state().devices.find((entry) => entry.mac === mac);
+      const label = device?.n ? `«${device.n}»` : 'جهاز محجوب';
+      dispatch('owner', 'vpn', `حاول ${label} الوصول إلى برنامج VPN أو DNS مشفّر لتجاوز الحجب، ومنعه FamilyNito.`);
+    } });
   let notifications = new Notifications(db, mobileUrl || initialHome?.origin.origin, options.pushProvider);
   db.exec(`CREATE TABLE IF NOT EXISTS access_notices (
     device_id INTEGER PRIMARY KEY, assignment INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL);

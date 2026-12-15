@@ -41,6 +41,13 @@ test('LAN DNS configuration is private to the owner and available beside router 
   assert.equal(filter.shouldBlock('192.168.1.11', 'web.whatsapp.com'), false);
   assert.equal((await f.action('network.configureWindowsFilter', fields)).status, 409);
   assert.equal(f.gateway.changed.length, 0);
+  const vpnState = (await f.success(f.action('network.refreshWindowsFilter'))).data.state;
+  const vpnFields = { enabled: true, rulesVersion: vpnState.network.windowsFilter.rulesVersion,
+    rules: [{ mac: MAC_A, services: ['snapchat', 'vpn'], domains: [] }] };
+  await f.success(f.action('network.configureWindowsFilter', vpnFields));
+  assert.equal(filter.shouldBlock('192.168.1.11', 'api.nordvpn.com'), true);
+  assert.equal(filter.shouldBlock('192.168.1.11', 'dns.google'), true);
+  assert.equal(filter.shouldBlock('192.168.1.12', 'api.nordvpn.com'), false);
 });
 
 test('home access accepts only IPv4 peers in the configured private subnet', () => {
