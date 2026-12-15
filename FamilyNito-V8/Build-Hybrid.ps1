@@ -31,7 +31,7 @@ try {
     Start-Process -FilePath $output
     Start-Sleep -Seconds 8
     $desktop = [Environment]::GetFolderPath('Desktop')
-    foreach ($old in 'FamilyNito-Start.cmd', 'تثبيت فاميلي نيتو.vbs', 'فاميلي نيتو.lnk') {
+    foreach ($old in 'FamilyNito-Start.cmd', 'تثبيت فاميلي نيتو.vbs', 'فاميلي نيتو.lnk', 'تثبيت Fing.cmd') {
         $path = Join-Path $desktop $old
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }

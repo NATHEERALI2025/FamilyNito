@@ -51,7 +51,7 @@ const ASSETS = {
 const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
-  'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove',
+  'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
@@ -88,6 +88,21 @@ const LINK_FAILURE_STATUS = {
   gatewayUnavailable: 'موصل الراوتر غير متصل. تحقق من تشغيله على كمبيوتر البيت.',
   gatewayUnsupported: 'استجاب عنوان الربط، لكن FamilyNito لم يتحقق من وجود موصل تشغيل مدعوم.',
 };
+
+
+// يشغّل أداة تثبيت خدمة Fing بصلاحية المسؤول؛ يظهر لصاحب الكمبيوتر طلب موافقة ويندوز.
+function stabilizeFing() {
+  const script = path.join(__dirname, 'Fing-Stable.ps1');
+  if (!fs.existsSync(script)) return Promise.reject(Object.assign(new Error('أداة تثبيت Fing غير موجودة في هذه النسخة.'), { status: 500 }));
+  const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const command = `Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${script.replace(/'/g, "''")}"'`;
+  return new Promise((resolve, reject) => {
+    const child = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, stdio: 'ignore' });
+    child.once('error', () => reject(Object.assign(new Error('تعذر تشغيل أداة تثبيت Fing.'), { status: 500 })));
+    child.once('exit', (code) => (code === 0 ? resolve()
+      : reject(Object.assign(new Error('لم تُمنح صلاحية المسؤول. اضغط «نعم» في رسالة ويندوز.'), { status: 409 }))));
+  });
+}
 
 function allowed(actor, action) {
   if (PUSH.has(action)) return actor.role === 'owner' || actor.role === 'child';
@@ -955,6 +970,13 @@ function start(options) {
           saveFingKey.run(access.encryptSecret(Buffer.from(key), FING_KEY_LABEL));
         } else removeFingKey.run();
         fingInventory = null;
+        fingLink = { status: 'notConfigured', checkedAt: 0 };
+      } else if (action === 'network.fing.stabilize') {
+        if (!localSetup) throw failure(403, 'اضبط Fing من صفحة المالك على كمبيوتر البيت.');
+        if (process.platform !== 'win32') throw failure(409, 'تثبيت خدمة Fing متاح على ويندوز فقط.');
+        try { await (options.stabilizeFing || stabilizeFing)(); } catch (error) {
+          throw failure(error.status || 500, error.message || 'تعذر تشغيل أداة تثبيت Fing.', 'fingStabilizeFailed');
+        }
         fingLink = { status: 'notConfigured', checkedAt: 0 };
       } else if (action === 'network.detectDeviceTypes') {
         if (!network.ready) throw failure(409, 'اربط الراوتر أو حدّث الاتصال قبل فحص الأنواع.');

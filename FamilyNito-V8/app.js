@@ -565,6 +565,7 @@ function fingSetupView() {
       <div class="tools"><button type="submit" class="primary">${configured ? 'تحديث مفتاح Fing' : 'حفظ مفتاح Fing'}</button>
         ${configured ? btn('إزالة مفتاح Fing', 'fing-remove') : ''}</div>
     </form>
+    <div class="tools">${btn('تثبيت خدمة Fing', 'fing-stabilize')}<small>مرة واحدة: تجعل Fing يبدأ مع ويندوز ويعيد تشغيل نفسه إذا توقف، حتى لا يتغيّر مفتاحه. يطلب ويندوز موافقتك.</small></div>
     ${configured ? `<p>مفتاح Fing محفوظ.${state.fingLink?.status === 'ready' ? ' Fing متصل ويعمل ✓' : state.fingLink?.status === 'rejected' ? ' Fing رفض المفتاح — انسخه من Local API واحفظه من جديد.' : FING_REASONS[state.fingLink?.reason] ? ` ${FING_REASONS[state.fingLink.reason].long}` : ''}</p>` : ''}
   </details>`;
 }
@@ -1484,6 +1485,7 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'network.fing.stabilize') return 'ظهرت رسالة ويندوز على الكمبيوتر: اضغط «نعم»، وستظهر رسالة «تم» عند الانتهاء.';
   if (action === 'network.wifi.read') return 'قُرئت إعدادات الواي فاي من الراوتر.';
   if (action === 'network.wifi.update') return 'طبّق الراوتر إعدادات الواي فاي وتأكد البرنامج منها. أعد توصيل الأجهزة إذا غيّرت كلمة المرور أو أخفيت الشبكة.';
   if (result.enforcement?.review) return 'حُفظ التغيير. راجع السياسات واستأنف تنفيذها من الإعدادات.';
@@ -2099,6 +2101,7 @@ function handleAction(action, selected) {
     case 'hotspot-rule-remove': return removeHotspotRule(selected);
     case 'hotspot-rule-cancel': hotspotRuleDraft = null; break;
     case 'fing-save': return configureFing();
+    case 'fing-stabilize': return perform('network.fing.stabilize', {});
     case 'wifi-read': return perform('network.wifi.read', {}, (result) => { wifiInfo = result.wifi; });
     case 'wifi-save': return wifiSave();
     case 'fing-remove': return configureFing(true);
