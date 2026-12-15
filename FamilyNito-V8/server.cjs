@@ -297,8 +297,10 @@ function start(options) {
         const key = access.decryptSecret(configuration.encrypted, FING_KEY_LABEL).toString('utf8');
         return (options.checkFing || ((value) => readFingTypes(value, [])))(key);
       })().then((reading) => {
-        fingLink = { status: ['ready', 'rejected'].includes(reading?.status) ? reading.status : 'unavailable', checkedAt: Date.now() };
-      }, () => { fingLink = { status: 'unavailable', checkedAt: Date.now() }; }).finally(() => { fingProbe = null; });
+        const status = ['ready', 'rejected'].includes(reading?.status) ? reading.status : 'unavailable';
+        fingLink = { status, checkedAt: Date.now(),
+          ...(status === 'unavailable' && /^[a-z0-9]{1,16}$/u.test(reading?.reason || '') ? { reason: reading.reason } : {}) };
+      }, () => { fingLink = { status: 'unavailable', checkedAt: Date.now(), reason: 'key' }; }).finally(() => { fingProbe = null; });
     }
     return fingLink.checkedAt ? fingLink : { status: 'checking', checkedAt: 0 };
   }

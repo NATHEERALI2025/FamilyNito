@@ -6,7 +6,7 @@ const { detectedType, modelName } = require('./device-identification.cjs');
 const { normalizeMac } = require('./gateway.cjs');
 
 const FING_DEVICES = 'http://127.0.0.1:49090/1/devices';
-const TIMEOUT_MS = 2000;
+const TIMEOUT_MS = 8000;
 const MAX_BYTES = 1024 * 1024;
 const MAX_DEVICES = 4096;
 const CATEGORIES = new Map([
@@ -77,13 +77,13 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
   return new Promise((resolve) => {
     let req;
     let done = false;
-    const deadline = setTimeout(() => finish('unavailable'), TIMEOUT_MS);
-    function finish(status, devices = []) {
+    const deadline = setTimeout(() => finish('unavailable', [], 'timeout'), TIMEOUT_MS);
+    function finish(status, devices = [], reason) {
       if (done) return;
       done = true;
       clearTimeout(deadline);
       req?.destroy();
-      resolve({ status, devices });
+      resolve(reason ? { status, devices, reason } : { status, devices });
     }
     try {
       req = requestFactory(url, {
@@ -92,14 +92,15 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
       }, (res) => {
         res.on('error', () => finish('unavailable'));
         if (done) return res.destroy();
-        if (res.socket?.remoteAddress !== '127.0.0.1') return finish('unavailable');
+        if (!['127.0.0.1', '::ffff:127.0.0.1'].includes(res.socket?.remoteAddress)) return finish('unavailable', [], 'address');
         if (res.statusCode === 401 || res.statusCode === 403) return finish('rejected');
         const mime = res.headers['content-type'];
         const length = res.headers['content-length'];
         const encoding = res.headers['content-encoding'];
-        if (res.statusCode !== 200 || typeof mime !== 'string' || !/^application\/json(?:\s*;|$)/iu.test(mime)
+        if (res.statusCode !== 200) return finish('unavailable', [], `http${res.statusCode}`);
+        if ((typeof mime === 'string' && !/^(?:application\/json|text\/(?:plain|json))(?:\s*;|$)/iu.test(mime))
           || (encoding && !/^identity$/iu.test(encoding)) || (length && (!/^\d{1,8}$/u.test(length) || Number(length) > MAX_BYTES))) {
-          return finish('unavailable');
+          return finish('unavailable', [], 'format');
         }
 
         let size = 0;
@@ -107,7 +108,7 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
         res.on('data', (chunk) => {
           if (done) return;
           size += chunk.length;
-          if (size > MAX_BYTES) return finish('unavailable');
+          if (size > MAX_BYTES) return finish('unavailable', [], 'size');
           chunks.push(chunk);
         });
         res.once('aborted', () => finish('unavailable'));
@@ -117,10 +118,10 @@ function readFingTypes(apiKey, peers, { requestFactory = request } = {}) {
             const { devices } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)));
             if (Array.isArray(devices) && devices.length <= MAX_DEVICES) return finish('ready', matchDevices(devices, peers));
           } catch { /* Treat invalid payloads as unavailable. */ }
-          finish('unavailable');
+          finish('unavailable', [], 'format');
         });
       });
-      req.on('error', () => finish('unavailable'));
+      req.on('error', () => finish('unavailable', [], 'connection'));
       req.end();
     } catch { finish('unavailable'); }
   });

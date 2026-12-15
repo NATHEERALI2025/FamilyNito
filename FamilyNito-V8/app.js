@@ -565,7 +565,7 @@ function fingSetupView() {
       <div class="tools"><button type="submit" class="primary">${configured ? 'تحديث مفتاح Fing' : 'حفظ مفتاح Fing'}</button>
         ${configured ? btn('إزالة مفتاح Fing', 'fing-remove') : ''}</div>
     </form>
-    ${configured ? '<p>مفتاح Fing محفوظ.</p>' : ''}
+    ${configured ? `<p>مفتاح Fing محفوظ.${state.fingLink?.status === 'ready' ? ' Fing متصل ويعمل ✓' : state.fingLink?.status === 'rejected' ? ' Fing رفض المفتاح — انسخه من Local API واحفظه من جديد.' : FING_REASONS[state.fingLink?.reason] ? ` ${FING_REASONS[state.fingLink.reason].long}` : ''}</p>` : ''}
   </details>`;
 }
 
@@ -1280,17 +1280,26 @@ function mobileSaveNotice(saving) {
     <div class="install-actions">${btn('تثبيت التطبيق', 'save-page', '', 'primary')}${btn('لاحقًا', 'dismiss-save')}</div>`, 'تثبيت التطبيق');
 }
 
+const FING_REASONS = {
+  connection: { short: 'فعّل Local API', long: 'لا يرد Fing على المنفذ 49090. فعّل Local API من إعدادات Fing (Agent Settings).' },
+  timeout: { short: 'لا يرد', long: 'Fing لم يرد خلال 8 ثوانٍ. أعد تشغيل Fing ثم انتظر دقيقة.' },
+  format: { short: 'رد غير متوقع', long: 'رد Fing بصيغة غير متوقعة. حدّث Fing إلى آخر إصدار.' },
+  key: { short: 'احفظ المفتاح', long: 'تعذرت قراءة المفتاح المحفوظ. الصق مفتاح Fing واحفظه من جديد.' },
+  address: { short: 'عنوان غير محلي', long: 'رد على المنفذ برنامج غير Fing على هذا الكمبيوتر.' },
+};
+
 function connectionStrip() {
   const link = state?.network;
   if (!link || !isOwner()) return '';
   const model = link.router?.model || link.name || 'الراوتر';
   const router = link.ready ? ['on', 'متصل'] : link.configured ? ['warn', 'غير متصل'] : ['off', 'غير مربوط'];
   const fingState = state.fingLink?.status || (state.fingConfigured ? 'checking' : 'notConfigured');
-  const fing = { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
+  let fing = { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
     unavailable: ['warn', 'غير متصل — شغّل Fing'], notConfigured: ['off', 'غير مربوط'] }[fingState] || ['off', 'غير مؤكد'];
   const go = phoneViewport() ? 'mobile-section' : 'tab';
   const pill = (name, [cls, label], target, title) => `<button type="button" class="link-pill link-${cls}" data-act="${go}" data-value="${target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
   const showFing = state.canConfigureFing || state.fingConfigured;
+  if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}</div>`;
 }
 
