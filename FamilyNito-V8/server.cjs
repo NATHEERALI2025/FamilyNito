@@ -52,7 +52,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.a
   'wifi.events.clear', 'settings.update',
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove',
-  'network.configureWindowsFilter', 'network.refreshWindowsFilter',
+  'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -839,6 +839,32 @@ function start(options) {
         if (action === 'network.configureWindowsFilter') await windowsFilter.configure(fields, localSetup);
         else await windowsFilter.refresh();
         return send(res, 200, { state: presentState(actor) });
+      }
+      if (action === 'network.wifi.read' || action === 'network.wifi.update') {
+        if (!localSetup) throw failure(403, 'افتح FamilyNito على كمبيوتر البيت لإعدادات الواي فاي.');
+        if (!network.ready) throw failure(409, 'اربط الراوتر أولاً من الربط والشبكات.', 'routerNotReady');
+        let wifi;
+        if (action === 'network.wifi.read') wifi = await gateway.readWifi();
+        else {
+          checkRate(requester);
+          if (typeof fields.ownerPassword !== 'string' || !fields.ownerPassword) {
+            throw failure(400, 'أدخل كلمة مرور المالك لتأكيد تغيير الواي فاي.', 'ownerPasswordRequired');
+          }
+          access.verifyPassword(fields.ownerPassword);
+          const change = {};
+          if (typeof fields.hidden === 'boolean') change.hidden = fields.hidden;
+          if (typeof fields.security === 'string' && fields.security) change.security = fields.security;
+          if (typeof fields.password === 'string' && fields.password) {
+            if (!/^[\x20-\x7e]{8,63}$/.test(fields.password)) {
+              throw failure(400, 'كلمة مرور الواي فاي من 8 إلى 63 حرفًا إنجليزيًا أو رقمًا أو رمزًا.', 'invalidWifiPassword');
+            }
+            if (fields.password !== fields.passwordConfirm) throw failure(400, 'تأكيد كلمة مرور الواي فاي غير مطابق.', 'wifiPasswordMismatch');
+            change.password = fields.password;
+          }
+          if (!Object.keys(change).length) throw failure(400, 'لم تختر أي تغيير.', 'noWifiChange');
+          wifi = await gateway.setWifi(change);
+        }
+        return send(res, 200, { wifi, state: presentState(actor) });
       }
       if (ROUTER_CHECKS.has(action)) {
         if (!localSetup) throw failure(403, 'افتح FamilyNito على كمبيوتر البيت لفحص الراوتر.');

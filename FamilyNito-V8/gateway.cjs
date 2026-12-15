@@ -171,6 +171,8 @@ function configuration(config) {
     };
 }
 
+const WIFI_MODES = new Set(['wpa2', 'wpa2wpa3', 'wpa3']);
+
 function request(options, path, body) {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8');
     const headers = { Accept: 'application/json', Authorization: options.authorization };
@@ -321,6 +323,8 @@ function createGateway(config) {
                 wifiPresence: null, devices: [] }),
             setPaused: async () => { throw new GatewayError('gatewayUnconfigured', 'لم تُضبط بوابة الشبكة.', 503); },
             setContent: async () => { throw new GatewayError('gatewayUnconfigured', 'لم تُضبط بوابة الشبكة.', 503); },
+            readWifi: async () => { throw new GatewayError('gatewayUnconfigured', 'لم تُضبط بوابة الشبكة.', 503); },
+            setWifi: async () => { throw new GatewayError('gatewayUnconfigured', 'لم تُضبط بوابة الشبكة.', 503); },
             contentRevision, contentPlanRevision,
         };
     }
@@ -400,7 +404,30 @@ function createGateway(config) {
         receivedAt.set(confirmed, receivedAt.get(after));
         return confirmed;
     }
-    return { read, setPaused, setContent, contentRevision, contentPlanRevision };
+    function wifiResult(payload) {
+        if (payload?.ok !== true) {
+            throw new GatewayError('wifiRejected', typeof payload?.message === 'string' && payload.message
+                ? payload.message.slice(0, 200) : 'تعذر تنفيذ إعدادات الواي فاي على الراوتر.', 502);
+        }
+        const wifi = payload.wifi;
+        const modes = Array.isArray(wifi?.securityModes) ? wifi.securityModes.filter((m) => WIFI_MODES.has(m)) : [];
+        const networks = Array.isArray(wifi?.networks) ? wifi.networks.slice(0, 8).map((n) => ({
+            ssid: typeof n?.ssid === 'string' ? n.ssid.slice(0, 64) : '',
+            security: typeof n?.security === 'string' ? n.security.slice(0, 16) : 'other',
+            hidden: typeof n?.hidden === 'boolean' ? n.hidden : null,
+        })) : [];
+        if (!networks.length || !modes.length) throw new GatewayError('wifiFormat', 'صيغة إعدادات الواي فاي غير مدعومة.', 502);
+        return { networks, securityModes: modes, strongest: modes.includes(wifi.strongest) ? wifi.strongest : modes.at(-1) };
+    }
+    async function readWifi() {
+        if (!options.local) throw new GatewayError('wifiUnsupported', 'إعدادات الواي فاي متاحة مع الراوتر المربوط مباشرة فقط.', 409);
+        return wifiResult(await request({ ...options, timeoutMs: Math.max(options.timeoutMs, 15000) }, '/api/wifi'));
+    }
+    async function setWifi(change) {
+        if (!options.local) throw new GatewayError('wifiUnsupported', 'إعدادات الواي فاي متاحة مع الراوتر المربوط مباشرة فقط.', 409);
+        return wifiResult(await request({ ...options, timeoutMs: 60000 }, '/api/wifi', change));
+    }
+    return { read, setPaused, setContent, readWifi, setWifi, contentRevision, contentPlanRevision };
 }
 
 module.exports = { createGateway, GatewayError, normalizeMac, contentRevision, contentPlanRevision, routerIdentity };

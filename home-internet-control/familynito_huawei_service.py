@@ -16,11 +16,13 @@ from control import MAC, PhoneHandler
 from familynito_router_check import ADAPTERS, valid_address, valid_text
 from huawei_b315 import H138Router, RouterIdentityError, RouterLoginError, normalize_mac
 from huawei_connector import HuaweiController
+from familynito_wifi import WifiSettings
 
 
 FIELDS = {"address", "model", "localAddress", "protectedMac", "username", "password", "token", "stateDirectory"}
 MAX_INPUT = 8192
 MAX_ACTION = 256
+MAX_WIFI_ACTION = 512
 MAX_DEVICES = 4096
 AUTH_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
 DEVICE_ROUTE = re.compile(r"/api/devices/(" + MAC.pattern + r")")
@@ -149,12 +151,50 @@ class WorkerHandler(PhoneHandler):
     server_version = "FamilyNitoHuawei"
 
     def do_GET(self):
-        if self.path != "/api/state":
+        if self.path == "/api/wifi":
+            if self.authorized(False):
+                self.wifi(None)
+        elif self.path != "/api/state":
             self.respond(404)
         elif self.authorized(False):
             self.json(200, self.server.controller.state())
 
+    def wifi(self, change):
+        controller = self.server.controller
+        try:
+            with controller.lock:
+                settings = WifiSettings(controller.backend)
+                result = settings.read() if change is None else settings.apply(change)
+        except ValueError:
+            self.respond(400)
+            return
+        except OSError as error:
+            self.json(200, {"ok": False, "message": str(error)[:200]})
+            return
+        self.json(200, {"ok": True, "wifi": result})
+
     def do_POST(self):
+        if self.path == "/api/wifi":
+            if not self.authorized(False):
+                return
+            if (self.headers.get("Origin") != f"http://{self.server.authority}"
+                    or self.headers.get("X-Home-Internet") != "1"
+                    or self.headers.get_content_type() != "application/json"):
+                self.respond(403)
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= MAX_WIFI_ACTION:
+                    raise ValueError("Invalid action")
+                body = self.rfile.read(size)
+                if len(body) != size:
+                    raise ValueError("Incomplete action")
+                change = json.loads(body.decode("utf-8"))
+            except (ValueError, OSError):
+                self.respond(400)
+                return
+            self.wifi(change)
+            return
         match = DEVICE_ROUTE.fullmatch(self.path)
         if not match:
             self.respond(404)
