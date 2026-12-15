@@ -19,6 +19,16 @@ const SERVICES = {
   whatsapp: ['whatsapp.com', 'whatsapp.net'],
   snapchat: ['snapchat.com', 'sc-cdn.net', 'snapkit.com', 'snapads.com'],
   youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com'],
+  tiktok: ['tiktok.com', 'tiktokv.com', 'tiktokcdn.com', 'tiktokcdn-us.com', 'byteoversea.com', 'ibytedtos.com', 'musical.ly'],
+  instagram: ['instagram.com', 'cdninstagram.com'],
+  facebook: ['facebook.com', 'fbcdn.net', 'facebook.net', 'fb.com', 'messenger.com'],
+  x: ['x.com', 'twitter.com', 'twimg.com', 't.co'],
+  telegram: ['telegram.org', 't.me', 'telegram.me'],
+  discord: ['discord.com', 'discord.gg', 'discordapp.com', 'discordapp.net'],
+  roblox: ['roblox.com', 'rbxcdn.com'],
+  fortnite: ['fortnite.com', 'epicgames.com', 'epicgames.dev'],
+  pubg: ['pubgmobile.com', 'pubg.com', 'igamecj.com'],
+  netflix: ['netflix.com', 'nflxvideo.net', 'nflximg.net'],
   // برامج VPN الشائعة وخوادم DNS المشفّر التي تُستخدم لتجاوز الفلترة.
   vpn: ['nordvpn.com', 'nordcdn.com', 'expressvpn.com', 'expressapisv2.net', 'surfshark.com', 'protonvpn.com', 'protonvpn.ch',
     'windscribe.com', 'hotspotshield.com', 'hsselite.com', 'tunnelbear.com', 'psiphon.ca', 'psiphon3.com', 'hide.me',
@@ -29,6 +39,19 @@ const SERVICES = {
     'dns.google', 'cloudflare-dns.com', 'one.one.one.one', 'dns.quad9.net', 'doh.opendns.com', 'dns.nextdns.io', 'dns.adguard-dns.com'],
 };
 const VPN_DOMAINS = new Set(SERVICES.vpn);
+// خريطة نطاق → خدمة لتسجيل الخدمات التي يستخدمها كل جهاز.
+const SERVICE_OF = new Map(Object.entries(SERVICES).flatMap(([key, domains]) => domains.map((domain) => [domain, key])));
+const USAGE_WINDOW = 24 * 3_600_000;
+
+function serviceFor(domain) {
+  let target = String(domain || '').toLowerCase().replace(/\.$/, '');
+  while (target.includes('.')) {
+    const key = SERVICE_OF.get(target);
+    if (key) return key;
+    target = target.slice(target.indexOf('.') + 1);
+  }
+  return null;
+}
 
 function validDomain(value) {
   if (typeof value !== 'string' || value.length > 253) return null;
@@ -47,7 +70,7 @@ function sanitizeRules(rows) {
   const rules = rows.map(row => {
     const mac = normalizeMac(row?.mac);
     const domains = row?.domains ?? [];
-    if (!mac || seen.has(mac) || !Array.isArray(row.services) || row.services.length > 4
+    if (!mac || seen.has(mac) || !Array.isArray(row.services) || row.services.length > 12
         || row.services.some(key => typeof key !== 'string' || !Object.hasOwn(SERVICES, key))
         || !Array.isArray(domains) || domains.length > 12) throw invalid();
     const services = [...new Set(row.services)].sort();
@@ -69,21 +92,30 @@ function privateAddress(address) {
 async function discover() {
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const { stdout } = await promisify(execFile)(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(__dirname, 'Read-LocalFilterPeers.ps1')], { windowsHide: true, timeout: 6000, maxBuffer: 131072 });
+    path.join(__dirname, 'Read-LocalFilterPeers.ps1')], { windowsHide: true, timeout: 20000, maxBuffer: 262144 });
   return JSON.parse(stdout);
+}
+
+// سبب آخر فشل في تحديد عنوان الكمبيوتر، يظهر كرمز في رسالة الحالة للتشخيص.
+let lastSnapshotReason = '';
+function rejected(reason) {
+  lastSnapshotReason = reason;
+  return null;
 }
 
 function observedSnapshot(result, interfaces) {
   const { address, gateway, prefixLength } = result || {};
-  if (result?.status !== 'available' || !privateAddress(address) || !privateAddress(gateway)
-      || !Number.isInteger(prefixLength) || prefixLength < 8 || prefixLength > 30
-      || !homeNetworkContains({ address, prefixLength }, gateway) || address === gateway) return null;
+  if (result?.status !== 'available') return rejected(typeof result?.reason === 'string' ? result.reason.slice(0, 20) : 'unavailable');
+  if (!privateAddress(address) || !privateAddress(gateway)) return rejected('public');
+  if (!Number.isInteger(prefixLength) || prefixLength < 8 || prefixLength > 30
+      || !homeNetworkContains({ address, prefixLength }, gateway) || address === gateway) return rejected('subnet');
   const localAddresses = new Set(Object.values(interfaces()).flat().filter(Boolean).map(row => row.address));
-  if (!localAddresses.has(address)) return null;
+  if (!localAddresses.has(address)) return rejected('local');
   const upstream = [...new Set([...(Array.isArray(result.servers) ? result.servers : []), gateway])]
     .filter(ip => net.isIPv4(ip) && !localAddresses.has(ip) && !/^(?:0\.|127\.)/.test(ip)
       && Number(ip.split('.')[0]) < 224).slice(0, 2);
-  if (!upstream.length) return null;
+  if (!upstream.length) return rejected('upstream');
+  lastSnapshotReason = '';
   const rows = (Array.isArray(result.devices) ? result.devices : []).slice(0, 4096)
     .map(row => ({ address: row?.address, mac: normalizeMac(row?.mac) })).filter(row => row.address !== gateway);
   const clients = onLinkCandidates(address, rows, interfaces);
@@ -171,7 +203,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     const devices = [...(snapshot?.clients || [])].map(([address, mac]) => ({ address, mac, name: names.get(mac) || '' }));
     return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
       enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
-      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices,
+      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(),
       rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
         const address = devices.find(row => row.mac === rule.mac)?.address;
         const last = dnsSeen.get(rule.mac);
@@ -179,7 +211,40 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
       }) };
   }
 
+  const usage = new Map();
+  function noteUsage(mac, domain, blocked) {
+    const service = serviceFor(domain);
+    if (!mac || !service) return;
+    let seen = usage.get(mac);
+    if (!seen) {
+      if (usage.size >= 256) return;
+      usage.set(mac, seen = new Map());
+    }
+    const row = seen.get(service) || { count: 0, last: 0, blocked: 0 };
+    row.count += 1;
+    row.last = Date.now();
+    if (blocked) row.blocked += 1;
+    seen.set(service, row);
+  }
+
+  function usageReport() {
+    const cutoff = Date.now() - USAGE_WINDOW;
+    const result = {};
+    for (const [mac, seen] of usage) {
+      for (const [service, row] of seen) if (row.last < cutoff) seen.delete(service);
+      if (!seen.size) { usage.delete(mac); continue; }
+      result[mac] = [...seen].map(([service, row]) => ({ service, ...row })).sort((a, b) => b.count - a.count);
+    }
+    return result;
+  }
+
   function shouldBlock(address, domain) {
+    const blocked = decide(address, domain);
+    if (snapshot) noteUsage(snapshot.clients.get(address), domain, blocked);
+    return blocked;
+  }
+
+  function decide(address, domain) {
     if (!snapshot || Date.now() - snapshot.capturedAt > 15000) return false;
     const mac = snapshot.clients.get(address);
     const domains = policyByMac.get(mac);
@@ -248,12 +313,12 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     pendingRefresh = (async () => {
       const previous = snapshot;
       try { snapshot = observedSnapshot(await readNetwork(), interfaces); }
-      catch { snapshot = null; }
+      catch (error) { snapshot = rejected(error?.killed || error?.signal ? 'timeout' : error instanceof SyntaxError ? 'format' : 'script'); }
       if (closed) return;
       if (!snapshot) {
         await stop();
         status = settings.enabled ? 'waiting' : 'off';
-        message = 'تعذّر تحديد عنوان كمبيوتر البيت على شبكة الراوتر.';
+        message = `تعذّر تحديد عنوان كمبيوتر البيت على شبكة الراوتر.${lastSnapshotReason ? ` (رمز: ${lastSnapshotReason})` : ''}`;
         return;
       }
       if (listener && (snapshot.address !== previous?.address || snapshot.gateway !== previous?.gateway

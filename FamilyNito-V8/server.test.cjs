@@ -370,6 +370,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   const valid = { action: 'network.connectRouter', address, model, username: 'admin', password: 'router-fixture-only' };
   const fingKey = 'test-local-fing-key';
   const gateway = testGateway();
+  const notices = [];
   const wifiChanges = [];
   let wifiNow = { networks: [{ ssid: 'Home', security: 'wpa2', hidden: false }], securityModes: ['wpa2'], strongest: 'wpa2' };
   gateway.readWifi = async () => wifiNow;
@@ -412,6 +413,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   const f = await localServer(t, 0, { gateway: null, routerService, phoneOrigin,
     inventoryInterfaces: () => ({ wifi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
     checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
+    onNotify: (account, topic, message) => notices.push({ account, topic, message }),
     stabilizeFing: async () => { stabilized++; },
     readFingerbankTypes: async (key, peers) => {
       assert.equal(key, 'fingerbankKey0123456789AB');
@@ -468,6 +470,9 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(hidden.data.wifi.networks[0].hidden, true);
   assert.deepEqual(wifiChanges, [{ hidden: true, password: 'new-wifi-pass' }]);
   assert.equal(hidden.raw.includes('new-wifi-pass'), false);
+  const guest = await f.success(f.action('network.wifi.update', { guestEnabled: true, guestPassword: 'guest-wifi-9', ownerPassword: PASSWORD }));
+  assert.deepEqual(wifiChanges.at(-1), { guest: { enabled: true, password: 'guest-wifi-9' } });
+  assert.equal(guest.raw.includes('guest-wifi-9'), false);
   assert.equal((await f.query('/api/action', { action: 'network.wifi.read' }, f.owner, phone)).status, 403);
   const reviewFields = { mac: MAC_B, binding: linked.data.state.deviceInventory.router, name: 'جهاز الاختبار', type: 'كمبيوتر', decision: 'approved' };
   assert.equal((await f.action('network.deviceReview', { ...reviewFields, binding: 'previous-link' })).status, 409);
@@ -560,6 +565,14 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.deepEqual(linked.data.state.deviceInventory.devices.find(d => d.presence === 'offline'),
     { mac: '02:00:00:00:00:99', name: 'Offline fixture', lastSeenAt: null, presence: 'offline' });
   assert.equal(linked.data.state.discovered.some(d => d.mac === '02:00:00:00:00:99'), false);
+  assert.equal(notices.some((notice) => notice.topic === 'device'), false);
+  gateway.devices.push({ mac: '02:00:00:00:00:77', name: 'Visitor-Phone', currentPaused: false, explicitPaused: false, known: true, canControl: true });
+  await f.success(f.action('network.refresh'));
+  await f.success(f.action('network.refresh'));
+  const fresh = notices.filter((notice) => notice.topic === 'device');
+  assert.equal(fresh.length, 1);
+  assert.match(fresh[0].message, /Visitor-Phone/u);
+  gateway.devices.pop();
   const tagged = await f.success(f.action('network.deviceLabel', { mac: '02:00:00:00:00:99', alias: 'طابعة الصالة', type: 'طابعة' }));
   const labeledDevice = tagged.data.state.deviceInventory.devices.find(d => d.mac === '02:00:00:00:00:99');
   assert.equal(labeledDevice.alias, 'طابعة الصالة');

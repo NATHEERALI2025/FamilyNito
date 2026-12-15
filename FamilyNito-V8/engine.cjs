@@ -17,7 +17,7 @@ const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربع�
 const DOMAIN_SETTINGS = ["essentialDomains", "educationDomains", "entertainmentDomains"];
 const SETTINGS = new Set(["bypass", "essential", "notify", "retentionDays", "timezone", ...DOMAIN_SETTINGS]);
 const CONTROLS = new Set(["policy.setState", "device.block", "device.unblock", "request.decide"]);
-const OWNER_ONLY = new Set(["device.assign", "device.wifiAlert", "network.deviceLabel", "network.deviceReview", "network.identifyDevice", "person.remove", "settings.update", "report.clear"]);
+const OWNER_ONLY = new Set(["device.assign", "device.wifiAlert", "network.deviceLabel", "network.deviceReview", "network.identifyDevice", "person.remove", "settings.update", "report.clear", "person.quota", "quota.extra"]);
 const RULE_TYPES = new Map([["دائم", "دائم"], ["permanent", "دائم"], ["زمني", "زمني"], ["timed", "زمني"], ["مدة يومية", "مدة يومية"]]);
 const DOMAIN = /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z](?:[a-z\d-]{0,61}[a-z\d])$/i;
 const SERVICE_DOMAINS = new Map([
@@ -199,10 +199,12 @@ function devicePolicy(state, device, now, currentTime, modes, permitApproval = t
     const mode = modeForDevice(modes, device);
     const scheduledBlock = activeSchedules.some(schedule => schedule.kind === "block")
         || (schedules.some(schedule => schedule.kind === "allow") && !activeSchedules.some(schedule => schedule.kind === "allow"));
+    const person = state.people.find(item => item.id === device.p);
+    const quotaBlock = quotaReached(state, person, now);
     return {
         mode,
-        paused: blocked || (!approved && (scheduledBlock || mode === "نوم")),
-        active: device.intent === 0 || approved || blocked || schedules.length > 0 || mode === "نوم",
+        paused: blocked || (!approved && (scheduledBlock || quotaBlock || mode === "نوم")),
+        active: device.intent === 0 || approved || blocked || schedules.length > 0 || mode === "نوم" || Boolean(person?.quota),
     };
 }
 
@@ -228,6 +230,29 @@ function intervals(day, from, to) {
     return days.flatMap(index => start < end
         ? [[index * 1440 + start, index * 1440 + end]]
         : [[index * 1440 + start, (index + 1) * 1440], [((index + 1) % 7) * 1440, ((index + 1) % 7) * 1440 + end]]);
+}
+
+const dayFormatters = new Map();
+function zoneDay(now, zone) {
+    let formatter = dayFormatters.get(zone);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+        dayFormatters.set(zone, formatter);
+    }
+    return formatter.format(now);
+}
+
+// الحصة اليومية: دقائق الاستخدام اليوم لكل فرد، تُصفَّر تلقائيًا مع بداية يوم جديد.
+function usageToday(state, now) {
+    const day = zoneDay(now, state.settings.timezone);
+    if (state.usage?.day !== day) state.usage = { day, minutes: {}, extra: {}, lastTick: state.usage?.lastTick ?? null };
+    return state.usage;
+}
+
+function quotaReached(state, person, now) {
+    if (!person?.quota) return false;
+    const usage = usageToday(state, now);
+    return (usage.minutes[person.id] ?? 0) >= person.quota + (usage.extra[person.id] ?? 0);
 }
 
 function zoneTime(now, zone) {
@@ -389,6 +414,10 @@ class Engine {
             };
         });
         delete state.observations;
+        const usage = state.usage?.day === zoneDay(now, state.settings.timezone) ? state.usage : { minutes: {}, extra: {} };
+        state.usage = Object.fromEntries(state.people.map(person => [person.id, {
+            minutes: Math.floor(usage.minutes[person.id] ?? 0), quota: person.quota ?? 0, extra: usage.extra[person.id] ?? 0,
+        }]));
         return state;
     }
 
@@ -398,6 +427,15 @@ class Engine {
             state.gatewayOnline = rows !== null;
             if (rows === null) return;
             updateInventory(state, rows, now, inventory);
+            const usage = usageToday(state, now);
+            const elapsed = usage.lastTick == null ? 0 : Math.min(Math.max(now - usage.lastTick, 0), 2 * MINUTE) / MINUTE;
+            usage.lastTick = now;
+            if (elapsed > 0) {
+                const online = new Set(rows.filter(row => row.presence ? row.presence === "connected" : row.connected !== false)
+                    .map(row => { try { return macAddress(row.mac); } catch { return null; } }));
+                const people = new Set(state.devices.filter(device => device.p && online.has(device.mac)).map(device => device.p));
+                for (const id of people) usage.minutes[id] = Math.round(((usage.minutes[id] ?? 0) + elapsed) * 100) / 100;
+            }
             const registered = new Set(state.devices.map(device => device.mac));
             const updated = {};
             for (const [mac, previous] of Object.entries(state.observations)) {
@@ -625,6 +663,20 @@ class Engine {
                 assertScope(actor, [{p: person.id}], `p${person.id}`);
                 person.n = label(data.n, 80, "أدخل اسمًا مناسبًا للفرد.");
                 return { audit: "تعديل اسم فرد" };
+            }
+            case "person.quota": {
+                const person = present(state, "people", data.id);
+                person.quota = data.minutes == null || data.minutes === "" || Number(data.minutes) === 0
+                    ? 0 : numeric(data.minutes, 15, 1440, "الحصة اليومية من 15 دقيقة إلى 24 ساعة.");
+                return { audit: person.quota ? "ضبط حصة يومية" : "إلغاء الحصة اليومية" };
+            }
+            case "quota.extra": {
+                const person = present(state, "people", data.id);
+                if (!person.quota) conflict("لا توجد حصة يومية لهذا الفرد.");
+                const usage = usageToday(state, now);
+                const minutes = numeric(data.minutes ?? 30, 5, 240, "الوقت الإضافي غير صالح.");
+                usage.extra[person.id] = Math.min((usage.extra[person.id] ?? 0) + minutes, 720);
+                return { actionable: true, audit: "إضافة وقت للحصة اليومية" };
             }
             case "person.remove": {
                 const person = present(state, "people", data.id);

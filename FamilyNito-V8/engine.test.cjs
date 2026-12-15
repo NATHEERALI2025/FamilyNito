@@ -484,3 +484,29 @@ test("content snapshots preserve restrictions for a verified offline device and 
         assert.equal(engine.contentPlan(START + 400)[0].assignmentVersion, 2);
     } finally { db.close(); }
 });
+
+test("daily quota counts connected minutes, pauses at the limit, accepts extra time and resets the next day", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+        const { engine, first, child } = fixture(db);
+        const row = [{ mac: MAC, canControl: true, paused: false }];
+        assert.throws(() => engine.act("person.quota", { id: first, minutes: 30 }, child), { status: 403 });
+        engine.act("person.quota", { id: first, minutes: 15 }, OWNER, START);
+        assert.equal(engine.desired(START)[0].paused, false);
+        for (let minute = 1; minute <= 16; minute += 1) engine.observe(row, START + minute * 60_000);
+        const at = START + 16 * 60_000;
+        assert.equal(engine.state(at).usage[first].minutes, 16);
+        assert.equal(engine.desired(at)[0].paused, true);
+        engine.act("quota.extra", { id: first, minutes: 30 }, OWNER, at);
+        assert.equal(engine.state(at).usage[first].extra, 30);
+        assert.equal(engine.desired(at)[0].paused, false);
+        const tomorrow = START + 24 * 3_600_000;
+        engine.observe(row, tomorrow);
+        assert.ok(engine.state(tomorrow).usage[first].minutes <= 2);
+        assert.equal(engine.desired(tomorrow)[0].paused, false);
+        engine.act("person.quota", { id: first, minutes: 0 }, OWNER, tomorrow);
+        assert.equal(engine.state(tomorrow).usage[first].quota, 0);
+    } finally {
+        db.close();
+    }
+});

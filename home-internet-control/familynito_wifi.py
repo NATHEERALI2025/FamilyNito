@@ -74,12 +74,35 @@ def summary(rows, features):
         } for row in family],
         "securityModes": modes,
         "strongest": modes[-1],
+        "guest": guest_summary(rows),
+    }
+
+
+def guest_rows(rows):
+    return [row for row in rows if is_guest(row)]
+
+
+def guest_summary(rows):
+    guests = guest_rows(rows)
+    if not guests:
+        return {"supported": False}
+    return {
+        "supported": True,
+        "enabled": any(str(row.get("WifiEnable", "0")) == "1" for row in guests),
+        "ssid": str(guests[0].get("WifiSsid", ""))[:64],
+        "security": security_of(guests[0]),
     }
 
 
 def validate(change, modes):
-    if not isinstance(change, dict) or not change or set(change) - {"hidden", "security", "password"}:
+    if not isinstance(change, dict) or not change or set(change) - {"hidden", "security", "password", "guest"}:
         raise ValueError("Invalid Wi-Fi change")
+    if "guest" in change:
+        guest = change["guest"]
+        if (not isinstance(guest, dict) or not guest or set(guest) - {"enabled", "password"}
+                or ("enabled" in guest and type(guest["enabled"]) is not bool)
+                or ("password" in guest and (not isinstance(guest["password"], str) or not PASSWORD.fullmatch(guest["password"])))):
+            raise ValueError("Invalid Wi-Fi change")
     if "hidden" in change and type(change["hidden"]) is not bool:
         raise ValueError("Invalid Wi-Fi change")
     if "security" in change and change["security"] not in modes:
@@ -89,10 +112,19 @@ def validate(change, modes):
 
 
 def changed_rows(rows, change):
-    targets = {id(row) for row in main_rows(rows)}
+    targets = {id(row) for row in main_rows(rows)} if set(change) - {"guest"} else set()
+    guests = {id(row) for row in guest_rows(rows)} if "guest" in change else set()
     updated = []
     for row in rows:
         new = dict(row)
+        if id(row) in guests:
+            guest = change["guest"]
+            if "enabled" in guest:
+                new["WifiEnable"] = "1" if guest["enabled"] else "0"
+            if "password" in guest:
+                new["WifiWpapsk"] = guest["password"]
+                if security_of(row) in {"open", "other"}:
+                    new["WifiAuthmode"], new["WifiWpaencryptionmodes"] = SECURITY["wpa2"]
         if id(row) in targets:
             if "hidden" in change:
                 new["WifiBroadcast"] = "1" if change["hidden"] else "0"
@@ -105,7 +137,10 @@ def changed_rows(rows, change):
 
 
 def applied(rows, change):
-    family = main_rows(rows)
+    if "guest" in change and "enabled" in change["guest"]:
+        if guest_summary(rows).get("enabled") is not change["guest"]["enabled"]:
+            return False
+    family = main_rows(rows) if set(change) - {"guest"} else []
     for row in family:
         if "hidden" in change and hidden_of(row) is not change["hidden"]:
             return False
@@ -143,6 +178,8 @@ class WifiSettings:
     def apply(self, change):
         before = self.read()
         validate(change, before["securityModes"])
+        if "guest" in change and not before["guest"]["supported"]:
+            raise HuaweiError("هذا الراوتر لا يعرض شبكة ضيوف يمكن التحكم بها.")
         try:
             rows = self.read_rows()
             self.router.wlan().set_multi_basic_settings(changed_rows(rows, change))

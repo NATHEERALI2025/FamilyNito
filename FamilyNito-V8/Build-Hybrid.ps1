@@ -1,4 +1,4 @@
-﻿# بناء وتثبيت فاميلي نيتو 8.0.34 (الهجين)
+﻿# بناء وتثبيت فاميلي نيتو 8.0.35 (الهجين)
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $PSScriptRoot          # ...\source
 $app = $PSScriptRoot                              # ...\source\FamilyNito-V8
@@ -18,7 +18,7 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip' -OutFile $node
     }
     Write-Host '3) بناء ملف التثبيت...'
-    $output = Join-Path $release 'FamilyNito-V8-Setup-8.0.34.exe'
+    $output = Join-Path $release 'FamilyNito-V8-Setup-8.0.35.exe'
     & (Join-Path $app 'Build-Installer.ps1') -RuntimeArchive $node -Output $output
     if (!(Test-Path -LiteralPath $output)) { throw 'لم يُنشأ ملف التثبيت.' }
     Write-Host "BUILD OK: $output"
