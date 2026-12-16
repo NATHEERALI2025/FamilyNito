@@ -936,3 +936,8 @@ body:not(.mobile-layout) .app-header .brand-mark img, .mobile-layout.night .app-
 .dns-whole { border: 1px solid #dfe6f0; border-radius: 14px; padding: 12px 14px; margin: 8px 0 14px; background: #f7f9fc; }
 .dns-whole.is-on { background: #f2faf6; border-color: #cfe9dc; }
 .dns-whole h4 { margin: 0 0 6px; }
+/* وضع النوم: إبقاء القائمة الجانبية وأزرار الرأس واضحة على الخلفية الداكنة */
+body[data-mode="نوم"]:not(.mobile-layout) aside#nav button:not(.active) { background: transparent; color: var(--fn-side-muted); border: 0; }
+body[data-mode="نوم"]:not(.mobile-layout) aside#nav button:not(.active):hover { background: #ffffff14; color: #fff; }
+body[data-mode="نوم"]:not(.mobile-layout) aside#nav button.active { background: #ffffff1f; color: var(--fn-side-accent); border: 0; }
+body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background: transparent; border: 0; color: var(--fn-side-muted); }
