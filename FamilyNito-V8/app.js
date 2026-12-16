@@ -349,6 +349,7 @@ function mobileLinks() {
     ['الراوتر', link?.ready ? 'on' : link?.configured ? 'warn' : 'off', link?.ready ? 'متصل' : link?.configured ? 'غير متصل' : 'غير مربوط', 7],
     ['Fing', fing === 'ready' ? 'on' : state.fingConfigured ? 'warn' : 'off', fing === 'ready' ? 'متصل' : state.fingConfigured ? 'غير متصل' : 'غير مربوط', 12],
     ['Fingerbank', ...(() => { const [cls, label] = fingerbankPill(); return [cls === 'bad' ? 'warn' : cls, label.split(' — ')[0]]; })(), 12],
+    ['فلترة DNS', ...(() => { const [cls, label] = filterPill(); return [cls === 'bad' ? 'warn' : cls, label.split(' — ')[0]]; })(), 7],
     ['حماية VPN', vpnOn && filter?.status === 'ready' ? 'on' : vpnOn ? 'warn' : 'off', vpnOn && filter?.status === 'ready' ? 'مفعّلة' : vpnOn ? 'تنتظر DNS' : 'غير مفعّلة', 4],
   ];
   return `<div class="m-links" role="status" aria-label="حالة الربط">${chips.map(([name, cls, label, target]) =>
@@ -1490,7 +1491,16 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات') : ''}</div>`;
+}
+
+function filterPill() {
+  const filter = state.network?.windowsFilter;
+  if (!filter) return ['off', 'غير متاحة'];
+  if (filter.status === 'ready') return ['on', 'نشطة'];
+  if (filter.status === 'error') return ['bad', 'خطأ'];
+  if (filter.enabled || filter.status === 'waiting') return ['warn', 'تنتظر — راجع الحالة'];
+  return ['off', 'متوقفة'];
 }
 
 function fingerbankPill() {
