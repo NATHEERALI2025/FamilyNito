@@ -929,3 +929,7 @@ body:not(.mobile-layout) .app-header .brand-mark img, .mobile-layout.night .app-
 .m-app.is-used { border-inline-start: 3px solid #f0a020; }
 .wifi-guest { border: 1px solid #dfe6f0; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
 .wifi-guest legend { font-weight: 700; padding: 0 6px; }
+.notice-dhcp { background: #f2faf6; border: 1px solid #cfe9dc; border-radius: 12px; padding: 10px 12px; margin: 8px 0; color: #2b3a4f; }
+.notice-dhcp.link-warn { background: #fff8ec; border-color: #f2dcb3; }
+.notice-dhcp b { background: none !important; color: #1f7a4d; padding: 0; }
+.notice-dhcp.link-warn b { color: #a2600a; }
