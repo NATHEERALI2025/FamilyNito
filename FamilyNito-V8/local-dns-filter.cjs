@@ -36,6 +36,21 @@ function reply(query, parsed, code, truncated = false) {
   return packet;
 }
 
+// جواب يوجّه الاسم إلى عنوان كمبيوتر FamilyNito (بوابة التعريف).
+function redirectReply(query, parsed, ipv4) {
+  const packet = reply(query, parsed, 0);
+  if (parsed.type !== 1) return packet;
+  packet.writeUInt16BE(1, 6);
+  const answer = Buffer.alloc(16);
+  answer.writeUInt16BE(0xc00c, 0);
+  answer.writeUInt16BE(1, 2);
+  answer.writeUInt16BE(1, 4);
+  answer.writeUInt32BE(5, 6);
+  answer.writeUInt16BE(4, 10);
+  ipv4.split('.').forEach((part, index) => { answer[12 + index] = Number(part); });
+  return Buffer.concat([packet, answer]);
+}
+
 function responseMatches(query, original, response) {
   if (!Buffer.isBuffer(response) || response.length > 65535 || response.length < 17
       || (response.readUInt16BE(2) & 0xf800) !== 0x8000 || response.readUInt16BE(0) !== query.readUInt16BE(0)) return false;
@@ -65,7 +80,7 @@ function listen(endpoint, start) {
   });
 }
 
-async function openDnsFilter({ address, port = 53, shouldBlock, allowClient, resolveQuery, onError = () => {} }) {
+async function openDnsFilter({ address, port = 53, shouldBlock, allowClient, resolveQuery, redirectTo = () => null, onError = () => {} }) {
   const udp = dgram.createSocket('udp4');
   const tcp = net.createServer();
   const sockets = new Set();
@@ -77,6 +92,8 @@ async function openDnsFilter({ address, port = 53, shouldBlock, allowClient, res
     if (query.length < 17 || query.length > MAX_QUERY || (query.readUInt16BE(2) & 0xf800) !== 0) return null;
     const parsed = question(query);
     if (!parsed || parsed.class !== 1) return null;
+    const redirect = redirectTo(ip, parsed.domain);
+    if (redirect && net.isIPv4(redirect)) return redirectReply(query, parsed, redirect);
     if (shouldBlock(ip, parsed.domain)) return reply(query, parsed, 3);
     if (pending >= MAX_PENDING) return reply(query, parsed, 2);
     pending++;
@@ -147,4 +164,4 @@ async function openDnsFilter({ address, port = 53, shouldBlock, allowClient, res
   }
 }
 
-module.exports = { openDnsFilter };
+module.exports = { openDnsFilter, redirectReply, question };
