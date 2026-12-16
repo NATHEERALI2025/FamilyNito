@@ -188,15 +188,28 @@ function start(options) {
       dispatch('owner', 'vpn', `حاول ${label} الوصول إلى برنامج VPN أو DNS مشفّر لتجاوز الحجب، ومنعه FamilyNito.`);
       const person = device?.p;
       if (person) dailyNotes.vpn.set(person, (dailyNotes.vpn.get(person) ?? 0) + 1);
+    },
+    // كشف مشاركة الإنترنت: الجهاز يرسل فحوص اتصال لأنظمة مختلفة = أجهزة أخرى متصلة من خلاله.
+    osOf: (mac) => {
+      const os = dhcpKnown.get(mac)?.os;
+      return os === 'iOS' || os === 'macOS' ? 'apple' : os === 'Android' ? 'android' : os === 'Windows' ? 'windows' : null;
+    },
+    onSharing: (mac, families) => {
+      const model = engine.state();
+      const device = model.devices.find((entry) => entry.mac === mac);
+      const person = device && model.people.find((entry) => entry.id === device.p);
+      const label = device ? `«${device.n}»${person ? ` (${person.n})` : ''}` : `الجهاز ${mac}`;
+      dispatch('owner', 'sharing', `يبدو أن ${label} يشارك الإنترنت مع أجهزة أخرى (ظهرت منه إشارات ${families.join(' و')}). افتح FamilyNito لقطعه إذا لزم.`);
+      if (person) dailyNotes.sharing.set(person.id, (dailyNotes.sharing.get(person.id) ?? 0) + 1);
     } });
   // تنبيهات الحصة اليومية والتقرير المسائي (مرة واحدة في اليوم).
-  const dailyNotes = { day: null, quota: new Set(), reported: false, vpn: new Map() };
+  const dailyNotes = { day: null, quota: new Set(), reported: false, vpn: new Map(), sharing: new Map() };
   const reportHour = options.reportHour ?? 21;
   function familyAlerts(now = Date.now()) {
     const model = engine.state(now);
     const zone = model.settings.timezone;
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
-    if (dailyNotes.day !== day) Object.assign(dailyNotes, { day, quota: new Set(), reported: false, vpn: new Map() });
+    if (dailyNotes.day !== day) Object.assign(dailyNotes, { day, quota: new Set(), reported: false, vpn: new Map(), sharing: new Map() });
     for (const person of model.people) {
       const usage = model.usage?.[person.id];
       if (!usage?.quota || dailyNotes.quota.has(person.id) || usage.minutes < usage.quota + usage.extra) continue;
@@ -209,7 +222,8 @@ function start(options) {
       const lines = model.people.filter((person) => !person.adult || person.consentedAt).map((person) => {
         const minutes = model.usage?.[person.id]?.minutes ?? 0;
         const vpn = dailyNotes.vpn.get(person.id) ?? 0;
-        return `${person.n}: ${Math.floor(minutes / 60)}س ${minutes % 60}د${vpn ? `، محاولات VPN ${vpn}` : ''}`;
+        const sharing = dailyNotes.sharing.get(person.id) ?? 0;
+        return `${person.n}: ${Math.floor(minutes / 60)}س ${minutes % 60}د${vpn ? `، محاولات VPN ${vpn}` : ''}${sharing ? `، مشاركة إنترنت ${sharing}` : ''}`;
       });
       if (lines.length) dispatch('owner', 'report', `تقرير اليوم — ${lines.slice(0, 8).join(' • ')}`);
     }
