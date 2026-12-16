@@ -505,6 +505,10 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
     fingLink = (await f.state()).fingLink;
   }
   assert.equal(fingLink.status, 'ready');
+  const phoneState = (await f.success(f.query('/api/state', undefined, f.owner, phone))).data.state;
+  assert.equal(phoneState.fingConfigured, true);
+  assert.equal(phoneState.fingLink.status, 'ready');
+  assert.equal(phoneState.canConfigureFing, false);
   if (process.platform === 'win32') {
     await f.success(f.action('network.fing.stabilize'));
     assert.equal(stabilized, 1);
