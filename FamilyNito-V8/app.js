@@ -384,6 +384,40 @@ function quotaControls(personId) {
   return `<div class="m-quota"><small>${esc(text)}</small>${bar}<div class="tools">${select}${usage.quota ? btn('+30 دقيقة', 'quota-extra', personId, over ? 'primary' : '') : ''}${sleepBtn}</div></div>`;
 }
 
+// موافقة المالك على الأجهزة الجديدة والأجهزة العامة للبيت.
+function approvalPanel(compact = false) {
+  const approval = state.network?.approval;
+  if (!isOwner() || !approval) return '';
+  const row = (d, actions) => `<div class="approval-row"><span class="approval-icon" aria-hidden="true">${typeIcon(d.type || 'أخرى')}</span>
+    <div><b><bdi dir="auto">${esc(d.name || d.mac)}</bdi></b><small>${esc(d.type || 'نوع غير معروف')} • <bdi dir="ltr">${esc(d.mac)}</bdi>${d.address ? ` • <bdi dir="ltr">${esc(d.address)}</bdi>` : ''}</small></div>
+    <div class="tools">${actions(d)}</div></div>`;
+  const decide = (d) => `${btn('موافقة', 'approval-decide', `${d.mac}|approved`, 'primary')}${btn('جهاز عام', 'approval-decide', `${d.mac}|general`)}${btn('حظر', 'approval-decide', `${d.mac}|blocked`, 'danger')}`;
+  const pending = approval.pending.length ? `<div class="approval-pending"><h4>⏳ أجهزة جديدة تنتظر موافقتك (${approval.pending.length})</h4>
+    <p><small>الإنترنت مقطوع عنها حتى توافق. «جهاز عام» = تلفزيون أو ألعاب أو مكيف… له إنترنت دائمًا ولا تنطبق عليه قواعد الأبناء.</small></p>
+    ${approval.pending.map((d) => row(d, decide)).join('')}</div>` : '';
+  if (compact) return pending ? `<section class="card m-approval">${pending}</section>` : '';
+  const toggle = approval.enabled
+    ? btn('إيقاف اشتراط الموافقة', 'approval-toggle', 'off')
+    : btn('تفعيل: أي جهاز جديد ينتظر موافقتي', 'approval-toggle', 'on', 'primary');
+  const auto = approval.enabled ? `<label class="approval-auto"><input type="checkbox" data-approval-auto ${approval.autoGeneral ? 'checked' : ''}>
+    اسمح تلقائيًا للأجهزة العامة المعروفة (تلفزيون، ألعاب، طابعة، سماعة، كاميرا)</label>` : '';
+  const general = approval.general.length ? `<details class="approval-list"><summary>🏠 الأجهزة العامة للبيت — إنترنت دائمًا (${approval.general.length})</summary>
+    ${approval.general.map((d) => row(d, (x) => btn('إلغاء «عام»', 'approval-decide', `${x.mac}|approved`))).join('')}</details>` : '';
+  const blocked = approval.blocked.length ? `<details class="approval-list"><summary>⛔ أجهزة محظورة (${approval.blocked.length})</summary>
+    ${approval.blocked.map((d) => row(d, (x) => `${btn('سماح', 'approval-decide', `${x.mac}|approved`)}${btn('جهاز عام', 'approval-decide', `${x.mac}|general`)}`)).join('')}</details>` : '';
+  return `<div class="sharepanel approval ${approval.enabled ? 'is-on' : ''}"><h4>🔐 موافقة المالك على الأجهزة الجديدة</h4>
+    <p class="${approval.enabled ? 'on' : 'warn'}">${approval.enabled ? 'مفعّلة: أي جهاز جديد يُقطع عنه الإنترنت حتى توافق عليه، ويصلك إشعار.' : 'غير مفعّلة: الأجهزة الجديدة تتصل مباشرة.'}</p>
+    ${approval.message ? `<p class="warn">${esc(approval.message)}</p>` : ''}
+    <div class="tools">${toggle}</div>${auto}${pending}${general}${blocked}</div>`;
+}
+
+function generalMark(mac) {
+  const approval = state.network?.approval;
+  if (!isOwner() || !approval || (state.devices || []).some((d) => d.mac === mac)) return '';
+  if (approval.general.some((d) => d.mac === mac)) return `<span class="general-badge">🏠 عام</span>${btn('إلغاء «عام»', 'approval-decide', `${mac}|approved`)}`;
+  return btn('جهاز عام للبيت', 'approval-decide', `${mac}|general`);
+}
+
 function quickOwnerControl() {
   if (!isOwner()) return '';
   const link = state.network;
@@ -396,7 +430,7 @@ function quickOwnerControl() {
     ? btn('مراجعة الحماية', 'mobile-section', 9, 'primary') : btn('ربط الشبكات', 'mobile-section', 7, 'primary')}</div>` : '';
   const apps = `<div class="m-apps"><div><strong>التطبيقات والمواقع</strong><small>حجب واتساب وسناب ويوتيوب وبرامج VPN أو أي موقع لكل جهاز.</small></div>${btn('إدارة الحجب', 'mobile-section', 4, 'primary')}</div>`;
   if (!devices().length) {
-    return `<section class="card quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
+    return `${approvalPanel(true)}<section class="card quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}<p>${unavailable ? 'لا توجد أجهزة مسندة بعد.' : 'الراوتر متصل.'} اختر الأجهزة وأسندها لأفراد العائلة من إدارة الأجهزة.</p>
       <div class="tools">${btn('إدارة الأجهزة', 'mobile-section', 2, unavailable ? '' : 'primary')}${scan}</div>${apps}</section>`;
   }
   const restrictionOf = (d) => {
@@ -451,7 +485,7 @@ function quickOwnerControl() {
     const allBar = mScope === 'all' ? all : '';
     body = `${allBar}<div class="quick-kids">${chosen.map(kid).join('')}</div>`;
   }
-  return `<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${scopes}${tabs}${body}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
+  return `${approvalPanel(true)}<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${scopes}${tabs}${body}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
 }
 
 function dashboardView() {
@@ -605,7 +639,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
     return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}${privateMac(device.mac) ? `<span class="inv-private" title="هذا الجهاز يستخدم «عنوان Wi-Fi خاص» عشوائيًا؛ قد يتغيّر ولا يكشف نوعه. أطفئه لشبكة البيت من إعدادات الجوال، أو افتح رابط FamilyNito منه واضغط «تعرّف على هذا الجهاز».">عنوان خاص</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
-      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}</div></div>`;
+      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}${generalMark(device.mac)}</div></div>`;
   }).join('');
   const status = current ? (inventory.capturedAt ? `<p><small>آخر قراءة ${esc(timeLabel(inventory.capturedAt))}</small></p>` : '')
     : '<p role="status">بانتظار قراءة حديثة من الراوتر. تعرض القائمة آخر ظهور محفوظ.</p>';
@@ -1534,7 +1568,7 @@ function connectedDevicesView() {
   const dhcp = state.dhcpWatch;
   const dhcpNote = dhcp ? `<p class="notice-dhcp link-${dhcp.status === 'ready' ? 'on' : 'warn'}"><b>بصمة الاتصال (DHCP): ${dhcp.status === 'ready' ? 'تعمل' : 'متوقفة'}</b>
     — تعرّف على ${esc(dhcp.known)} جهاز. الجهاز «غير المعروف» يُعرف تلقائيًا عند اتصاله القادم بالواي فاي؛ لتسريع ذلك أطفئ الواي فاي في الجوال وشغّله.</p>` : '';
-  return card(`${tools}${dhcpNote}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
+  return card(`${tools}${approvalPanel()}${dhcpNote}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
 }
 
 function render() {
@@ -1748,6 +1782,8 @@ function actionMessage(action, fields, result) {
     if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
     return '';
   }
+  if (action === 'network.approval.configure') return 'enabled' in fields ? (fields.enabled ? 'فُعّلت موافقة المالك: الأجهزة الجديدة تنتظر موافقتك.' : 'أُوقفت موافقة المالك وأُعيد الإنترنت للأجهزة المنتظرة.') : 'حُفظ الإعداد.';
+  if (action === 'network.approval.decide') return { approved: 'تمت الموافقة، وعاد الإنترنت للجهاز.', general: 'أصبح جهازًا عامًا للبيت: إنترنت دائمًا.', blocked: 'حُظر الجهاز من الإنترنت.' }[fields.decision];
   if (action === 'network.dnsTakeover') return fields.enabled ? 'تم: كل جهاز يتصل بالواي فاي يمر الآن على فلترة FamilyNito. الأجهزة المتصلة تنتقل عند اتصالها القادم.' : 'أُرجع الراوتر لوضعه الطبيعي.';
   if (action === 'person.quota') return fields.minutes ? `حُفظت الحصة اليومية: ${hoursText(fields.minutes)}. يُفصل الإنترنت تلقائيًا عند انتهائها.` : 'أُلغيت الحصة اليومية.';
   if (action === 'quota.extra') return 'أُضيفت 30 دقيقة لحصة اليوم.';
@@ -2202,6 +2238,16 @@ function handleAction(action, selected) {
         : 'إرجاع الراوتر لوضعه الطبيعي؟\nستعود الأجهزة لاستخدام الراوتر مباشرة عند اتصالها القادم.')) return;
       return perform('network.dnsTakeover', { enabled: on });
     }
+    case 'approval-toggle':
+      if (!isOwner()) return;
+      if (selected === 'on' && !confirm('تفعيل موافقة المالك؟\nالأجهزة الموجودة الآن تبقى متصلة، وأي جهاز جديد يُقطع عنه الإنترنت حتى توافق عليه.')) return;
+      return perform('network.approval.configure', { enabled: selected === 'on' });
+    case 'approval-decide': {
+      if (!isOwner()) return;
+      const [mac, decision] = String(selected).split('|');
+      if (decision === 'blocked' && !confirm('حظر هذا الجهاز من الإنترنت؟')) return;
+      return perform('network.approval.decide', { mac, decision });
+    }
     case 'quota-extra':
       if (!isOwner()) return;
       return perform('quota.extra', { id, minutes: 30 });
@@ -2468,6 +2514,10 @@ document.addEventListener('change', (event) => {
     hotspotRuleDraft.services = control.checked
       ? [...new Set([...hotspotRuleDraft.services, service])]
       : hotspotRuleDraft.services.filter((item) => item !== service);
+    return;
+  }
+  if (control.matches?.('[data-approval-auto]')) {
+    perform('network.approval.configure', { autoGeneral: control.checked });
     return;
   }
   if (control.dataset.quota) {

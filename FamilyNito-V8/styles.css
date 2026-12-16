@@ -941,3 +941,19 @@ body[data-mode="نوم"]:not(.mobile-layout) aside#nav button:not(.active) { bac
 body[data-mode="نوم"]:not(.mobile-layout) aside#nav button:not(.active):hover { background: #ffffff14; color: #fff; }
 body[data-mode="نوم"]:not(.mobile-layout) aside#nav button.active { background: #ffffff1f; color: var(--fn-side-accent); border: 0; }
 body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background: transparent; border: 0; color: var(--fn-side-muted); }
+/* موافقة المالك على الأجهزة الجديدة */
+.approval { border: 1px solid #dfe6f0; border-radius: 14px; padding: 12px 14px; margin: 8px 0 14px; background: #f7f9fc; }
+.approval.is-on { background: #f4f7ff; border-color: #cdd8f3; }
+.approval h4, .approval-pending h4 { margin: 0 0 6px; }
+.approval-auto { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: .9rem; }
+.approval-pending { margin-top: 10px; padding: 10px; border-radius: 12px; background: #fff8ec; border: 1px solid #f2dcb3; }
+.approval-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #eef1f6; }
+.approval-row:first-of-type { border-top: 0; }
+.approval-row small { display: block; color: #66748a; }
+.approval-row .tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.approval-icon { font-size: 1.4rem; }
+.approval-list { margin-top: 10px; }
+.approval-list summary { cursor: pointer; font-weight: 700; }
+.general-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; background: #e9f7ef; color: #1f7a4d; font-weight: 700; font-size: .8rem; }
+.m-approval { margin-bottom: 12px; }
+@media (max-width: 640px) { .approval-row { grid-template-columns: auto 1fr; } .approval-row .tools { grid-column: 1 / -1; justify-content: flex-start; } }

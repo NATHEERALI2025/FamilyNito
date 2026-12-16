@@ -1356,3 +1356,27 @@ test('a single failed router read is retried instead of showing the router as di
   const lost = await f.action('network.refresh');
   assert.equal((lost.data.state ?? (await f.state())).network.ready, false);
 });
+
+test('new devices wait for owner approval, and general home devices keep internet', async t => {
+  const gateway = testGateway();
+  const notices = [];
+  const f = await localServer(t, 0, { gateway, onNotify: (account, topic, message) => notices.push({ topic, message }) });
+  await f.success(f.action('network.refresh'));
+  const enabled = (await f.success(f.action('network.approval.configure', { enabled: true }))).data.state.network.approval;
+  assert.deepEqual([enabled.enabled, enabled.autoGeneral, enabled.pending.length], [true, true, 0]);
+  assert.equal(gateway.changed.length, 0);
+  const NEW = '02:00:00:00:00:61';
+  gateway.devices.push({ mac: NEW, name: 'Galaxy-Tab', presence: 'connected', currentPaused: false, explicitPaused: false, known: true, canControl: true });
+  const waiting = (await f.success(f.action('network.refresh'))).data.state.network.approval;
+  assert.deepEqual(gateway.changed.at(-1), { mac: NEW, paused: true });
+  assert.deepEqual(waiting.pending.map((row) => row.mac), [NEW]);
+  assert.match(notices.find((notice) => notice.topic === 'device').message, /ينتظر موافقتك/u);
+  const general = (await f.success(f.action('network.approval.decide', { mac: NEW, decision: 'general' }))).data.state.network.approval;
+  assert.deepEqual(gateway.changed.at(-1), { mac: NEW, paused: false });
+  assert.deepEqual([general.pending.length, general.general.map((row) => row.mac)], [0, [NEW]]);
+  await f.success(f.action('network.approval.decide', { mac: NEW, decision: 'blocked' }));
+  assert.deepEqual(gateway.changed.at(-1), { mac: NEW, paused: true });
+  await f.success(f.action('network.approval.configure', { enabled: false }));
+  assert.deepEqual(gateway.changed.at(-1), { mac: NEW, paused: false });
+  assert.equal((await f.action('network.approval.decide', { mac: 'bad', decision: 'general' })).status, 400);
+});
