@@ -348,8 +348,7 @@ function mobileLinks() {
   const chips = [
     ['الراوتر', link?.ready ? 'on' : link?.configured ? 'warn' : 'off', link?.ready ? 'متصل' : link?.configured ? 'غير متصل' : 'غير مربوط', 7],
     ['Fing', fing === 'ready' ? 'on' : state.fingConfigured ? 'warn' : 'off', fing === 'ready' ? 'متصل' : state.fingConfigured ? 'غير متصل' : 'غير مربوط', 12],
-    ['Fingerbank', state.fingerbankConfigured ? (state.fingerbankStatus && state.fingerbankStatus !== 'ready' ? 'warn' : 'on') : 'off',
-      state.fingerbankConfigured ? (state.fingerbankStatus && state.fingerbankStatus !== 'ready' ? 'تنبيه' : 'مربوط') : 'غير مربوط', 12],
+    ['Fingerbank', ...(() => { const [cls, label] = fingerbankPill(); return [cls === 'bad' ? 'warn' : cls, label.split(' — ')[0]]; })(), 12],
     ['حماية VPN', vpnOn && filter?.status === 'ready' ? 'on' : vpnOn ? 'warn' : 'off', vpnOn && filter?.status === 'ready' ? 'مفعّلة' : vpnOn ? 'تنتظر DNS' : 'غير مفعّلة', 4],
   ];
   return `<div class="m-links" role="status" aria-label="حالة الربط">${chips.map(([name, cls, label, target]) =>
@@ -701,6 +700,7 @@ function fingerbankSetupView() {
       <div class="tools"><button type="submit" class="primary">${configured ? 'تحديث مفتاح Fingerbank' : 'حفظ مفتاح Fingerbank'}</button>
         ${configured ? btn('إزالة مفتاح Fingerbank', 'fingerbank-remove') : ''}</div>
     </form>
+    ${configured ? `<p class="link-${fingerbankPill()[0]}"><b>حالة Fingerbank: ${esc(fingerbankPill()[1])}</b></p>` : ''}
     ${configured ? `<p>مفتاح Fingerbank محفوظ.${state.fingerbankStatus ? ` آخر فحص: ${esc(FINGERBANK_STATUS[state.fingerbankStatus] || '')}` : ' سيُستخدم في فحص الأنواع القادم.'}</p>` : ''}
   </details>`;
 }
@@ -1489,7 +1489,14 @@ function connectionStrip() {
   const pill = (name, [cls, label], target, title) => `<button type="button" class="link-pill link-${cls}" data-act="${go}" data-value="${target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}</div>`;
+  const bank = fingerbankPill();
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}</div>`;
+}
+
+function fingerbankPill() {
+  const status = state.fingerbankLink?.status || (state.fingerbankConfigured ? 'checking' : 'notConfigured');
+  return { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
+    limited: ['warn', 'تجاوز الحد — انتظر ساعة'], unavailable: ['warn', 'غير متصل — تحقق من الإنترنت'], notConfigured: ['off', 'غير مربوط'] }[status] || ['off', 'غير مؤكد'];
 }
 
 function connectedDevicesView() {

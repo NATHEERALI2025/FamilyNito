@@ -384,6 +384,28 @@ function start(options) {
     return fingLink.checkedAt ? fingLink : { status: 'checking', checkedAt: 0 };
   }
 
+  // فحص اتصال Fingerbank: طلب تجريبي واحد كل 30 دقيقة (الحد المجاني 300 طلب في الساعة).
+  let bankLink = { status: 'notConfigured', checkedAt: 0 };
+  let bankProbe = null;
+  function fingerbankLinkState() {
+    const configuration = findFingerbankKey.get();
+    if (!configuration) {
+      bankLink = { status: 'notConfigured', checkedAt: 0 };
+      return bankLink;
+    }
+    if (!bankProbe && !closing && Date.now() - bankLink.checkedAt > (options.fingerbankProbeMs ?? 30 * 60_000)) {
+      bankProbe = (async () => {
+        const key = access.decryptSecret(configuration.encrypted, FINGERBANK_KEY_LABEL).toString('utf8');
+        const sample = [{ mac: 'f0:18:98:00:00:01', hostname: 'iPhone' }];
+        return (options.checkFingerbank || ((value) => (options.readFingerbankTypes || readFingerbankTypes)(value, sample)))(key);
+      })().then((reading) => {
+        const status = ['ready', 'rejected', 'limited'].includes(reading?.status) ? reading.status : 'unavailable';
+        bankLink = { status, checkedAt: Date.now() };
+      }, () => { bankLink = { status: 'unavailable', checkedAt: Date.now() }; }).finally(() => { bankProbe = null; });
+    }
+    return bankLink.checkedAt ? bankLink : { status: 'checking', checkedAt: 0 };
+  }
+
   async function fingEvidence(configuration, peers) {
     try {
       const key = access.decryptSecret(configuration.encrypted, FING_KEY_LABEL).toString('utf8');
@@ -676,7 +698,7 @@ function start(options) {
       .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
     return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
       canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()),
-      fingerbankConfigured: localSetup && Boolean(findFingerbankKey.get()), fingerbankStatus: localSetup ? fingerbankStatus : null, fingLink: localSetup ? fingLinkState() : null,
+      fingerbankConfigured: localSetup && Boolean(findFingerbankKey.get()), fingerbankStatus: localSetup ? fingerbankStatus : null, fingLink: localSetup ? fingLinkState() : null, fingerbankLink: localSetup ? fingerbankLinkState() : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
@@ -1056,6 +1078,7 @@ function start(options) {
         fingerbankCache.clear();
         fingerbankInventory = null;
         fingerbankStatus = null;
+        bankLink = { status: 'notConfigured', checkedAt: 0 };
       } else if (action === 'network.fing.stabilize') {
         if (!localSetup) throw failure(403, 'اضبط Fing من صفحة المالك على كمبيوتر البيت.');
         if (process.platform !== 'win32') throw failure(409, 'تثبيت خدمة Fing متاح على ويندوز فقط.');
@@ -1128,6 +1151,7 @@ function start(options) {
               reading = await (options.readFingerbankTypes || readFingerbankTypes)(key, pending);
             } catch { reading = { status: 'unavailable', devices: [] }; }
             fingerbankStatus = reading.status;
+            if (['ready', 'rejected', 'limited'].includes(reading.status)) bankLink = { status: reading.status, checkedAt: Date.now() };
             const found = new Map(reading.devices.filter((entry) => DEVICE_TYPES.includes(entry.type)).map((entry) => [entry.mac, entry]));
             for (const peer of pending.slice(0, 25)) {
               if (reading.status === 'ready' || found.has(peer.mac)) {
