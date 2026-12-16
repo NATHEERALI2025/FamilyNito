@@ -70,9 +70,30 @@ globalThis.FamilyNitoHomeScreen = (() => {
     notify();
   }
 
-  async function save() {
+  // ينتظر عرض التثبيت من المتصفح لثوانٍ قليلة قبل إظهار الخطوات اليدوية.
+  function waitForPrompt(ms) {
+    if (deferredPrompt || !ms || typeof setInterval !== 'function') return Promise.resolve(deferredPrompt);
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (deferredPrompt || saved || Date.now() - started >= ms) {
+          clearInterval(timer);
+          resolve(deferredPrompt);
+        }
+      }, 150);
+    });
+  }
+
+  async function save({ wait = 3000 } = {}) {
     if (!phone || saved || prompting) return;
-    const installPrompt = deferredPrompt;
+    let installPrompt = deferredPrompt;
+    if (!installPrompt) {
+      // ضغطة المستخدم تبقى صالحة لثوانٍ؛ ننتظر قليلًا إن تأخر المتصفح في تجهيز التثبيت.
+      prompting = true;
+      installPrompt = await waitForPrompt(wait);
+      prompting = false;
+      if (saved) return;
+    }
     if (!installPrompt) return showManualHelp();
     deferredPrompt = null;
     prompting = true;
@@ -89,6 +110,10 @@ globalThis.FamilyNitoHomeScreen = (() => {
   }
 
   if (phone) {
+    // تسجيل عامل الخدمة مبكرًا شرط ليعرض Chrome زر التثبيت بضغطة واحدة.
+    if (globalThis.isSecureContext && browser?.serviceWorker?.register) {
+      browser.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    }
     const standalone = globalThis.matchMedia?.('(display-mode: standalone)');
     if (standalone?.matches || browser?.standalone === true) confirmSaved();
     standalone?.addEventListener?.('change', ({ matches }) => {

@@ -694,11 +694,14 @@ function start(options) {
       devices: inventoryCurrent ? withAddresses(applyAdvertisedTypes(savedInventory.devices)) : savedInventory.devices
         .filter((device) => device.lastSeenAt !== null).map((device) => ({ ...device, presence: 'unknown' })),
     } : null;
+    const ownerView = actor.role === 'owner';
     const filterNames = new Map([...(deviceInventory?.devices || []), ...devices]
       .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
     return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
-      canConfigureFing: localSetup, fingConfigured: localSetup && Boolean(findFingKey.get()),
-      fingerbankConfigured: localSetup && Boolean(findFingerbankKey.get()), fingerbankStatus: localSetup ? fingerbankStatus : null, fingLink: localSetup ? fingLinkState() : null, fingerbankLink: localSetup ? fingerbankLinkState() : null,
+      // حالة الربط (بدون المفاتيح) تظهر للمالك على الكمبيوتر والجوال.
+      canConfigureFing: localSetup, fingConfigured: ownerView && Boolean(findFingKey.get()),
+      fingerbankConfigured: ownerView && Boolean(findFingerbankKey.get()), fingerbankStatus: ownerView ? fingerbankStatus : null,
+      fingLink: ownerView ? fingLinkState() : null, fingerbankLink: ownerView ? fingerbankLinkState() : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
