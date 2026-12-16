@@ -634,13 +634,15 @@ function routerDeviceReviewPanel() {
     <summary>مراجعات قبل الاتصال (${reviewed.length})</summary>
     <ul>${reviewed.map((entry) => `<li><bdi>${esc(entry.mac)}</bdi>${routerReviewCard(entry)}
       ${canRecord ? btn('تعديل المراجعة', 'router-device-review-before', entry.mac) : ''}</li>`).join('')}</ul></details>` : '';
-  return `<div class="sharepanel">${empty(routerReviewHelp)}${before}${previous}</div>`;
+  const open = $('router-review-panel')?.open || inventoryReviewDraft?.preconnect ? ' open' : '';
+  return `<details class="sharepanel" id="router-review-panel"${open}><summary>اعتماد جهاز مسبقًا (قبل أن يتصل)${reviewed.length ? ` — ${reviewed.length}` : ''}</summary>${empty(routerReviewHelp)}${before}${previous}</details>`;
 }
 
-function routerDeviceReviewForm() {
+function routerDeviceReviewForm(where = 'manage') {
   const draft = inventoryReviewDraft;
   const inventory = state.deviceInventory;
   if (!isOwner() || !draft || draft.binding !== inventory?.router) return '';
+  if (where === 'connected' && draft.preconnect) return '';
   const device = inventory.devices.find(({ mac }) => mac === draft.mac);
   const cancel = btn('إلغاء', 'router-device-review-cancel');
   if (!(draft.preconnect ? canRecordRouterReview(inventory) : canReviewRouterDevice(inventory, device))) {
@@ -1513,7 +1515,7 @@ function connectedDevicesView() {
   if (!isOwner()) return empty('هذا القسم لولي الأمر.');
   const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
   const tools = `<div class="tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-  return card(`${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+  return card(`${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
 }
 
 function render() {
