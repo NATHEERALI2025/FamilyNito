@@ -370,6 +370,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   const valid = { action: 'network.connectRouter', address, model, username: 'admin', password: 'router-fixture-only' };
   const fingKey = 'test-local-fing-key';
   const gateway = testGateway();
+  let dhcpSeen = null;
   const notices = [];
   const wifiChanges = [];
   let wifiNow = { networks: [{ ssid: 'Home', security: 'wpa2', hidden: false }], securityModes: ['wpa2'], strongest: 'wpa2' };
@@ -415,6 +416,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
     checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
     onNotify: (account, topic, message) => notices.push({ account, topic, message }),
     stabilizeFing: async () => { stabilized++; },
+    dhcpWatcher: ({ onSeen }) => { dhcpSeen = onSeen; return { start() {}, status: () => 'ready', close() {} }; },
     checkFingerbank: async (key) => ({ status: key === 'fingerbankKey0123456789AB' ? 'ready' : 'rejected', devices: [] }),
     readFingerbankTypes: async (key, peers) => {
       assert.equal(key, 'fingerbankKey0123456789AB');
@@ -561,6 +563,11 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   await f.success(f.action('network.fingerbank.remove'));
   fingAvailable = false;
   const withoutFing = (await f.success(f.action('network.detectDeviceTypes'))).data;
+  assert.equal(withoutFing.state.deviceInventory.devices.find(d => d.mac === MAC_A).type, undefined);
+  dhcpSeen({ mac: MAC_A, hostname: '' }, { type: 'جوال', model: 'Apple iPhone / iPad', os: 'iOS' });
+  const viaDhcp = (await f.state()).deviceInventory.devices.find(d => d.mac === MAC_A);
+  assert.deepEqual([viaDhcp.type, viaDhcp.typeSource, viaDhcp.model], ['جوال', 'dhcp', 'Apple iPhone / iPad']);
+  assert.deepEqual((await f.state()).dhcpWatch, { status: 'ready', known: 1 });
   assert.equal(withoutFing.typeScan.fingStatus, 'unavailable');
   assert.equal(withoutFing.typeScan.localMatches, 1);
   fingAvailable = true;

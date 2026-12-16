@@ -512,7 +512,7 @@ function routerDeviceCategory(device, memberDevice) {
 function routerDeviceType(device, memberDevice) {
   const type = routerDeviceCategory(device, memberDevice);
   if (!type) return 'النوع غير معروف';
-  return !routerChosenType(device, memberDevice) && ['name', 'browser', 'fing'].includes(device.typeSource) ? `${type} (تقديري)` : type;
+  return !routerChosenType(device, memberDevice) && ['name', 'browser', 'fing', 'dhcp', 'fingerbank'].includes(device.typeSource) ? `${type} (تقديري)` : type;
 }
 
 const typeGroups = [
@@ -597,7 +597,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
         : '<p>التحكم غير متاح لهذا الجهاز</p>') : '';
     const lastSeen = device.lastSeenAt == null ? 'وقت آخر ظهور غير متاح' : `آخر ظهور ${timeLabel(device.lastSeenAt)}`;
     const origin = routerChosenType(device, memberDevice) ? 'اختيارك' : { model: 'موديل الجهاز', router: 'فئة الراوتر', system: 'نظام الجهاز',
-      network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing' }[device.typeSource];
+      network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing', dhcp: 'بصمة الاتصال (DHCP)', fingerbank: 'Fingerbank' }[device.typeSource];
     const review = canReviewRouterDevice(inventory, device)
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
@@ -758,7 +758,8 @@ function routerDeviceResults() {
     .some((label) => label?.toLowerCase().includes(query))));
   const cards = visible.map((d) => {
     const memberDevice = assigned.get(d.mac);
-    const source = d.typeSource === 'fing' && !routerChosenType(d, memberDevice) ? ' <small>Fing</small>' : '';
+    const sourceName = { fing: 'Fing', dhcp: 'DHCP', fingerbank: 'Fingerbank' }[d.typeSource];
+    const source = sourceName && !routerChosenType(d, memberDevice) ? ` <small>${sourceName}</small>` : '';
     return `<div class="device"><strong>${esc(memberDevice?.n || d.name || 'جهاز بلا اسم')}</strong><small dir="ltr">${esc(d.mac)}</small><p>${esc(routerDeviceType(d, memberDevice))}${source}</p>${memberDevice ? '<p>مضاف إلى العائلة</p>' : d.canControl ? btn('اختيار الجهاز','discovered-add',d.mac) : '<p>التحكم غير متاح لهذا الجهاز</p>'}</div>`;
   }).join('');
   return `${summary}<h3>الأجهزة المكتشفة من الراوتر (${esc(discovered.length)})</h3>${cards ? `<div class="grid">${cards}</div>` : empty(query ? 'لا أجهزة تطابق البحث.' : 'لا أجهزة في قراءة الراوتر الحالية.')}`;
@@ -1515,7 +1516,10 @@ function connectedDevicesView() {
   if (!isOwner()) return empty('هذا القسم لولي الأمر.');
   const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
   const tools = `<div class="tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-  return card(`${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
+  const dhcp = state.dhcpWatch;
+  const dhcpNote = dhcp ? `<p class="notice-dhcp link-${dhcp.status === 'ready' ? 'on' : 'warn'}"><b>بصمة الاتصال (DHCP): ${dhcp.status === 'ready' ? 'تعمل' : 'متوقفة'}</b>
+    — تعرّف على ${esc(dhcp.known)} جهاز. الجهاز «غير المعروف» يُعرف تلقائيًا عند اتصاله القادم بالواي فاي؛ لتسريع ذلك أطفئ الواي فاي في الجوال وشغّله.</p>` : '';
+  return card(`${tools}${dhcpNote}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
 }
 
 function render() {

@@ -27,6 +27,7 @@ const { detectAdvertisedTypes } = require('./device-dns-sd.cjs');
 const { detectUpnpTypes } = require('./device-upnp.cjs');
 const { readFingTypes, validFingKey } = require('./device-fing.cjs');
 const { readFingerbankTypes, validFingerbankKey } = require('./device-fingerbank.cjs');
+const { createDhcpWatcher } = require('./device-dhcp.cjs');
 const { createWindowsDnsFilter } = require('./local-dns-policy.cjs');
 
 const ASSETS = {
@@ -225,6 +226,24 @@ function start(options) {
   const saveFingerbankKey = db.prepare(`INSERT INTO fingerbank_api VALUES (1, ?)
     ON CONFLICT(id) DO UPDATE SET encrypted = excluded.encrypted`);
   const removeFingerbankKey = db.prepare('DELETE FROM fingerbank_api WHERE id = 1');
+  // بصمات DHCP المحفوظة لكل عنوان MAC (تبقى بعد إعادة التشغيل).
+  db.exec(`CREATE TABLE IF NOT EXISTS dhcp_seen (mac TEXT PRIMARY KEY, type TEXT NOT NULL, model TEXT, os TEXT,
+    hostname TEXT, seen_at INTEGER NOT NULL)`);
+  const saveDhcp = db.prepare(`INSERT INTO dhcp_seen VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(mac) DO UPDATE SET
+    type = excluded.type, model = excluded.model, os = excluded.os, hostname = excluded.hostname, seen_at = excluded.seen_at`);
+  const dhcpKnown = new Map(db.prepare('SELECT mac, type, model, os, hostname FROM dhcp_seen ORDER BY seen_at DESC LIMIT 2000').all()
+    .map((row) => [row.mac, { type: row.type, model: row.model, os: row.os, hostname: row.hostname, source: 'dhcp' }]));
+  const dhcpWatcher = options.dhcpWatcher === false ? null : (options.dhcpWatcher || (process.platform === 'win32' ? createDhcpWatcher : null))?.({
+    onSeen(info, guess) {
+      if (!guess?.type) return;
+      const previous = dhcpKnown.get(info.mac);
+      const entry = { type: guess.type, model: guess.model || previous?.model || null, os: guess.os || null,
+        hostname: info.hostname || previous?.hostname || null, source: 'dhcp' };
+      if (previous && previous.type === entry.type && previous.model === entry.model && previous.hostname === entry.hostname) return;
+      dhcpKnown.set(info.mac, entry);
+      try { saveDhcp.run(info.mac, entry.type, entry.model, entry.os, entry.hostname, Date.now()); } catch { /* اختياري */ }
+    },
+  }) || null;
   const fingerbankCache = new Map();
   let fingerbankInventory = null;
   let fingerbankStatus = null;
@@ -338,25 +357,24 @@ function start(options) {
   }
 
   function applyAdvertisedTypes(devices) {
-    if (!peerInventory) return devices;
     const now = Date.now();
-    const evidenceFor = (inventory) => inventory?.binding === peerInventory.binding
+    const evidenceFor = (inventory) => peerInventory && inventory?.binding === peerInventory.binding
       && now - inventory.capturedAt < 30 * 60_000 ? inventory.devices : null;
     const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory), bank = evidenceFor(fingerbankInventory);
-    if (!local && !fing && !bank) return devices;
-    const peers = new Map(peerInventory.devices.map((device) => [device.mac, device.address]));
+    if (!local && !fing && !bank && !dhcpKnown.size) return devices;
+    const peers = new Map((peerInventory?.devices || []).map((device) => [device.mac, device.address]));
     return devices.map((device) => {
       const address = peers.get(device.mac);
-      if (!address || device.presence !== 'connected') return device;
-      const fingEntry = fing?.get(device.mac);
-      const localEntry = local?.get(device.mac);
-      const bankEntry = bank?.get(device.mac);
-      const model = (fingEntry?.address === address && fingEntry.model) || (localEntry?.address === address && localEntry.model)
-        || (bankEntry?.address === address && bankEntry.model) || device.model;
+      const dhcpEntry = dhcpKnown.get(device.mac);
+      const fresh = (entry) => entry && address && device.presence === 'connected' && entry.address === address;
+      const fingEntry = fresh(fing?.get(device.mac)) ? fing.get(device.mac) : null;
+      const localEntry = fresh(local?.get(device.mac)) ? local.get(device.mac) : null;
+      const bankEntry = fresh(bank?.get(device.mac)) ? bank.get(device.mac) : null;
+      const model = fingEntry?.model || localEntry?.model || dhcpEntry?.model || bankEntry?.model || device.model;
       const withModel = model && model !== device.model ? { ...device, model } : device;
       if (device.type && device.typeSource !== 'name') return withModel;
-      const announced = local?.get(device.mac);
-      const evidence = [announced, fingEntry, bankEntry].find((entry) => entry?.type && entry.address === address);
+      // الأولوية: إعلان الجهاز نفسه، ثم Fing، ثم بصمة DHCP، ثم Fingerbank.
+      const evidence = [localEntry, fingEntry, dhcpEntry, bankEntry].find((entry) => entry?.type);
       if (!evidence) return withModel;
       return { ...withModel, type: evidence.type, typeSource: evidence.source };
     });
@@ -702,6 +720,7 @@ function start(options) {
       canConfigureFing: localSetup, fingConfigured: ownerView && Boolean(findFingKey.get()),
       fingerbankConfigured: ownerView && Boolean(findFingerbankKey.get()), fingerbankStatus: ownerView ? fingerbankStatus : null,
       fingLink: ownerView ? fingLinkState() : null, fingerbankLink: ownerView ? fingerbankLinkState() : null,
+      dhcpWatch: ownerView ? { status: dhcpWatcher ? dhcpWatcher.status() : 'unavailable', known: dhcpKnown.size } : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
@@ -1290,7 +1309,7 @@ function start(options) {
     });
   });
   if (routerService?.configured()) server.once('listening', () => { serialize(restoreRouter).catch(() => {}); });
-  server.once('listening', () => { void windowsFilter.refresh(); });
+  server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); });
   const dnsTimer = setInterval(() => {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
   }, 6000);
@@ -1319,6 +1338,7 @@ function start(options) {
     clearInterval(routerRetry);
     clearInterval(timer);
     clearInterval(dnsTimer);
+    dhcpWatcher?.close();
     await windowsFilter.close();
     await routerService?.close();
     await startupHome;
