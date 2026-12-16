@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+import contextlib
 import time
 
 from control import MAC
@@ -164,7 +165,8 @@ class HuaweiB315:
             return self.client.wlan
         if time.monotonic() < self.login_retry_at:
             raise HuaweiError("تعذر تسجيل الدخول إلى الراوتر، أعد الربط إذا تغيّرت كلمة المرور.")
-        self.login_retry_at = time.monotonic() + 60
+        # مهلة قصيرة بعد فشل الدخول فقط؛ تُلغى عند نجاحه حتى تُجدَّد الجلسة فورًا إذا انتهت.
+        self.login_retry_at = time.monotonic() + 15
         import requests
         from huawei_lte_api.Client import Client
 
@@ -194,6 +196,7 @@ class HuaweiB315:
                                          timeout=4, requests_session=session)
             self.client = Client(self.connection)
             self.session = session
+            self.login_retry_at = 0.0
             return self.client.wlan
         except HuaweiError:
             session.close()
@@ -370,12 +373,24 @@ class H138Router(HuaweiB315):
             rows.append(row)
         return {"Ssids": {"Ssid": rows}}
 
+    def reset_session(self):
+        self.client = None
+        if self.session:
+            with contextlib.suppress(Exception):
+                self.session.close()
+            self.session = None
+
     def host_rows(self):
-        self.wlan()
-        try:
-            hosts = self.client.system.hostinfo()
-        except Exception as error:
-            raise HuaweiError("تعذرت قراءة الأجهزة المتصلة من H138-380.") from error
+        # إذا انتهت جلسة الراوتر (بعد إعادة تشغيله أو مرور وقت) نسجّل الدخول من جديد ونعيد المحاولة مرة.
+        for attempt in (1, 2):
+            self.wlan()
+            try:
+                hosts = self.client.system.hostinfo()
+                break
+            except Exception as error:
+                self.reset_session()
+                if attempt == 2:
+                    raise HuaweiError("تعذرت قراءة الأجهزة المتصلة من H138-380.") from error
         if not isinstance(hosts, list) or any(not isinstance(row, dict) for row in hosts):
             raise HuaweiError("صيغة قائمة أجهزة H138-380 غير مدعومة.")
         return hosts

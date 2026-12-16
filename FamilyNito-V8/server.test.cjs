@@ -1336,3 +1336,23 @@ test('a saved router link is restored automatically after the router or network 
   assert.equal((await f.state()).network.ready, true);
   assert.equal(attempts, 3);
 });
+
+test('a single failed router read is retried instead of showing the router as disconnected', async t => {
+  const gateway = testGateway();
+  const read = gateway.read;
+  let failures = 0;
+  gateway.read = async () => {
+    if (failures > 0) {
+      failures -= 1;
+      throw Object.assign(new Error('timeout'), { code: 'gatewayTimeout' });
+    }
+    return read();
+  };
+  const f = await localServer(t, 0, { gateway, routerReadRetryMs: 5 });
+  assert.equal((await f.success(f.action('network.refresh'))).data.state.network.ready, true);
+  failures = 1;
+  assert.equal((await f.success(f.action('network.refresh'))).data.state.network.ready, true);
+  failures = 3;
+  const lost = await f.action('network.refresh');
+  assert.equal((lost.data.state ?? (await f.state())).network.ready, false);
+});

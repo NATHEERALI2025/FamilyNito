@@ -126,6 +126,30 @@ class H138FilterTests(unittest.TestCase):
         backend.client = SimpleNamespace(wlan=wlan, system=SimpleNamespace(hostinfo=lambda: deepcopy(hosts)))
         return backend
 
+    def test_expired_router_session_logs_in_again_and_retries_once(self):
+        backend = H138Router("192.168.1.1", "fixture", "fixture", PROTECTED)
+        fresh = [{"MACAddress": CHILD, "InterfaceType": "Wireless", "Active": True}]
+        logins = []
+
+        def expired():
+            raise RuntimeError("125003 login required")
+
+        backend.client = SimpleNamespace(wlan=None, system=SimpleNamespace(hostinfo=expired))
+
+        def login():
+            if backend.client is None:
+                logins.append(1)
+                backend.client = SimpleNamespace(wlan=None, system=SimpleNamespace(hostinfo=lambda: deepcopy(fresh)))
+            return backend.client.wlan
+
+        backend.wlan = login
+        self.assertEqual(list(backend.wifi_hosts()), [CHILD])
+        self.assertEqual(logins, [1])
+        backend.client = SimpleNamespace(wlan=None, system=SimpleNamespace(hostinfo=expired))
+        backend.wlan = lambda: (setattr(backend, "client", backend.client or SimpleNamespace(wlan=None, system=SimpleNamespace(hostinfo=expired))), None)[1]
+        with self.assertRaises(HuaweiError):
+            backend.host_rows()
+
     def save(self, rows):
         self.writes.append(deepcopy(rows))
         item, = rows

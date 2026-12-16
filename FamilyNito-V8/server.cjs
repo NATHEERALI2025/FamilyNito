@@ -662,6 +662,22 @@ function start(options) {
     }
   }
 
+  // قراءة الراوتر مع محاولتين إضافيتين سريعتين: خطأ عابر لا يظهر «غير متصل».
+  async function readRouter() {
+    let lastError;
+    for (const wait of [0, 1500, 3000]) {
+      if (wait) await new Promise((resolve) => setTimeout(resolve, options.routerReadRetryMs ?? wait));
+      if (closing) break;
+      try {
+        const report = await gateway.read();
+        if (report.ready || wait === 3000) return report;
+        lastError = null;
+      } catch (error) { lastError = error; }
+    }
+    if (lastError) throw lastError;
+    return gateway.read();
+  }
+
   async function reconcile() {
     if (backup.review() || !network.configured || (routerService?.configured() && !managedAttached)) {
       resetWifi();
@@ -671,7 +687,7 @@ function start(options) {
     let failed = 0;
     let report;
     try {
-      report = await gateway.read();
+      report = await readRouter();
       observe(report);
       if (!report.ready) {
         resetWifi();
@@ -1414,7 +1430,7 @@ function start(options) {
     if (closing || routerRetryPending || network.ready || !routerService?.configured()) return;
     routerRetryPending = true;
     serialize(restoreRouter).catch(() => {}).finally(() => { routerRetryPending = false; });
-  }, options.routerRetryMs ?? 30_000);
+  }, options.routerRetryMs ?? 10_000);
   routerRetry.unref();
   const closed = new Promise((resolve) => server.once('close', resolve)).then(async () => {
     closing = true;
