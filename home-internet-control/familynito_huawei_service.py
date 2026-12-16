@@ -17,6 +17,7 @@ from familynito_router_check import ADAPTERS, valid_address, valid_text
 from huawei_b315 import H138Router, RouterIdentityError, RouterLoginError, normalize_mac
 from huawei_connector import HuaweiController
 from familynito_wifi import WifiSettings
+from familynito_dhcp_dns import DhcpDns
 
 
 FIELDS = {"address", "model", "localAddress", "protectedMac", "username", "password", "token", "stateDirectory"}
@@ -154,6 +155,9 @@ class WorkerHandler(PhoneHandler):
         if self.path == "/api/wifi":
             if self.authorized(False):
                 self.wifi(None)
+        elif self.path == "/api/dhcp-dns":
+            if self.authorized(False):
+                self.dhcp_dns(None)
         elif self.path != "/api/state":
             self.respond(404)
         elif self.authorized(False):
@@ -173,8 +177,22 @@ class WorkerHandler(PhoneHandler):
             return
         self.json(200, {"ok": True, "wifi": result})
 
+    def dhcp_dns(self, change):
+        controller = self.server.controller
+        try:
+            with controller.lock:
+                dns = DhcpDns(controller.backend)
+                result = dns.read() if change is None else dns.apply(change)
+        except ValueError:
+            self.respond(400)
+            return
+        except OSError as error:
+            self.json(200, {"ok": False, "message": str(error)[:200]})
+            return
+        self.json(200, {"ok": True, "dns": result})
+
     def do_POST(self):
-        if self.path == "/api/wifi":
+        if self.path in ("/api/wifi", "/api/dhcp-dns"):
             if not self.authorized(False):
                 return
             if (self.headers.get("Origin") != f"http://{self.server.authority}"
@@ -193,7 +211,10 @@ class WorkerHandler(PhoneHandler):
             except (ValueError, OSError):
                 self.respond(400)
                 return
-            self.wifi(change)
+            if self.path == "/api/wifi":
+                self.wifi(change)
+            else:
+                self.dhcp_dns(change)
             return
         match = DEVICE_ROUTE.fullmatch(self.path)
         if not match:

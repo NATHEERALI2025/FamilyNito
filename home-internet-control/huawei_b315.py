@@ -202,6 +202,10 @@ class HuaweiB315:
             session.close()
             raise RouterLoginError(self.model, error) from error
 
+    def dhcp(self):
+        self.wlan()
+        return self.client.dhcp
+
     def filters(self):
         try:
             payload = self.filter_payload()

@@ -23,19 +23,37 @@ const ADMIN_MAC = '02:00:00:00:00:03';
 test('LAN DNS configuration is private to the owner and available beside router controls', async t => {
   const address = '192.168.1.10';
   let filter;
-  const f = await localServer(t, 0, { windowsFilter: { available: true,
+  const gateway = testGateway();
+  let dhcpDns = { manual: false, primary: '', secondary: '', routerAddress: '192.168.1.1' };
+  const dnsChanges = [];
+  gateway.readDhcpDns = async () => dhcpDns;
+  gateway.setDhcpDns = async (change) => {
+    dnsChanges.push(change);
+    dhcpDns = change.automatic ? { ...dhcpDns, manual: false } : { ...dhcpDns, manual: true, ...change };
+    return dhcpDns;
+  };
+  const f = await localServer(t, 0, { gateway, windowsFilter: { available: true,
     interfaces: () => ({ WiFi: [{ address, netmask: '255.255.255.0', internal: false }] }),
     readNetwork: async () => ({ status: 'available', address, gateway: '192.168.1.1', prefixLength: 24,
       devices: [{ mac: MAC_A, address: '192.168.1.11' }, { mac: MAC_B, address: '192.168.1.12' }] }),
     openListener: async options => { filter = options; return { async close() {} }; },
   } });
   const state = (await f.success(f.action('network.refreshWindowsFilter'))).data.state;
+  assert.deepEqual(state.network.dnsTakeover, { wanted: false, applied: null, message: '', busy: false });
+  await f.success(f.action('network.refresh'));
+  assert.equal((await f.action('network.dnsTakeover', { enabled: true })).data.code, 'filterNotReady');
   const rules = [{ mac: MAC_A, services: ['snapchat'], domains: [] }];
   const fields = { enabled: true, rulesVersion: state.network.windowsFilter.rulesVersion, rules };
   assert.equal((await f.action('network.configureWindowsFilter', fields, '')).status, 401);
   const updated = (await f.success(f.action('network.configureWindowsFilter', fields))).data.state;
   assert.equal(updated.network.windowsFilter.status, 'ready');
   assert.equal(updated.network.windowsFilter.address, address);
+  const takenOver = (await f.success(f.action('network.dnsTakeover', { enabled: true }))).data.state.network.dnsTakeover;
+  assert.deepEqual([takenOver.wanted, takenOver.applied], [true, address]);
+  assert.deepEqual(dnsChanges, [{ primary: address, secondary: '192.168.1.1' }]);
+  const released = (await f.success(f.action('network.dnsTakeover', { enabled: false }))).data.state.network.dnsTakeover;
+  assert.deepEqual([released.wanted, released.applied], [false, null]);
+  assert.deepEqual(dnsChanges.at(-1), { automatic: true });
   assert.equal(filter.shouldBlock('192.168.1.11', 'api.snapchat.com'), true);
   assert.equal(filter.shouldBlock('192.168.1.12', 'api.snapchat.com'), false);
   assert.equal(filter.shouldBlock('192.168.1.11', 'web.whatsapp.com'), false);

@@ -933,3 +933,6 @@ body:not(.mobile-layout) .app-header .brand-mark img, .mobile-layout.night .app-
 .notice-dhcp.link-warn { background: #fff8ec; border-color: #f2dcb3; }
 .notice-dhcp b { background: none !important; color: #1f7a4d; padding: 0; }
 .notice-dhcp.link-warn b { color: #a2600a; }
+.dns-whole { border: 1px solid #dfe6f0; border-radius: 14px; padding: 12px 14px; margin: 8px 0 14px; background: #f7f9fc; }
+.dns-whole.is-on { background: #f2faf6; border-color: #cfe9dc; }
+.dns-whole h4 { margin: 0 0 6px; }

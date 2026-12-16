@@ -54,7 +54,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.a
   'wifi.events.clear', 'settings.update',
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
-  'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update',
+  'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -244,6 +244,58 @@ function start(options) {
       try { saveDhcp.run(info.mac, entry.type, entry.model, entry.os, entry.hostname, Date.now()); } catch { /* اختياري */ }
     },
   }) || null;
+  // تحويل DNS من الراوتر: الراوتر يعطي كل جهاز عنوان كمبيوتر FamilyNito (والراوتر احتياطًا).
+  db.exec(`CREATE TABLE IF NOT EXISTS dns_takeover (id INTEGER PRIMARY KEY CHECK (id = 1), wanted INTEGER NOT NULL,
+    applied TEXT, router TEXT, at INTEGER NOT NULL)`);
+  const readTakeover = db.prepare('SELECT wanted, applied, router FROM dns_takeover WHERE id = 1');
+  const writeTakeover = db.prepare(`INSERT INTO dns_takeover VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
+    wanted = excluded.wanted, applied = excluded.applied, router = excluded.router, at = excluded.at`);
+  let takeoverMessage = '';
+  let takeoverBusy = false;
+  let filterDownSince = 0;
+  function takeoverState() {
+    const row = readTakeover.get();
+    return { wanted: Boolean(row?.wanted), applied: row?.applied || null, message: takeoverMessage, busy: takeoverBusy };
+  }
+  async function applyTakeover(address) {
+    const before = await gateway.readDhcpDns();
+    const routerAddress = before.routerAddress || network.router?.address || '';
+    const result = await gateway.setDhcpDns({ primary: address, secondary: routerAddress });
+    if (!result.manual || result.primary !== address) throw failure(502, 'لم يؤكد الراوتر تحويل DNS.');
+    writeTakeover.run(1, address, routerAddress, Date.now());
+    takeoverMessage = '';
+    return result;
+  }
+  async function releaseTakeover(wanted) {
+    const row = readTakeover.get();
+    if (row?.applied) await gateway.setDhcpDns({ automatic: true });
+    writeTakeover.run(wanted ? 1 : 0, null, row?.router || null, Date.now());
+  }
+  // مراقبة: إذا توقف محرك الفلترة دقيقة ونصف نُرجع الراوتر حتى لا ينقطع الإنترنت، ونعيد التحويل عند عودته.
+  async function watchTakeover() {
+    const row = readTakeover.get();
+    if (!row?.wanted || takeoverBusy || closing || !network.ready || typeof gateway.setDhcpDns !== 'function') return;
+    const filter = windowsFilter.report(false);
+    const ready = filter.status === 'ready' && filter.address;
+    if (!ready) {
+      filterDownSince ||= Date.now();
+      if (row.applied && Date.now() - filterDownSince > 90_000) {
+        takeoverBusy = true;
+        try {
+          await releaseTakeover(true);
+          takeoverMessage = 'توقف محرك الفلترة، فأُرجع الراوتر لوضعه الطبيعي مؤقتًا. سيُعاد التحويل تلقائيًا عند عودته.';
+          dispatch('owner', 'dns', takeoverMessage);
+        } catch { takeoverMessage = 'تعذر إرجاع الراوتر تلقائيًا. افتح FamilyNito واضغط «إرجاع الراوتر لوضعه الطبيعي».'; }
+        finally { takeoverBusy = false; }
+      }
+      return;
+    }
+    filterDownSince = 0;
+    if (row.applied === filter.address) return;
+    takeoverBusy = true;
+    try { await applyTakeover(filter.address); } catch (error) { takeoverMessage = error.message || 'تعذر إعادة تحويل DNS.'; }
+    finally { takeoverBusy = false; }
+  }
   const fingerbankCache = new Map();
   let fingerbankInventory = null;
   let fingerbankStatus = null;
@@ -721,7 +773,8 @@ function start(options) {
       fingerbankConfigured: ownerView && Boolean(findFingerbankKey.get()), fingerbankStatus: ownerView ? fingerbankStatus : null,
       fingLink: ownerView ? fingLinkState() : null, fingerbankLink: ownerView ? fingerbankLinkState() : null,
       dhcpWatch: ownerView ? { status: dhcpWatcher ? dhcpWatcher.status() : 'unavailable', known: dhcpKnown.size } : null,
-      network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames), canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
+      network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
+        dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
         catalog: catalogEntries(), tools: localSetup ? routerToolLinks : {} }, homeAccess,
@@ -963,8 +1016,38 @@ function start(options) {
       if (name !== '/api/action') throw failure(404, 'الإجراء غير موجود.');
       if (!allowed(actor, action)) throw failure(403, 'هذا الحساب لا يملك هذه الصلاحية.');
       if (action === 'network.configureWindowsFilter' || action === 'network.refreshWindowsFilter') {
+        if (action === 'network.configureWindowsFilter' && fields.enabled === false && readTakeover.get()?.applied) {
+          // إيقاف الفلترة يُرجع الراوتر أولًا حتى لا تفقد الأجهزة الإنترنت.
+          takeoverBusy = true;
+          try { await releaseTakeover(false); } catch { throw failure(502, 'أرجع الراوتر لوضعه الطبيعي أولًا ثم أوقف الفلترة.'); }
+          finally { takeoverBusy = false; }
+        }
         if (action === 'network.configureWindowsFilter') await windowsFilter.configure(fields, localSetup);
         else await windowsFilter.refresh();
+        return send(res, 200, { state: presentState(actor) });
+      }
+      if (action === 'network.dnsTakeover') {
+        if (!localSetup) throw failure(403, 'شغّل تحويل DNS من كمبيوتر البيت.');
+        if (!network.ready) throw failure(409, 'اربط الراوتر أولاً من الربط والشبكات.', 'routerNotReady');
+        if (typeof gateway.setDhcpDns !== 'function') throw failure(409, 'هذا الراوتر لا يدعم تحويل DNS من البرنامج.', 'dnsUnsupported');
+        if (takeoverBusy) throw failure(409, 'تحويل DNS قيد التنفيذ.');
+        const enable = fields.enabled === true;
+        takeoverBusy = true;
+        try {
+          if (enable) {
+            const filter = windowsFilter.report(true);
+            if (filter.status !== 'ready' || !filter.address) {
+              throw failure(409, 'شغّل فلترة DNS أولاً وتأكد أنها «نشطة»، ثم فعّل التحويل.', 'filterNotReady');
+            }
+            await applyTakeover(filter.address);
+          } else {
+            await releaseTakeover(false);
+            takeoverMessage = '';
+          }
+        } catch (error) {
+          if (error.status) throw error;
+          throw failure(502, error.message || 'تعذر تغيير إعداد DNS في الراوتر.', 'dnsRejected');
+        } finally { takeoverBusy = false; }
         return send(res, 200, { state: presentState(actor) });
       }
       if (action === 'network.wifi.read' || action === 'network.wifi.update') {
@@ -1312,6 +1395,7 @@ function start(options) {
   server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); });
   const dnsTimer = setInterval(() => {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
+    void watchTakeover().catch(() => {});
   }, 6000);
   dnsTimer.unref();
   const timer = setInterval(() => {
@@ -1339,6 +1423,10 @@ function start(options) {
     clearInterval(timer);
     clearInterval(dnsTimer);
     dhcpWatcher?.close();
+    // عند إيقاف البرنامج نُرجع الراوتر لوضعه الطبيعي، ونعيد التحويل عند التشغيل القادم.
+    if (readTakeover.get()?.applied && network.ready) {
+      await Promise.race([releaseTakeover(true).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    }
     await windowsFilter.close();
     await routerService?.close();
     await startupHome;
