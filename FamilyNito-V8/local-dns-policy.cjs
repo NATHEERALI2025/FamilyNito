@@ -89,10 +89,55 @@ function privateAddress(address) {
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
+function prefixOf(netmask) {
+  if (!net.isIPv4(netmask)) return null;
+  const bits = netmask.split('.').map((part) => Number(part).toString(2).padStart(8, '0')).join('');
+  return /^1*0*$/.test(bits) ? bits.indexOf('0') === -1 ? 32 : bits.indexOf('0') : null;
+}
+
+// يقرأ مخرجات «route print» ويختار البوابة الافتراضية الأقل تكلفة.
+function parseDefaultRoutes(text) {
+  const routes = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const match = line.trim().match(/^0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+)\s*$/);
+    if (match && net.isIPv4(match[1]) && net.isIPv4(match[2])) routes.push({ gateway: match[1], address: match[2], metric: Number(match[3]) });
+  }
+  return routes.sort((a, b) => a.metric - b.metric);
+}
+
+// يقرأ جدول «arp -a» (الكلمات قد تكون عربية؛ نعتمد على العنوان والـ MAC فقط).
+function parseArp(text) {
+  const devices = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const match = line.trim().match(/^(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\b/i);
+    if (match && !/^ff-ff-ff-ff-ff-ff$/i.test(match[2]) && !/^01-00-5e/i.test(match[2])) devices.push({ address: match[1], mac: match[2] });
+  }
+  return devices;
+}
+
+// اكتشاف سريع بأوامر ويندوز الأساسية (أسرع بكثير من أوامر PowerShell التي قد تتجاوز المهلة).
+async function quickDiscover(run = promisify(execFile), interfaces = os.networkInterfaces) {
+  const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const opts = { windowsHide: true, timeout: 8000, maxBuffer: 262144 };
+  const { stdout: routeText } = await run(path.join(system, 'ROUTE.EXE'), ['print', '-4', '0.0.0.0'], opts);
+  const local = Object.values(interfaces()).flat().filter((row) => row && row.family === 'IPv4' && !row.internal);
+  const route = parseDefaultRoutes(routeText).find((row) => privateAddress(row.gateway) && local.some((item) => item.address === row.address));
+  if (!route) return { status: 'unavailable', reason: 'noRoute' };
+  const own = local.find((item) => item.address === route.address);
+  const prefixLength = Number(String(own.cidr || '').split('/')[1]) || prefixOf(own.netmask);
+  let devices = [];
+  try { devices = parseArp((await run(path.join(system, 'ARP.EXE'), ['-a', '-N', route.address], opts)).stdout); } catch { /* الجدول اختياري */ }
+  return { status: 'available', address: route.address, gateway: route.gateway, prefixLength, servers: [route.gateway], devices };
+}
+
 async function discover() {
+  try {
+    const quick = await quickDiscover();
+    if (quick.status === 'available') return quick;
+  } catch { /* نرجع لطريقة PowerShell */ }
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const { stdout } = await promisify(execFile)(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(__dirname, 'Read-LocalFilterPeers.ps1')], { windowsHide: true, timeout: 20000, maxBuffer: 262144 });
+    path.join(__dirname, 'Read-LocalFilterPeers.ps1')], { windowsHide: true, timeout: 30000, maxBuffer: 262144 });
   return JSON.parse(stdout);
 }
 
@@ -366,4 +411,4 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
   } };
 }
 
-module.exports = { createWindowsDnsFilter, sanitizeRules, SERVICES };
+module.exports = { createWindowsDnsFilter, sanitizeRules, SERVICES, parseDefaultRoutes, parseArp, quickDiscover };

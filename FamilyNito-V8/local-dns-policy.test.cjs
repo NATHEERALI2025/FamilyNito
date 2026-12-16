@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
 const { test } = require('node:test');
-const { createWindowsDnsFilter, sanitizeRules } = require('./local-dns-policy.cjs');
+const { createWindowsDnsFilter, sanitizeRules, parseDefaultRoutes, parseArp, quickDiscover } = require('./local-dns-policy.cjs');
 
 const FIRST = '02:00:00:00:00:11';
 const SECOND = '02:00:00:00:00:12';
@@ -91,4 +91,27 @@ test('VPN attempts are blocked and reported once per device every 30 minutes', a
   const usage = filter.report(true).usage[FIRST];
   assert.deepEqual(usage.map(({ service, count, blocked }) => [service, count, blocked]), [['vpn', 2, 2], ['tiktok', 2, 0]]);
   await filter.close();
+});
+
+test('quick Windows discovery reads route print and arp output, including Arabic labels', async () => {
+  const routeText = `===========================================================================
+IPv4 Route Table
+===========================================================================
+Active Routes:
+Network Destination        Netmask          Gateway       Interface  Metric
+          0.0.0.0          0.0.0.0      192.168.1.1    192.168.1.141     35
+          0.0.0.0          0.0.0.0     10.10.0.1       10.10.0.5        50
+===========================================================================`;
+  const arpText = `\r\nالواجهة: 192.168.1.141 --- 0x7\r\n  عنوان الإنترنت      العنوان الفعلي      النوع\r\n  192.168.1.1           a4-b1-c1-00-00-01     ديناميكي\r\n  192.168.1.20          5a-11-22-33-44-55     ديناميكي\r\n  192.168.1.255         ff-ff-ff-ff-ff-ff     ثابت\r\n  224.0.0.22            01-00-5e-00-00-16     ثابت\r\n`;
+  assert.deepEqual(parseDefaultRoutes(routeText)[0], { gateway: '192.168.1.1', address: '192.168.1.141', metric: 35 });
+  assert.deepEqual(parseArp(arpText).map((row) => row.address), ['192.168.1.1', '192.168.1.20']);
+  const run = async (file) => ({ stdout: /ROUTE/i.test(file) ? routeText : arpText });
+  const interfaces = () => ({ 'Wi-Fi': [{ family: 'IPv4', internal: false, address: '192.168.1.141', netmask: '255.255.255.0', cidr: '192.168.1.141/24' }] });
+  const result = await quickDiscover(run, interfaces);
+  assert.equal(result.status, 'available');
+  assert.equal(result.prefixLength, 24);
+  assert.equal(result.gateway, '192.168.1.1');
+  assert.deepEqual(result.servers, ['192.168.1.1']);
+  assert.equal(result.devices.length, 2);
+  assert.equal((await quickDiscover(async () => ({ stdout: '' }), interfaces)).reason, 'noRoute');
 });
