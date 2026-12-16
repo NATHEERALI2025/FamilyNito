@@ -55,6 +55,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.a
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
+  'network.approval.configure', 'network.approval.decide',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -296,6 +297,92 @@ function start(options) {
     try { await applyTakeover(filter.address); } catch (error) { takeoverMessage = error.message || 'تعذر إعادة تحويل DNS.'; }
     finally { takeoverBusy = false; }
   }
+  // موافقة المالك على الأجهزة الجديدة: كل جهاز جديد يُقطع حتى يوافق المالك.
+  // «الأجهزة العامة» (تلفزيون، ألعاب، طابعة...) لها إنترنت دائمًا ولا تتأثر بقواعد الأبناء.
+  db.exec(`CREATE TABLE IF NOT EXISTS device_approval_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL,
+    auto_general INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS device_approval (mac TEXT PRIMARY KEY, status TEXT NOT NULL, name TEXT, type TEXT,
+    first_seen INTEGER NOT NULL, paused_by_us INTEGER NOT NULL DEFAULT 0, decided_at INTEGER)`);
+  const readApprovalSettings = db.prepare('SELECT enabled, auto_general FROM device_approval_settings WHERE id = 1');
+  const writeApprovalSettings = db.prepare(`INSERT INTO device_approval_settings VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET
+    enabled = excluded.enabled, auto_general = excluded.auto_general`);
+  const approvalRows = db.prepare('SELECT mac, status, name, type, first_seen, paused_by_us FROM device_approval');
+  const findApproval = db.prepare('SELECT mac, status, paused_by_us FROM device_approval WHERE mac = ?');
+  const insertApproval = db.prepare(`INSERT OR IGNORE INTO device_approval (mac, status, name, type, first_seen) VALUES (?, ?, ?, ?, ?)`);
+  const decideApproval = db.prepare(`INSERT INTO device_approval (mac, status, name, type, first_seen, decided_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(mac) DO UPDATE SET status = excluded.status, decided_at = excluded.decided_at,
+    name = COALESCE(excluded.name, device_approval.name), type = COALESCE(excluded.type, device_approval.type)`);
+  const markPausedByUs = db.prepare('UPDATE device_approval SET paused_by_us = ? WHERE mac = ?');
+  const GENERAL_TYPES = new Set(['تلفزيون', 'ألعاب', 'بلايستيشن', 'طابعة', 'جهاز بث', 'كاميرا', 'سماعة', 'راوتر']);
+  function approvalSettings() {
+    const row = readApprovalSettings.get();
+    return { enabled: Boolean(row?.enabled), autoGeneral: row ? Boolean(row.auto_general) : true };
+  }
+  function approvalState(deviceInventory) {
+    const settings = approvalSettings();
+    const inventory = new Map((deviceInventory?.devices || []).map((device) => [device.mac, device]));
+    const rows = approvalRows.all().map((row) => {
+      const seen = inventory.get(row.mac);
+      return { mac: row.mac, status: row.status, name: seen?.alias || seen?.name || row.name || null,
+        type: seen?.userType || seen?.type || row.type || null, address: seen?.address || null,
+        presence: seen?.presence || 'unknown', firstSeen: row.first_seen };
+    });
+    return { ...settings, pending: rows.filter((row) => row.status === 'pending').sort((a, b) => b.firstSeen - a.firstSeen).slice(0, 50),
+      general: rows.filter((row) => row.status === 'general').slice(0, 100),
+      blocked: rows.filter((row) => row.status === 'blocked').slice(0, 50) };
+  }
+  // تُستدعى بعد كل قراءة للراوتر: تسجّل الأجهزة الجديدة وتقطعها، وتعيد الإنترنت لما وافق عليه المالك.
+  async function enforceApproval(report) {
+    const settings = approvalSettings();
+    const registered = new Set(engine.state().devices.map((device) => device.mac));
+    const types = new Map(applyAdvertisedTypes(engine.state().deviceInventory?.devices || [])
+      .map((device) => [device.mac, device.userType || device.type]));
+    const fresh = [];
+    for (const device of report.devices) {
+      if (!device.mac || !device.canControl) continue;
+      let row = findApproval.get(device.mac);
+      if (registered.has(device.mac)) {
+        // جهاز صار مسجلًا لأحد الأبناء: نرفع قطع «الجهاز الجديد» ونترك التحكم لسياسة الابن.
+        if (row?.paused_by_us) {
+          try {
+            if (device.currentPaused === true) report = await gateway.setPaused(device.mac, false, report, routerIdentity(report));
+            markPausedByUs.run(0, device.mac);
+            decideApproval.run(device.mac, 'approved', null, null, Date.now(), Date.now());
+          } catch { /* يُعاد في الدورة القادمة */ }
+        }
+        continue;
+      }
+      if (!row && settings.enabled && device.presence === 'connected') {
+        const type = types.get(device.mac) || null;
+        const status = settings.autoGeneral && GENERAL_TYPES.has(type) ? 'general' : 'pending';
+        insertApproval.run(device.mac, status, String(device.hostname || device.name || '').slice(0, 80) || null, type, Date.now());
+        row = findApproval.get(device.mac);
+        if (status === 'pending') fresh.push(device);
+      }
+      if (!row) continue;
+      const block = settings.enabled && (row.status === 'pending' || row.status === 'blocked');
+      try {
+        if (block && device.currentPaused !== true) {
+          const verified = await gateway.setPaused(device.mac, true, report, routerIdentity(report));
+          report = verified;
+          markPausedByUs.run(1, device.mac);
+        } else if (!block && row.paused_by_us) {
+          if (device.currentPaused === true) report = await gateway.setPaused(device.mac, false, report, routerIdentity(report));
+          markPausedByUs.run(0, device.mac);
+        }
+      } catch (error) {
+        approvalMessage = 'تعذر تطبيق قطع جهاز جديد على الراوتر (قد تكون قائمة الحظر في الراوتر ممتلئة).';
+        if (TRANSPORT_FAILURES.has(error?.code)) break;
+      }
+    }
+    if (fresh.length) {
+      const names = fresh.slice(0, 3).map((d) => `«${String(d.hostname || d.name || d.mac).slice(0, 40)}»`).join('، ');
+      dispatch('owner', 'device', `جهاز جديد ينتظر موافقتك: ${names}${fresh.length > 3 ? ` و${fresh.length - 3} غيرها` : ''}. الإنترنت مقطوع عنه حتى توافق من FamilyNito.`);
+    }
+    return report;
+  }
+  let approvalMessage = '';
+  let lastRouterDevices = [];
   const fingerbankCache = new Map();
   let fingerbankInventory = null;
   let fingerbankStatus = null;
@@ -361,6 +448,7 @@ function start(options) {
       fingInventory = null;
     }
     if (!report.ready) return engine.observe(null);
+    lastRouterDevices = report.devices;
     const router = routerIdentity(report);
     const inventoryRouter = inventoryBinding?.router === router ? inventoryBinding.id : null;
     if (inventoryRouter && report.inventoryCapturedAt) {
@@ -376,7 +464,7 @@ function start(options) {
       typeHints: d.typeHints, modelHints: d.modelHints, osHints: d.osHints,
     })), Date.now(), { router: inventoryRouter, capturedAt: report.inventoryCapturedAt, reset: resetInventory });
     // تنبيه الجهاز الجديد: جهاز متصل لم يظهر من قبل على هذا الراوتر.
-    if (inventoryRouter && report.inventoryCapturedAt && known.size && !resetInventory) {
+    if (inventoryRouter && report.inventoryCapturedAt && known.size && !resetInventory && !approvalSettings().enabled) {
       const fresh = report.devices.filter((d) => d.presence === 'connected' && !known.has(d.mac) && !alertedDevices.has(d.mac));
       for (const device of fresh) alertedDevices.add(device.mac);
       if (fresh.length) {
@@ -722,6 +810,7 @@ function start(options) {
       report = legacy.report;
       confirmed = legacy.confirmed;
       failed += legacy.failed;
+      if (network.ready) report = await enforceApproval(report);
     } catch (error) {
       engine.observe(null);
       network = { ...network, ready: false,
@@ -790,7 +879,8 @@ function start(options) {
       fingLink: ownerView ? fingLinkState() : null, fingerbankLink: ownerView ? fingerbankLinkState() : null,
       dhcpWatch: ownerView ? { status: dhcpWatcher ? dhcpWatcher.status() : 'unavailable', known: dhcpKnown.size } : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
-        dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
+        dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null,
+        approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
         catalog: catalogEntries(), tools: localSetup ? routerToolLinks : {} }, homeAccess,
@@ -1041,6 +1131,35 @@ function start(options) {
         if (action === 'network.configureWindowsFilter') await windowsFilter.configure(fields, localSetup);
         else await windowsFilter.refresh();
         return send(res, 200, { state: presentState(actor) });
+      }
+      if (action === 'network.approval.configure') {
+        const current = approvalSettings();
+        const enabled = typeof fields.enabled === 'boolean' ? fields.enabled : current.enabled;
+        const autoGeneral = typeof fields.autoGeneral === 'boolean' ? fields.autoGeneral : current.autoGeneral;
+        if (enabled && !current.enabled) {
+          // عند التفعيل: كل جهاز ظهر من قبل يُعتبر معتمدًا، فلا ينقطع أحد.
+          const known = [...(engine.state().deviceInventory?.devices || []), ...lastRouterDevices];
+          if (!known.length) throw failure(409, 'اربط الراوتر وحدّث قائمة الأجهزة المتصلة أولًا، حتى تُعتمد الأجهزة الحالية ولا ينقطع أحد.', 'inventoryMissing');
+          for (const device of known) insertApproval.run(device.mac, 'approved', device.alias || device.name || null, device.userType || device.type || null, Date.now());
+        }
+        writeApprovalSettings.run(enabled ? 1 : 0, autoGeneral ? 1 : 0);
+        approvalMessage = '';
+        const enforcement = network.ready ? await reconcile() : undefined;
+        return send(res, 200, { enforcement, state: presentState(actor) });
+      }
+      if (action === 'network.approval.decide') {
+        let mac;
+        mac = String(fields.mac || '').toLowerCase().replace(/-/g, ':');
+        if (!/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)) throw failure(400, 'عنوان الجهاز غير صالح.');
+        if (!['approved', 'general', 'blocked'].includes(fields.decision)) throw failure(400, 'اختر قرارًا صالحًا.');
+        if (engine.state().devices.some((device) => device.mac === mac)) {
+          throw failure(409, 'هذا الجهاز مسجّل لأحد أفراد العائلة؛ أزله من قائمته أولًا.', 'registeredDevice');
+        }
+        const seen = engine.state().deviceInventory?.devices.find((device) => device.mac === mac);
+        decideApproval.run(mac, fields.decision, seen?.alias || seen?.name || null, seen?.userType || seen?.type || null, Date.now(), Date.now());
+        approvalMessage = '';
+        const enforcement = network.ready ? await reconcile() : undefined;
+        return send(res, 200, { enforcement, state: presentState(actor) });
       }
       if (action === 'network.dnsTakeover') {
         if (!localSetup) throw failure(403, 'شغّل تحويل DNS من كمبيوتر البيت.');
