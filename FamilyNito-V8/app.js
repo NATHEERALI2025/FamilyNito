@@ -1081,7 +1081,22 @@ function hotspotFilterView(filter) {
   const setup = filter.address
     ? `<p>في إعدادات واي فاي الجهاز المراد فلترته، اختر DNS يدوي وأدخل <bdi><strong>${esc(filter.address)}</strong></bdi> خادمًا لـ DNS. استخدم هذا العنوان وحده حتى تمر طلبات الجهاز بالفلترة.</p>`
     : '<p>يظهر عنوان DNS هنا عندما يتصل الكمبيوتر بشبكة البيت.</p>';
+  const takeover = state.network?.dnsTakeover;
+  const whole = takeover ? (() => {
+    const on = Boolean(takeover.applied);
+    const text = on ? `مفعّل: كل جهاز يتصل بالواي فاي يمر على الفلترة تلقائيًا (عنوان الكمبيوتر <bdi>${esc(takeover.applied)}</bdi>).`
+      : takeover.wanted ? 'مطلوب، وينتظر أن تكون الفلترة «نشطة» ليعاد التحويل تلقائيًا.'
+      : 'غير مفعّل: الفلترة تعمل فقط على الأجهزة التي ضبطت DNS فيها يدويًا.';
+    const action = on || takeover.wanted
+      ? btn('إرجاع الراوتر لوضعه الطبيعي', 'dns-takeover', 'off')
+      : btn('تطبيق الفلترة على كل أجهزة البيت', 'dns-takeover', 'on', 'primary');
+    return `<div class="sharepanel dns-whole ${on ? 'is-on' : ''}"><h4>🏠 الفلترة على كل البيت</h4><p class="${on ? 'on' : 'warn'}">${text}</p>
+      ${takeover.message ? `<p class="warn">${esc(takeover.message)}</p>` : ''}
+      <p><small>القواعد تبقى لكل ابن أو جهاز كما تختار؛ هذا الزر يجعل كل الأجهزة تمر على FamilyNito بدون ضبط أي جوال. الأجهزة المتصلة الآن تنتقل عند اتصالها القادم. أبقِ الكمبيوتر شغالًا؛ وإذا توقف البرنامج يُرجع الراوتر تلقائيًا.</small></p>
+      <div class="tools">${takeover.busy ? '<span>جارٍ التنفيذ…</span>' : action}</div></div>`;
+  })() : '';
   return card(`<h3>فلترة التطبيقات عبر DNS</h3>
+    ${whole}
     <p>استخدم شبكة المودم نفسها للكمبيوتر والجهاز المراد فلترته. يبقى الكمبيوتر مشغّلًا أثناء استخدام الجهاز لخادم DNS.</p>
     ${setup}
     <p>تنطبق القواعد على طلبات DNS العادية التي تصل للبرنامج. قد تستمر الاتصالات المفتوحة أو الخدمات التي تستخدم DNS مشفّرًا.</p>
@@ -1500,7 +1515,7 @@ function connectionStrip() {
 function filterPill() {
   const filter = state.network?.windowsFilter;
   if (!filter) return ['off', 'غير متاحة'];
-  if (filter.status === 'ready') return ['on', 'نشطة'];
+  if (filter.status === 'ready') return ['on', state.network?.dnsTakeover?.applied ? 'نشطة على كل البيت' : 'نشطة'];
   if (filter.status === 'error') return ['bad', 'خطأ'];
   if (filter.enabled || filter.status === 'waiting') return ['warn', 'تنتظر — راجع الحالة'];
   return ['off', 'متوقفة'];
@@ -1733,6 +1748,7 @@ function actionMessage(action, fields, result) {
     if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
     return '';
   }
+  if (action === 'network.dnsTakeover') return fields.enabled ? 'تم: كل جهاز يتصل بالواي فاي يمر الآن على فلترة FamilyNito. الأجهزة المتصلة تنتقل عند اتصالها القادم.' : 'أُرجع الراوتر لوضعه الطبيعي.';
   if (action === 'person.quota') return fields.minutes ? `حُفظت الحصة اليومية: ${hoursText(fields.minutes)}. يُفصل الإنترنت تلقائيًا عند انتهائها.` : 'أُلغيت الحصة اليومية.';
   if (action === 'quota.extra') return 'أُضيفت 30 دقيقة لحصة اليوم.';
   if (action === 'schedule.save' && fields.from === SLEEP.from && fields.to === SLEEP.to && fields.kind === 'block') return 'فُعّل وضع النوم: يُفصل الإنترنت يوميًا من 10 مساءً حتى 6 صباحًا.';
@@ -2179,6 +2195,13 @@ function handleAction(action, selected) {
       if (['net', 'apps', 'devices'].includes(selected)) mTab = selected;
       break;
     case 'm-app': return mobileAppToggle(selected);
+    case 'dns-takeover': {
+      if (!isOwner()) return;
+      const on = selected === 'on';
+      if (!confirm(on ? 'تطبيق الفلترة على كل أجهزة البيت؟\nسيغيّر البرنامج إعداد DNS في الراوتر ليكون كمبيوتر FamilyNito، ويبقى الراوتر احتياطيًا.\nأبقِ هذا الكمبيوتر شغالًا.'
+        : 'إرجاع الراوتر لوضعه الطبيعي؟\nستعود الأجهزة لاستخدام الراوتر مباشرة عند اتصالها القادم.')) return;
+      return perform('network.dnsTakeover', { enabled: on });
+    }
     case 'quota-extra':
       if (!isOwner()) return;
       return perform('quota.extra', { id, minutes: 30 });

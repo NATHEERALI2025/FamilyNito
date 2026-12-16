@@ -429,7 +429,25 @@ function createGateway(config) {
         if (!options.local) throw new GatewayError('wifiUnsupported', 'إعدادات الواي فاي متاحة مع الراوتر المربوط مباشرة فقط.', 409);
         return wifiResult(await request({ ...options, timeoutMs: 60000 }, '/api/wifi', change));
     }
-    return { read, setPaused, setContent, readWifi, setWifi, contentRevision, contentPlanRevision };
+    function dnsResult(payload) {
+        if (payload?.ok !== true) {
+            throw new GatewayError('dnsRejected', typeof payload?.message === 'string' && payload.message
+                ? payload.message.slice(0, 200) : 'تعذر تنفيذ إعداد DNS على الراوتر.', 502);
+        }
+        const dns = payload.dns;
+        const ip = (value) => (typeof value === 'string' && isIPv4(value) ? value : '');
+        if (!dns || typeof dns.manual !== 'boolean') throw new GatewayError('dnsFormat', 'صيغة إعدادات DHCP غير مدعومة.', 502);
+        return { manual: dns.manual, primary: ip(dns.primary), secondary: ip(dns.secondary), routerAddress: ip(dns.routerAddress) };
+    }
+    async function readDhcpDns() {
+        if (!options.local) throw new GatewayError('dnsUnsupported', 'تحويل DNS متاح مع الراوتر المربوط مباشرة فقط.', 409);
+        return dnsResult(await request({ ...options, timeoutMs: Math.max(options.timeoutMs, 15000) }, '/api/dhcp-dns'));
+    }
+    async function setDhcpDns(change) {
+        if (!options.local) throw new GatewayError('dnsUnsupported', 'تحويل DNS متاح مع الراوتر المربوط مباشرة فقط.', 409);
+        return dnsResult(await request({ ...options, timeoutMs: 45000 }, '/api/dhcp-dns', change));
+    }
+    return { read, setPaused, setContent, readWifi, setWifi, readDhcpDns, setDhcpDns, contentRevision, contentPlanRevision };
 }
 
 module.exports = { createGateway, GatewayError, normalizeMac, contentRevision, contentPlanRevision, routerIdentity };
