@@ -415,6 +415,7 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
     checkFing: async (key) => ({ status: key === fingKey ? 'ready' : 'rejected', devices: [] }),
     onNotify: (account, topic, message) => notices.push({ account, topic, message }),
     stabilizeFing: async () => { stabilized++; },
+    checkFingerbank: async (key) => ({ status: key === 'fingerbankKey0123456789AB' ? 'ready' : 'rejected', devices: [] }),
     readFingerbankTypes: async (key, peers) => {
       assert.equal(key, 'fingerbankKey0123456789AB');
       bankCalls.push(peers.map((peer) => peer.mac));
@@ -538,7 +539,10 @@ test('built-in Huawei connection shows the router inventory and uses the same sc
   assert.equal(withFingInventory.find(d => d.mac === ADMIN_MAC).typeSource, 'network');
   assert.equal(withFingInventory.find(d => d.mac === MAC_A).type, undefined);
   assert.equal((await f.action('network.fingerbank.save', { apiKey: 'bad key' })).status, 400);
-  await f.success(f.action('network.fingerbank.save', { apiKey: 'fingerbankKey0123456789AB' }));
+  const savedBank = await f.success(f.action('network.fingerbank.save', { apiKey: 'fingerbankKey0123456789AB' }));
+  assert.equal(savedBank.data.state.fingerbankLink.status, 'checking');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((await f.success(f.action('network.refresh'))).data.state.fingerbankLink.status, 'ready');
   fingAvailable = false;
   const withBank = (await f.success(f.action('network.detectDeviceTypes'))).data;
   fingAvailable = true;
