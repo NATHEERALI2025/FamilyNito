@@ -411,6 +411,11 @@ function approvalPanel(compact = false) {
     <div class="tools">${toggle}</div>${auto}${pending}${general}${blocked}</div>`;
 }
 
+function sharingBadge(mac) {
+  const hit = (state.network?.windowsFilter?.sharing || []).find((row) => row.mac === mac);
+  return hit ? `<span class="sharing-badge" title="ظهرت من هذا الجهاز إشارات أنظمة مختلفة، فغالبًا يشارك الإنترنت (نقطة اتصال) مع أجهزة أخرى.">📡 يشارك الإنترنت؟</span>` : '';
+}
+
 function generalMark(mac) {
   const approval = state.network?.approval;
   if (!isOwner() || !approval || (state.devices || []).some((d) => d.mac === mac)) return '';
@@ -448,7 +453,7 @@ function quickOwnerControl() {
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
       : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}${btn('جزئي', 'quick-partial', target)}</div>`;
-    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}${showOwner && person(d.p) ? ` • ${esc(person(d.p).n)}` : ''}${mTab === 'devices' && inventoryAddress(d.mac) ? ` • <bdi dir="ltr">${esc(inventoryAddress(d.mac))}</bdi>` : ''}</small><div class="m-tags">${online}${status}</div></div>${controls}</div>`;
+    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}${showOwner && person(d.p) ? ` • ${esc(person(d.p).n)}` : ''}${mTab === 'devices' && inventoryAddress(d.mac) ? ` • <bdi dir="ltr">${esc(inventoryAddress(d.mac))}</bdi>` : ''}</small><div class="m-tags">${online}${status}${sharingBadge(d.mac)}</div></div>${controls}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
@@ -636,7 +641,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
       ? btn(device.review ? 'تعديل المراجعة' : 'مراجعة الجهاز', 'router-device-review', device.mac) : '';
     const typeLabel = routerDeviceType(device, memberDevice);
     const unknown = !routerDeviceCategory(device, memberDevice);
-    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}${privateMac(device.mac) ? `<span class="inv-private" title="هذا الجهاز يستخدم «عنوان Wi-Fi خاص» عشوائيًا؛ قد يتغيّر ولا يكشف نوعه. أطفئه لشبكة البيت من إعدادات الجوال، أو افتح رابط FamilyNito منه واضغط «تعرّف على هذا الجهاز».">عنوان خاص</span>` : ''}<small dir="ltr">${esc(device.mac)}</small></div></div>
+    return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}${privateMac(device.mac) ? `<span class="inv-private" title="هذا الجهاز يستخدم «عنوان Wi-Fi خاص» عشوائيًا؛ قد يتغيّر ولا يكشف نوعه. أطفئه لشبكة البيت من إعدادات الجوال، أو افتح رابط FamilyNito منه واضغط «تعرّف على هذا الجهاز».">عنوان خاص</span>` : ''}${sharingBadge(device.mac)}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
       <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}${generalMark(device.mac)}</div></div>`;

@@ -42,6 +42,15 @@ const VPN_DOMAINS = new Set(SERVICES.vpn);
 // خريطة نطاق → خدمة لتسجيل الخدمات التي يستخدمها كل جهاز.
 const SERVICE_OF = new Map(Object.entries(SERVICES).flatMap(([key, domains]) => domains.map((domain) => [domain, key])));
 const USAGE_WINDOW = 24 * 3_600_000;
+// كشف مشاركة الإنترنت: كل نظام يرسل «فحص اتصال» خاصًا به عند اتصاله بالشبكة.
+// إذا ظهرت من عنوان MAC واحد فحوص لأنظمة مختلفة، فغالبًا هناك أجهزة أخرى متصلة من خلاله (نقطة اتصال).
+const OS_SIGNALS = new Map([
+  ['captive.apple.com', 'apple'],
+  ['connectivitycheck.gstatic.com', 'android'], ['connectivitycheck.android.com', 'android'],
+  ['www.msftconnecttest.com', 'windows'], ['msftconnecttest.com', 'windows'], ['dns.msftncsi.com', 'windows'], ['www.msftncsi.com', 'windows'],
+]);
+const SHARING_WINDOW = 30 * 60_000;
+const OS_NAMES = { apple: 'آبل (آيفون/آيباد)', android: 'أندرويد', windows: 'ويندوز' };
 
 function serviceFor(domain) {
   let target = String(domain || '').toLowerCase().replace(/\.$/, '');
@@ -219,7 +228,8 @@ const rulesVersion = rules => createHash('sha256').update(JSON.stringify(rules))
 const networkBinding = ({ address, gateway, prefixLength }) => `${address}/${prefixLength}|${gateway}`;
 
 function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
-  interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {} } = {}) {
+  interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {},
+  onSharing = () => {}, osOf = () => null } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS local_dns_filter (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)');
   const read = db.prepare('SELECT settings FROM local_dns_filter WHERE id=1');
   const save = db.prepare('INSERT INTO local_dns_filter VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings');
@@ -248,12 +258,37 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     const devices = [...(snapshot?.clients || [])].map(([address, mac]) => ({ address, mac, name: names.get(mac) || '' }));
     return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
       enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
-      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(),
+      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(), sharing: sharingReport(),
       rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
         const address = devices.find(row => row.mac === rule.mac)?.address;
         const last = dnsSeen.get(rule.mac);
         return { ...rule, applied: Boolean(listener && address && last?.address === address && Date.now() - last.at < 180000) };
       }) };
+  }
+
+  const signals = new Map();
+  const sharingAlerted = new Map();
+  function noteSignal(mac, domain) {
+    const family = OS_SIGNALS.get(String(domain || '').toLowerCase().replace(/\.$/, ''));
+    if (!mac || !family) return;
+    const now = Date.now();
+    let seen = signals.get(mac);
+    if (!seen) {
+      if (signals.size >= 512) return;
+      signals.set(mac, seen = new Map());
+    }
+    seen.set(family, now);
+    const families = new Set([...seen].filter(([, at]) => now - at < SHARING_WINDOW).map(([name]) => name));
+    let own = null;
+    try { own = osOf(mac); } catch { own = null; }
+    if (own) families.add(own);
+    if (families.size < 2 || now - (sharingAlerted.get(mac) || 0) < 3_600_000) return;
+    sharingAlerted.set(mac, now);
+    try { onSharing(mac, [...families].map((name) => OS_NAMES[name] || name)); } catch { /* التنبيه لا يوقف DNS */ }
+  }
+  function sharingReport() {
+    const now = Date.now();
+    return [...sharingAlerted].filter(([, at]) => now - at < 6 * 3_600_000).map(([mac, at]) => ({ mac, at }));
   }
 
   const usage = new Map();
@@ -285,7 +320,11 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
 
   function shouldBlock(address, domain) {
     const blocked = decide(address, domain);
-    if (snapshot) noteUsage(snapshot.clients.get(address), domain, blocked);
+    if (snapshot) {
+      const mac = snapshot.clients.get(address);
+      noteUsage(mac, domain, blocked);
+      noteSignal(mac, domain);
+    }
     return blocked;
   }
 

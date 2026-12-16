@@ -115,3 +115,31 @@ Network Destination        Netmask          Gateway       Interface  Metric
   assert.equal(result.devices.length, 2);
   assert.equal((await quickDiscover(async () => ({ stdout: '' }), interfaces)).reason, 'noRoute');
 });
+
+test('a phone that shows another operating system’s connectivity checks is reported as sharing internet', async () => {
+  const db = new DatabaseSync(':memory:');
+  const shared = [];
+  let listener;
+  const SECOND = '02:00:00:00:00:22';
+  const filter = createWindowsDnsFilter(db, { available: true, onSharing: (mac, families) => shared.push([mac, families]),
+    osOf: (mac) => (mac === SECOND ? 'android' : null),
+    interfaces: () => ({ WiFi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address: '192.168.1.2', gateway: '192.168.1.1', prefixLength: 24,
+      devices: [{ mac: FIRST, address: '192.168.1.11' }, { mac: SECOND, address: '192.168.1.12' }] }),
+    openListener: async (options) => { listener = options; return { async close() {} }; } });
+  await filter.refresh();
+  await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [] }, true);
+  listener.shouldBlock('192.168.1.11', 'captive.apple.com');
+  listener.shouldBlock('192.168.1.11', 'captive.apple.com');
+  assert.equal(shared.length, 0);
+  listener.shouldBlock('192.168.1.11', 'connectivitycheck.gstatic.com.');
+  assert.deepEqual(shared, [[FIRST, ['آبل (آيفون/آيباد)', 'أندرويد']]]);
+  listener.shouldBlock('192.168.1.11', 'www.msftconnecttest.com');
+  assert.equal(shared.length, 1);
+  listener.shouldBlock('192.168.1.12', 'connectivitycheck.gstatic.com');
+  assert.equal(shared.length, 1);
+  listener.shouldBlock('192.168.1.12', 'www.msftconnecttest.com');
+  assert.deepEqual(shared[1], [SECOND, ['أندرويد', 'ويندوز']]);
+  assert.deepEqual(filter.report(true).sharing.map((row) => row.mac), [FIRST, SECOND]);
+  await filter.close();
+});
