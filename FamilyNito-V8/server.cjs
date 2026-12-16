@@ -28,6 +28,7 @@ const { detectUpnpTypes } = require('./device-upnp.cjs');
 const { readFingTypes, validFingKey } = require('./device-fing.cjs');
 const { readFingerbankTypes, validFingerbankKey } = require('./device-fingerbank.cjs');
 const { createDhcpWatcher } = require('./device-dhcp.cjs');
+const { createPortalServer } = require('./device-portal.cjs');
 const { createWindowsDnsFilter } = require('./local-dns-policy.cjs');
 
 const ASSETS = {
@@ -55,7 +56,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.a
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
-  'network.approval.configure', 'network.approval.decide',
+  'network.approval.configure', 'network.approval.decide', 'network.portal.configure',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -190,8 +191,9 @@ function start(options) {
       if (person) dailyNotes.vpn.set(person, (dailyNotes.vpn.get(person) ?? 0) + 1);
     },
     // كشف مشاركة الإنترنت: الجهاز يرسل فحوص اتصال لأنظمة مختلفة = أجهزة أخرى متصلة من خلاله.
+    portalFor: (mac) => portalMacs.has(mac),
     osOf: (mac) => {
-      const os = dhcpKnown.get(mac)?.os;
+      const os = portalKnown.get(mac)?.os || dhcpKnown.get(mac)?.os;
       return os === 'iOS' || os === 'macOS' ? 'apple' : os === 'Android' ? 'android' : os === 'Windows' ? 'windows' : null;
     },
     onSharing: (mac, families) => {
@@ -374,7 +376,8 @@ function start(options) {
         if (status === 'pending') fresh.push(device);
       }
       if (!row) continue;
-      const block = settings.enabled && (row.status === 'pending' || row.status === 'blocked');
+      // مع بوابة التعريف لا نحظر الجهاز المنتظر من الواي فاي، بل نوجّهه إلى صفحة الشروط حتى يوافق المالك.
+      const block = settings.enabled && (row.status === 'blocked' || (row.status === 'pending' && !portalActive()));
       try {
         if (block && device.currentPaused !== true) {
           const verified = await gateway.setPaused(device.mac, true, report, routerIdentity(report));
@@ -397,6 +400,93 @@ function start(options) {
   }
   let approvalMessage = '';
   let lastRouterDevices = [];
+
+  // بوابة التعريف: الأجهزة غير المعروفة (والجديدة) تُطلب منها الموافقة على شروط المالك وتعريف نوعها.
+  db.exec(`CREATE TABLE IF NOT EXISTS portal_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL, terms TEXT);
+    CREATE TABLE IF NOT EXISTS device_portal (mac TEXT PRIMARY KEY, type TEXT NOT NULL, model TEXT, os TEXT, accepted_at INTEGER NOT NULL)`);
+  const DEFAULT_TERMS = 'الإنترنت في البيت متاح بأوقات يحددها الوالدان.\nلا يُسمح باستخدام برامج VPN أو تجاوز الحجب.\nأي جهاز جديد يحتاج موافقة الوالدين قبل الاتصال.';
+  const readPortalSettings = db.prepare('SELECT enabled, terms FROM portal_settings WHERE id = 1');
+  const writePortalSettings = db.prepare(`INSERT INTO portal_settings VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET
+    enabled = excluded.enabled, terms = excluded.terms`);
+  const savePortalDevice = db.prepare(`INSERT INTO device_portal VALUES (?, ?, ?, ?, ?) ON CONFLICT(mac) DO UPDATE SET
+    type = excluded.type, model = excluded.model, os = excluded.os, accepted_at = excluded.accepted_at`);
+  const portalKnown = new Map(db.prepare('SELECT mac, type, model, os FROM device_portal').all()
+    .map((row) => [row.mac, { type: row.type, model: row.model, os: row.os, source: 'portal' }]));
+  const approvalDecided = db.prepare('SELECT status, decided_at FROM device_approval WHERE mac = ?');
+  let portalMacs = new Set();
+  let portalServer = null;
+  let portalAddress = null;
+  function portalSettings() {
+    const row = readPortalSettings.get();
+    return { enabled: Boolean(row?.enabled), terms: row?.terms ?? DEFAULT_TERMS };
+  }
+  // البوابة تعمل فقط عندما تمر طلبات الأجهزة على الكمبيوتر (تحويل DNS من الراوتر مفعّل).
+  function portalActive() {
+    return portalSettings().enabled && Boolean(readTakeover.get()?.applied) && windowsFilter.report(false).status === 'ready';
+  }
+  function refreshPortalMacs() {
+    if (!portalActive()) { portalMacs = new Set(); return; }
+    const model = engine.state();
+    const registered = new Set(model.devices.map((device) => device.mac));
+    const inventory = applyAdvertisedTypes(model.deviceInventory?.devices || []);
+    const next = new Set();
+    for (const device of inventory) {
+      if (registered.has(device.mac) || device.presence !== 'connected') continue;
+      const decision = approvalDecided.get(device.mac);
+      if (decision?.status === 'general' || decision?.status === 'blocked') continue;
+      if (decision?.status === 'pending' && approvalSettings().enabled) { next.add(device.mac); continue; }
+      if (decision?.decided_at) continue;
+      if (portalKnown.has(device.mac) || device.userType || device.type) continue;
+      next.add(device.mac);
+    }
+    portalMacs = next;
+  }
+  async function syncPortalServer() {
+    refreshPortalMacs();
+    const address = portalActive() ? windowsFilter.report(false).address : null;
+    if (address === portalAddress) return;
+    if (portalServer) {
+      const old = portalServer;
+      portalServer = null;
+      portalAddress = null;
+      await new Promise((resolve) => old.close(() => resolve()));
+    }
+    if (!address) return;
+    const candidate = createPortalServer({
+      isPortal: (ip) => portalMacs.has(windowsFilter.clientMac(ip)),
+      terms: () => portalSettings().terms,
+      onAccept: async (ip, info) => {
+        const mac = windowsFilter.clientMac(ip);
+        if (!mac) throw new Error('unknown client');
+        savePortalDevice.run(mac, info.type, info.model, info.os, Date.now());
+        portalKnown.set(mac, { type: info.type, model: info.model, os: info.os, source: 'portal' });
+        const label = info.model || info.type;
+        const pending = approvalDecided.get(mac)?.status === 'pending' && approvalSettings().enabled;
+        if (pending) {
+          dispatch('owner', 'device', `طلب انضمام: «${label}» وافق على شروط الشبكة وعرّف نفسه. افتح FamilyNito للموافقة عليه.`);
+          refreshPortalMacs();
+          return { message: `شكرًا! عرفنا جهازك (${label}). أُرسل طلبك إلى صاحب الشبكة، وسيعمل الإنترنت بعد موافقته.` };
+        }
+        dispatch('owner', 'device', `تعرّف جهاز على نفسه في شبكة البيت: «${label}».`);
+        refreshPortalMacs();
+        return { message: `تم التعرف على جهازك (${label}) ✅ يمكنك استخدام الإنترنت الآن. اضغط «تم» أو أغلق هذه الصفحة.` };
+      },
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        candidate.once('error', reject);
+        candidate.listen({ host: options.portalHost ?? address, port: options.portalPort ?? 80 }, () => { candidate.removeListener('error', reject); resolve(); });
+      });
+      candidate.on('error', () => {});
+      portalServer = candidate;
+      portalAddress = address;
+      portalMessage = '';
+    } catch (error) {
+      portalMessage = error?.code === 'EADDRINUSE' ? 'المنفذ 80 مستخدم من برنامج آخر على الكمبيوتر، فتعذر تشغيل بوابة التعريف.'
+        : 'تعذر تشغيل بوابة التعريف على الكمبيوتر.';
+    }
+  }
+  let portalMessage = '';
   const fingerbankCache = new Map();
   let fingerbankInventory = null;
   let fingerbankStatus = null;
@@ -515,20 +605,21 @@ function start(options) {
     const evidenceFor = (inventory) => peerInventory && inventory?.binding === peerInventory.binding
       && now - inventory.capturedAt < 30 * 60_000 ? inventory.devices : null;
     const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory), bank = evidenceFor(fingerbankInventory);
-    if (!local && !fing && !bank && !dhcpKnown.size) return devices;
+    if (!local && !fing && !bank && !dhcpKnown.size && !portalKnown.size) return devices;
     const peers = new Map((peerInventory?.devices || []).map((device) => [device.mac, device.address]));
     return devices.map((device) => {
       const address = peers.get(device.mac);
       const dhcpEntry = dhcpKnown.get(device.mac);
+      const portalEntry = portalKnown.get(device.mac);
       const fresh = (entry) => entry && address && device.presence === 'connected' && entry.address === address;
       const fingEntry = fresh(fing?.get(device.mac)) ? fing.get(device.mac) : null;
       const localEntry = fresh(local?.get(device.mac)) ? local.get(device.mac) : null;
       const bankEntry = fresh(bank?.get(device.mac)) ? bank.get(device.mac) : null;
-      const model = fingEntry?.model || localEntry?.model || dhcpEntry?.model || bankEntry?.model || device.model;
+      const model = portalEntry?.model || fingEntry?.model || localEntry?.model || dhcpEntry?.model || bankEntry?.model || device.model;
       const withModel = model && model !== device.model ? { ...device, model } : device;
       if (device.type && device.typeSource !== 'name') return withModel;
       // الأولوية: إعلان الجهاز نفسه، ثم Fing، ثم بصمة DHCP، ثم Fingerbank.
-      const evidence = [localEntry, fingEntry, dhcpEntry, bankEntry].find((entry) => entry?.type);
+      const evidence = [portalEntry, localEntry, fingEntry, dhcpEntry, bankEntry].find((entry) => entry?.type);
       if (!evidence) return withModel;
       return { ...withModel, type: evidence.type, typeSource: evidence.source };
     });
@@ -894,7 +985,9 @@ function start(options) {
       dhcpWatch: ownerView ? { status: dhcpWatcher ? dhcpWatcher.status() : 'unavailable', known: dhcpKnown.size } : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
         dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null,
-        approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
+        approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null,
+        portal: ownerView ? { ...portalSettings(), active: portalActive(), running: Boolean(portalServer), waiting: portalMacs.size,
+          message: portalMessage, takeover: Boolean(readTakeover.get()?.applied) } : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
         routerModelId: identifyRouter(network.router?.model).model,
         catalog: catalogEntries(), tools: localSetup ? routerToolLinks : {} }, homeAccess,
@@ -1161,6 +1254,17 @@ function start(options) {
         const enforcement = network.ready ? await reconcile() : undefined;
         return send(res, 200, { enforcement, state: presentState(actor) });
       }
+      if (action === 'network.portal.configure') {
+        const current = portalSettings();
+        const enabled = typeof fields.enabled === 'boolean' ? fields.enabled : current.enabled;
+        let terms = current.terms;
+        if (typeof fields.terms === 'string') {
+          terms = fields.terms.replace(/\r/g, '').split('\n').map((line) => line.trim().slice(0, 160)).filter(Boolean).slice(0, 12).join('\n');
+        }
+        writePortalSettings.run(enabled ? 1 : 0, terms);
+        await syncPortalServer();
+        return send(res, 200, { state: presentState(actor) });
+      }
       if (action === 'network.approval.decide') {
         let mac;
         mac = String(fields.mac || '').toLowerCase().replace(/-/g, ':');
@@ -1172,6 +1276,7 @@ function start(options) {
         const seen = engine.state().deviceInventory?.devices.find((device) => device.mac === mac);
         decideApproval.run(mac, fields.decision, seen?.alias || seen?.name || null, seen?.userType || seen?.type || null, Date.now(), Date.now());
         approvalMessage = '';
+        refreshPortalMacs();
         const enforcement = network.ready ? await reconcile() : undefined;
         return send(res, 200, { enforcement, state: presentState(actor) });
       }
@@ -1545,6 +1650,7 @@ function start(options) {
   const dnsTimer = setInterval(() => {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
     void watchTakeover().catch(() => {});
+    void syncPortalServer().catch(() => {});
   }, 6000);
   dnsTimer.unref();
   const timer = setInterval(() => {
@@ -1572,6 +1678,7 @@ function start(options) {
     clearInterval(timer);
     clearInterval(dnsTimer);
     dhcpWatcher?.close();
+    if (portalServer) await new Promise((resolve) => portalServer.close(() => resolve()));
     // عند إيقاف البرنامج نُرجع الراوتر لوضعه الطبيعي، ونعيد التحويل عند التشغيل القادم.
     if (readTakeover.get()?.applied && network.ready) {
       await Promise.race([releaseTakeover(true).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 10_000))]);

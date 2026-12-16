@@ -32,7 +32,7 @@ test('LAN DNS configuration is private to the owner and available beside router 
     dhcpDns = change.automatic ? { ...dhcpDns, manual: false } : { ...dhcpDns, manual: true, ...change };
     return dhcpDns;
   };
-  const f = await localServer(t, 0, { gateway, windowsFilter: { available: true,
+  const f = await localServer(t, 0, { gateway, portalHost: '127.0.0.1', portalPort: 0, windowsFilter: { available: true,
     interfaces: () => ({ WiFi: [{ address, netmask: '255.255.255.0', internal: false }] }),
     readNetwork: async () => ({ status: 'available', address, gateway: '192.168.1.1', prefixLength: 24,
       devices: [{ mac: MAC_A, address: '192.168.1.11' }, { mac: MAC_B, address: '192.168.1.12' }] }),
@@ -51,6 +51,10 @@ test('LAN DNS configuration is private to the owner and available beside router 
   const takenOver = (await f.success(f.action('network.dnsTakeover', { enabled: true }))).data.state.network.dnsTakeover;
   assert.deepEqual([takenOver.wanted, takenOver.applied], [true, address]);
   assert.deepEqual(dnsChanges, [{ primary: address, secondary: '192.168.1.1' }]);
+  const portal = (await f.success(f.action('network.portal.configure', { enabled: true, terms: 'لا VPN\n\nالنوم 10' }))).data.state.network.portal;
+  assert.deepEqual([portal.enabled, portal.active, portal.running, portal.terms], [true, true, true, 'لا VPN\nالنوم 10']);
+  const off = (await f.success(f.action('network.portal.configure', { enabled: false }))).data.state.network.portal;
+  assert.deepEqual([off.active, off.running], [false, false]);
   const released = (await f.success(f.action('network.dnsTakeover', { enabled: false }))).data.state.network.dnsTakeover;
   assert.deepEqual([released.wanted, released.applied], [false, null]);
   assert.deepEqual(dnsChanges.at(-1), { automatic: true });

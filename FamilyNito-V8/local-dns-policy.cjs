@@ -229,7 +229,7 @@ const networkBinding = ({ address, gateway, prefixLength }) => `${address}/${pre
 
 function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
   interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {},
-  onSharing = () => {}, osOf = () => null } = {}) {
+  onSharing = () => {}, osOf = () => null, portalFor = () => false } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS local_dns_filter (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)');
   const read = db.prepare('SELECT settings FROM local_dns_filter WHERE id=1');
   const save = db.prepare('INSERT INTO local_dns_filter VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings');
@@ -318,6 +318,18 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     return result;
   }
 
+  // بوابة التعريف: الأجهزة المطلوب تعريفها تُوجَّه كل أسمائها إلى كمبيوتر FamilyNito.
+  function redirectTo(address) {
+    if (!snapshot || Date.now() - snapshot.capturedAt > 15000) return null;
+    const mac = snapshot.clients.get(address);
+    let portal = false;
+    try { portal = Boolean(mac && portalFor(mac)); } catch { portal = false; }
+    return portal ? snapshot.address : null;
+  }
+  function clientMac(address) {
+    return snapshot?.clients.get(String(address || '').replace(/^::ffff:/, '')) || null;
+  }
+
   function shouldBlock(address, domain) {
     const blocked = decide(address, domain);
     if (snapshot) {
@@ -366,7 +378,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     const { address } = snapshot;
     pendingStart = (async () => {
       try {
-        const server = await openListener({ address, shouldBlock,
+        const server = await openListener({ address, shouldBlock, redirectTo,
           allowClient: ip => snapshot?.address === address && homeNetworkContains(snapshot, ip),
           resolveQuery: (query, protocol) => {
             if (snapshot?.address !== address) throw new Error('Network changed');
@@ -443,7 +455,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     } else if (local && !listener) await activate();
   }
 
-  return { report, configure, refresh, async close() {
+  return { report, configure, refresh, clientMac, async close() {
     closed = true;
     await stop();
     await pendingStart;

@@ -405,10 +405,18 @@ function approvalPanel(compact = false) {
     ${approval.general.map((d) => row(d, (x) => btn('إلغاء «عام»', 'approval-decide', `${x.mac}|approved`))).join('')}</details>` : '';
   const blocked = approval.blocked.length ? `<details class="approval-list"><summary>⛔ أجهزة محظورة (${approval.blocked.length})</summary>
     ${approval.blocked.map((d) => row(d, (x) => `${btn('سماح', 'approval-decide', `${x.mac}|approved`)}${btn('جهاز عام', 'approval-decide', `${x.mac}|general`)}`)).join('')}</details>` : '';
+  const portal = state.network?.portal;
+  const portalBox = portal ? `<div class="portal-box ${portal.active ? 'is-on' : ''}"><h4>🪪 بوابة التعريف (رسالة تظهر على الجوال)</h4>
+    <p><small>الجوال غير المعروف أو الجديد تظهر له صفحة تلقائيًا عند اتصاله بالواي فاي: «هل تسمح بالتعرّف على نوع جوالك؟» مع شروطك. إذا وافق يقرأ البرنامج نوعه وموديله فقط — بدون أي تجسس أو وصول لمحتواه — ولا يعمل الإنترنت قبل ذلك.</small></p>
+    <p class="${portal.active ? 'on' : 'warn'}">${portal.active ? `تعمل${portal.waiting ? ` — ${portal.waiting} جهاز ينتظر التعريف` : ''}.`
+      : portal.enabled ? (portal.takeover ? 'مفعّلة وتنتظر أن تكون فلترة DNS «نشطة».' : 'مفعّلة، وتحتاج تشغيل «تطبيق الفلترة على كل أجهزة البيت» لتعمل.') : 'غير مفعّلة.'}</p>
+    ${portal.message ? `<p class="warn">${esc(portal.message)}</p>` : ''}
+    <label>شروط وتعليمات المالك (سطر لكل شرط)<textarea id="portal-terms" rows="4" maxlength="1900">${esc(portal.terms || '')}</textarea></label>
+    <div class="tools">${portal.enabled ? btn('إيقاف بوابة التعريف', 'portal-toggle', 'off') : btn('تفعيل بوابة التعريف', 'portal-toggle', 'on', 'primary')}${btn('حفظ الشروط', 'portal-terms')}</div></div>` : '';
   return `<div class="sharepanel approval ${approval.enabled ? 'is-on' : ''}"><h4>🔐 موافقة المالك على الأجهزة الجديدة</h4>
     <p class="${approval.enabled ? 'on' : 'warn'}">${approval.enabled ? 'مفعّلة: أي جهاز جديد يُقطع عنه الإنترنت حتى توافق عليه، ويصلك إشعار.' : 'غير مفعّلة: الأجهزة الجديدة تتصل مباشرة.'}</p>
     ${approval.message ? `<p class="warn">${esc(approval.message)}</p>` : ''}
-    <div class="tools">${toggle}</div>${auto}${pending}${general}${blocked}</div>`;
+    <div class="tools">${toggle}</div>${auto}${portalBox}${pending}${general}${blocked}</div>`;
 }
 
 function sharingBadge(mac) {
@@ -1787,6 +1795,7 @@ function actionMessage(action, fields, result) {
     if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
     return '';
   }
+  if (action === 'network.portal.configure') return 'enabled' in fields ? (fields.enabled ? 'فُعّلت بوابة التعريف.' : 'أُوقفت بوابة التعريف.') : 'حُفظت الشروط.';
   if (action === 'network.approval.configure') return 'enabled' in fields ? (fields.enabled ? 'فُعّلت موافقة المالك: الأجهزة الجديدة تنتظر موافقتك.' : 'أُوقفت موافقة المالك وأُعيد الإنترنت للأجهزة المنتظرة.') : 'حُفظ الإعداد.';
   if (action === 'network.approval.decide') return { approved: 'تمت الموافقة، وعاد الإنترنت للجهاز.', general: 'أصبح جهازًا عامًا للبيت: إنترنت دائمًا.', blocked: 'حُظر الجهاز من الإنترنت.' }[fields.decision];
   if (action === 'network.dnsTakeover') return fields.enabled ? 'تم: كل جهاز يتصل بالواي فاي يمر الآن على فلترة FamilyNito. الأجهزة المتصلة تنتقل عند اتصالها القادم.' : 'أُرجع الراوتر لوضعه الطبيعي.';
@@ -2243,6 +2252,13 @@ function handleAction(action, selected) {
         : 'إرجاع الراوتر لوضعه الطبيعي؟\nستعود الأجهزة لاستخدام الراوتر مباشرة عند اتصالها القادم.')) return;
       return perform('network.dnsTakeover', { enabled: on });
     }
+    case 'portal-toggle':
+      if (!isOwner()) return;
+      if (selected === 'on' && !confirm('تفعيل بوابة التعريف؟\nالأجهزة غير المعروفة والجديدة لن يعمل عليها الإنترنت حتى توافق على شروطك وتعرّف نوعها.\nالأجهزة المسجلة للأبناء والأجهزة العامة لا تتأثر.')) return;
+      return perform('network.portal.configure', { enabled: selected === 'on', terms: $('portal-terms')?.value });
+    case 'portal-terms':
+      if (!isOwner()) return;
+      return perform('network.portal.configure', { terms: $('portal-terms')?.value || '' });
     case 'approval-toggle':
       if (!isOwner()) return;
       if (selected === 'on' && !confirm('تفعيل موافقة المالك؟\nالأجهزة الموجودة الآن تبقى متصلة، وأي جهاز جديد يُقطع عنه الإنترنت حتى توافق عليه.')) return;
