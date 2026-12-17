@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const { createHash, randomBytes } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { pipeline } = require('node:stream/promises');
@@ -29,6 +29,7 @@ const { readFingTypes, validFingKey } = require('./device-fing.cjs');
 const { readFingerbankTypes, validFingerbankKey } = require('./device-fingerbank.cjs');
 const { createDhcpWatcher } = require('./device-dhcp.cjs');
 const { createPortalServer } = require('./device-portal.cjs');
+const { sendWake, broadcastFor } = require('./device-wake.cjs');
 const { createWindowsDnsFilter } = require('./local-dns-policy.cjs');
 
 const ASSETS = {
@@ -56,7 +57,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.a
   'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
-  'network.approval.configure', 'network.approval.decide', 'network.portal.configure',
+  'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'device.wake',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -95,18 +96,59 @@ const LINK_FAILURE_STATUS = {
 };
 
 
-// يشغّل أداة تثبيت خدمة Fing بصلاحية المسؤول؛ يظهر لصاحب الكمبيوتر طلب موافقة ويندوز.
-function stabilizeFing() {
-  const script = path.join(__dirname, 'Fing-Stable.ps1');
-  if (!fs.existsSync(script)) return Promise.reject(Object.assign(new Error('أداة تثبيت Fing غير موجودة في هذه النسخة.'), { status: 500 }));
+// يشغّل سكربت بصلاحية المسؤول؛ يظهر لصاحب الكمبيوتر طلب موافقة ويندوز.
+function runElevated(name, missing) {
+  const script = path.join(__dirname, name);
+  if (!fs.existsSync(script)) return Promise.reject(Object.assign(new Error(missing), { status: 500 }));
   const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const command = `Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${script.replace(/'/g, "''")}"'`;
   return new Promise((resolve, reject) => {
     const child = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, stdio: 'ignore' });
-    child.once('error', () => reject(Object.assign(new Error('تعذر تشغيل أداة تثبيت Fing.'), { status: 500 })));
+    child.once('error', () => reject(Object.assign(new Error('تعذر تشغيل أداة الإعداد.'), { status: 500 })));
     child.once('exit', (code) => (code === 0 ? resolve()
       : reject(Object.assign(new Error('لم تُمنح صلاحية المسؤول. اضغط «نعم» في رسالة ويندوز.'), { status: 409 }))));
   });
+}
+
+function stabilizeFing() {
+  return runElevated('Fing-Stable.ps1', 'أداة تثبيت Fing غير موجودة في هذه النسخة.');
+}
+
+// فحص جاهزية التشغيل 24 ساعة (قراءة فقط).
+function readSystemHealth() {
+  const script = path.join(__dirname, 'Read-SystemHealth.ps1');
+  const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise((resolve, reject) => {
+    execFile(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
+      { windowsHide: true, timeout: 25_000, maxBuffer: 65_536 }, (error, stdout) => {
+        if (error) return reject(error);
+        try { resolve(JSON.parse(String(stdout).trim() || '{}')); } catch (parse) { reject(parse); }
+      });
+  });
+}
+
+// يحوّل نتيجة الفحص إلى بنود واضحة بعلامة خضراء أو تنبيه.
+function healthItems(raw = {}) {
+  const items = [];
+  const hours = raw.activeHours;
+  items.push({ id: 'activeHours', ok: Boolean(hours && hours.span >= 12), critical: true,
+    title: 'تحديثات ويندوز لا تعيد التشغيل نهارًا',
+    detail: hours ? `ساعات النشاط من ${hours.start}:00 إلى ${hours.end}:00 (${hours.span} ساعة).` : 'ساعات النشاط غير مضبوطة.' });
+  items.push({ id: 'startup', ok: raw.startup === true, critical: true, title: 'FamilyNito يبدأ مع ويندوز',
+    detail: raw.startup ? 'موجود في بدء التشغيل.' : 'غير موجود في بدء التشغيل — أعد تثبيت البرنامج.' });
+  items.push({ id: 'sleep', ok: true, critical: false, title: 'الكمبيوتر لا يدخل السكون',
+    detail: raw.sleepAcSeconds === 0 ? 'السكون متوقف على الكهرباء.' : 'FamilyNito يمنع السكون ما دام يعمل.' });
+  if (typeof raw.adapterPowerSaving === 'boolean') {
+    items.push({ id: 'adapterPower', ok: !raw.adapterPowerSaving, critical: true, title: 'بطاقة الشبكة لا تنطفئ لتوفير الطاقة',
+      detail: raw.adapterPowerSaving ? 'ويندوز مسموح له بإطفاء بطاقة الشبكة.' : 'مضبوطة.' });
+  }
+  items.push({ id: 'wired', ok: raw.connection?.wired === true, critical: false, title: 'الكمبيوتر موصول بالراوتر بكيبل',
+    detail: raw.connection ? (raw.connection.wired ? 'متصل بكيبل — الأثبت.' : 'متصل بالواي فاي — يُفضّل الكيبل.') : 'تعذر تحديد نوع الاتصال.' });
+  items.push({ id: 'autoLogon', ok: raw.autoLogon === true, critical: false, title: 'تسجيل الدخول التلقائي بعد إعادة التشغيل',
+    detail: raw.autoLogon ? 'مفعّل.' : 'غير مفعّل: بعد إعادة التشغيل يحتاج البرنامج تسجيل دخولك. (اختياري — قرار أمان)' });
+  items.push({ id: 'power', ok: null, critical: false, title: 'التشغيل بعد انقطاع الكهرباء',
+    detail: 'يُضبط من إعدادات BIOS («Restore on AC Power Loss») إن كان جهازك يدعمه.' });
+  return items;
 }
 
 function allowed(actor, action) {
@@ -400,6 +442,22 @@ function start(options) {
   }
   let approvalMessage = '';
   let lastRouterDevices = [];
+  let systemHealth = null;
+  let healthPending = null;
+  async function checkHealth(force = false) {
+    if (healthPending) return healthPending;
+    if (!force && systemHealth && Date.now() - systemHealth.checkedAt < 10 * 60_000) return systemHealth;
+    const reader = options.readSystemHealth || (process.platform === 'win32' ? readSystemHealth : null);
+    if (!reader) return null;
+    healthPending = (async () => {
+      try {
+        const items = healthItems(await reader());
+        systemHealth = { items, ready: items.filter((item) => item.critical).every((item) => item.ok), checkedAt: Date.now() };
+      } catch { systemHealth = { items: [], ready: false, error: 'تعذر فحص إعدادات ويندوز.', checkedAt: Date.now() }; }
+      return systemHealth;
+    })().finally(() => { healthPending = null; });
+    return healthPending;
+  }
 
   // بوابة التعريف: الأجهزة غير المعروفة (والجديدة) تُطلب منها الموافقة على شروط المالك وتعريف نوعها.
   db.exec(`CREATE TABLE IF NOT EXISTS portal_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL, terms TEXT);
@@ -986,6 +1044,7 @@ function start(options) {
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
         dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null,
         approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null,
+        systemHealth: ownerView ? systemHealth : null,
         portal: ownerView ? { ...portalSettings(), active: portalActive(), running: Boolean(portalServer), waiting: portalMacs.size,
           message: portalMessage, takeover: Boolean(readTakeover.get()?.applied) } : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
@@ -1253,6 +1312,28 @@ function start(options) {
         approvalMessage = '';
         const enforcement = network.ready ? await reconcile() : undefined;
         return send(res, 200, { enforcement, state: presentState(actor) });
+      }
+      if (action === 'device.wake') {
+        const mac = String(fields.mac || '').toLowerCase().replace(/-/g, ':');
+        if (!/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)) throw failure(400, 'عنوان الجهاز غير صالح.');
+        const targets = ['255.255.255.255'];
+        for (const row of Object.values(require('node:os').networkInterfaces()).flat()) {
+          if (!row || row.internal || row.family !== 'IPv4') continue;
+          const broadcast = broadcastFor(row.address, Number(String(row.cidr || '').split('/')[1]));
+          if (broadcast) targets.push(broadcast);
+        }
+        try { await (options.sendWake || sendWake)(mac, { targets }); }
+        catch { throw failure(502, 'تعذر إرسال إشارة التشغيل على الشبكة.'); }
+        return send(res, 200, { state: presentState(actor) });
+      }
+      if (action === 'system.health.check' || action === 'system.health.fix') {
+        if (!localSetup) throw failure(403, 'افتح FamilyNito من كمبيوتر البيت لفحص إعداداته.');
+        if (action === 'system.health.fix') {
+          await (options.fixSystemHealth || (() => runElevated('Fix-SystemHealth.ps1', 'أداة الإصلاح غير موجودة في هذه النسخة.')))();
+          await new Promise((resolve) => setTimeout(resolve, options.healthFixWaitMs ?? 6000));
+        }
+        await checkHealth(true);
+        return send(res, 200, { state: presentState(actor) });
       }
       if (action === 'network.portal.configure') {
         const current = portalSettings();
@@ -1651,6 +1732,7 @@ function start(options) {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
     void watchTakeover().catch(() => {});
     void syncPortalServer().catch(() => {});
+    void checkHealth().catch(() => {});
   }, 6000);
   dnsTimer.unref();
   const timer = setInterval(() => {

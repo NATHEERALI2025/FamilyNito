@@ -962,3 +962,10 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .portal-box.is-on { border-color: #cfe9dc; background: #f7fcf9; }
 .portal-box h4 { margin: 0 0 6px; }
 .portal-box textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid #d5dde8; padding: 8px; font: inherit; margin-top: 4px; }
+/* جاهزية التشغيل 24 ساعة */
+.health-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.health-list li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; border: 1px solid #e3e8f0; background: #fff; }
+.health-list li.ok { border-color: #cfe9dc; background: #f4fbf7; }
+.health-list li.warn { border-color: #f2dcb3; background: #fffaf1; }
+.health-list li span { font-size: 1.2rem; line-height: 1.4; }
+.health-list small { display: block; color: #66748a; margin-top: 2px; }
