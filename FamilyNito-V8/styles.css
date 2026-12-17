@@ -978,3 +978,8 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .device-tools-below { margin-top: 18px; display: grid; gap: 10px; }
 .jump-flash { animation: jumpflash 1.6s ease; border-radius: 12px; }
 @keyframes jumpflash { 0%, 60% { box-shadow: 0 0 0 4px #20b48a66; } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* نافذة حالة الربط */
+.status-center { display: grid; gap: 14px; }
+.status-center-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.status-center-head h3 { margin: 0; }
+.link-pill[aria-current="true"] { outline: 3px solid #20b48a66; outline-offset: 2px; }
