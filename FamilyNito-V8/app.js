@@ -836,7 +836,7 @@ function manageDevicesView() {
     if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ</label>${btn('إضافة فرد','person-add','','primary')}`);
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
-      const tools = `<div class="tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+      const tools = `<div class="tools search-tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
       return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
@@ -1611,7 +1611,7 @@ function fingerbankPill() {
 function connectedDevicesView() {
   if (!isOwner()) return empty('هذا القسم لولي الأمر.');
   const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
-  const tools = `<div class="tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
+  const tools = `<div class="tools search-tools"><label>بحث <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh', '', 'primary')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
   const dhcp = state.dhcpWatch;
   const dhcpNote = dhcp ? `<p class="notice-dhcp link-${dhcp.status === 'ready' ? 'on' : 'warn'}"><b>بصمة الاتصال (DHCP): ${dhcp.status === 'ready' ? 'تعمل' : 'متوقفة'}</b>
     — تعرّف على ${esc(dhcp.known)} جهاز. الجهاز «غير المعروف» يُعرف تلقائيًا عند اتصاله القادم بالواي فاي؛ لتسريع ذلك أطفئ الواي فاي في الجوال وشغّله.</p>` : '';
