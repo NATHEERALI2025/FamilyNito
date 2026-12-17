@@ -60,7 +60,7 @@ function classifyDhcp({ hostname = '', vendor = '', params = [] } = {}) {
   return null;
 }
 
-function createDhcpWatcher({ onSeen, createSocket = () => dgram.createSocket({ type: 'udp4', reuseAddr: true }) } = {}) {
+function createDhcpWatcher({ onSeen, createSocket = () => dgram.createSocket({ type: 'udp4', reuseAddr: true }), retryMs = 30_000 } = {}) {
   let socket = null;
   let status = 'off';
   let closed = false;
@@ -76,6 +76,8 @@ function createDhcpWatcher({ onSeen, createSocket = () => dgram.createSocket({ t
         status = 'unavailable';
         try { socket?.close(); } catch {}
         socket = null;
+        // إعادة المحاولة تلقائيًا بعد 30 ثانية حتى تبقى المراقبة تعمل طوال اليوم.
+        if (!closed) setTimeout(start, retryMs).unref?.();
       });
       socket.bind(67, () => { status = 'ready'; });
     } catch {

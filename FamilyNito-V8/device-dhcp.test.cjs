@@ -54,3 +54,23 @@ test('the watcher listens on port 67 and reports parsed requests', () => {
   assert.equal(watcher.status(), 'unavailable');
   watcher.close();
 });
+
+test('the watcher starts listening again by itself after a socket error', async () => {
+  let created = 0;
+  const make = () => {
+    created += 1;
+    const socket = new EventEmitter();
+    socket.bind = (port, ready) => ready();
+    socket.close = () => {};
+    return socket;
+  };
+  let first;
+  const watcher = createDhcpWatcher({ retryMs: 10, createSocket: () => (first ? make() : (first = make(), first)) });
+  watcher.start();
+  first.emit('error', new Error('reset'));
+  assert.equal(watcher.status(), 'unavailable');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(created, 2);
+  assert.equal(watcher.status(), 'ready');
+  watcher.close();
+});
