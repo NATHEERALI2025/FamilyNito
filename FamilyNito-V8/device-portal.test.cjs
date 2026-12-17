@@ -6,12 +6,16 @@ const { identifyFromBrowser, createPortalServer } = require('./device-portal.cjs
 const { redirectReply, question } = require('./local-dns-filter.cjs');
 
 test('browser details identify the phone type and model without personal data', () => {
-  assert.deepEqual(identifyFromBrowser({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' }), { type: 'جوال', model: 'Apple iPhone', os: 'iOS' });
+  assert.deepEqual(identifyFromBrowser({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' }),
+    { type: 'جوال', make: 'Apple', model: null, os: 'iOS', confidence: 'unknown' });
+  assert.deepEqual(identifyFromBrowser({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', width: 393, height: 852, ratio: 3 }),
+    { type: 'جوال', make: 'Apple', model: 'iPhone 14 Pro / 15 / 15 Pro / 16', os: 'iOS', confidence: 'approx' });
   assert.equal(identifyFromBrowser({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: 5 }).type, 'آيباد');
   const galaxy = identifyFromBrowser({ ua: 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36', model: 'SM-A546E' });
   assert.equal(galaxy.type, 'جوال');
   assert.equal(galaxy.os, 'Android');
-  assert.match(galaxy.model, /A54|SM-A546E/u);
+  assert.equal(galaxy.model, 'Galaxy A54');
+  assert.deepEqual([galaxy.make, galaxy.confidence], ['Samsung', 'confirmed']);
   assert.equal(identifyFromBrowser({ ua: 'Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 Safari/537.36' }).type, 'لوحي');
   assert.equal(identifyFromBrowser({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }).type, 'كمبيوتر');
 });
@@ -29,7 +33,7 @@ test('the portal answers connectivity checks normally for known devices and show
   assert.match(page, /<li>لا VPN<\/li>/u);
   const reply = await fetch(`${base}/familynito-portal/accept`, { method: 'POST', body: JSON.stringify({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1)' }) });
   assert.deepEqual(await reply.json(), { message: 'تم' });
-  assert.equal(accepted[0].model, 'Apple iPhone');
+  assert.deepEqual([accepted[0].make, accepted[0].type], ['Apple', 'جوال']);
   portal = false;
   assert.equal((await fetch(`${base}/generate_204`)).status, 204);
   assert.match(await (await fetch(`${base}/hotspot-detect.html`)).text(), /Success/u);

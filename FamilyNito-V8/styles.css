@@ -997,3 +997,15 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .wizard-steps .tools { margin-top: 8px; }
 .wizard-steps .optional { display: inline; padding: 1px 8px; border-radius: 999px; background: #eef3f8; color: #52627a; font-weight: 600; }
 a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 12px; border: 1px solid #d5dde8; background: #fff; color: #10354f; text-decoration: none; font-weight: 700; }
+/* كاشف الموديلات */
+.model-fields { display: grid; gap: 0; margin: 10px 0 4px; border-radius: 12px; background: #f4f7fb; padding: 4px 10px 8px; }
+.model-fields .mf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #dfe6ef; min-width: 0; }
+.model-fields .mf small { color: #7a879a; font-size: .76rem; flex: 0 0 auto; }
+.model-fields .mf b { font-size: .88rem; color: #10354f; text-align: end; overflow-wrap: anywhere; }
+.model-fields .mf b.muted { color: #9aa6b6; font-weight: 600; }
+.mf-confidence { margin-top: 6px; justify-self: start; padding: 2px 10px; border-radius: 999px; font-size: .74rem; font-weight: 700; }
+.conf-ok { background: #e9f7ef; color: #1f7a4d; }
+.conf-approx { background: #fff6dc; color: #8a6200; }
+.conf-estimated { background: #fff1e6; color: #a6501a; }
+.conf-owner { background: #eaf0ff; color: #2c4fb3; }
+.conf-unknown { background: #eef1f6; color: #66748a; }

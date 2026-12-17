@@ -27,6 +27,7 @@ const { detectAdvertisedTypes } = require('./device-dns-sd.cjs');
 const { detectUpnpTypes } = require('./device-upnp.cjs');
 const { readFingTypes, validFingKey } = require('./device-fing.cjs');
 const { readFingerbankTypes, validFingerbankKey } = require('./device-fingerbank.cjs');
+const { makerOf } = require('./device-identification.cjs');
 const { createDhcpWatcher } = require('./device-dhcp.cjs');
 const { createPortalServer } = require('./device-portal.cjs');
 const { sendWake, broadcastFor } = require('./device-wake.cjs');
@@ -374,7 +375,8 @@ function start(options) {
   const GENERAL_TYPES = new Set(['تلفزيون', 'ألعاب', 'بلايستيشن', 'طابعة', 'جهاز بث', 'كاميرا', 'سماعة', 'راوتر']);
   function approvalSettings() {
     const row = readApprovalSettings.get();
-    return { enabled: Boolean(row?.enabled), autoGeneral: row ? Boolean(row.auto_general) : true };
+    // السماح التلقائي يعتمد على تخمين النوع، لذلك مطفأ افتراضيًا: المالك يقرر بنفسه.
+    return { enabled: Boolean(row?.enabled), autoGeneral: row ? Boolean(row.auto_general) : false };
   }
   function approvalState(deviceInventory) {
     const settings = approvalSettings();
@@ -466,10 +468,14 @@ function start(options) {
   const readPortalSettings = db.prepare('SELECT enabled, terms FROM portal_settings WHERE id = 1');
   const writePortalSettings = db.prepare(`INSERT INTO portal_settings VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET
     enabled = excluded.enabled, terms = excluded.terms`);
-  const savePortalDevice = db.prepare(`INSERT INTO device_portal VALUES (?, ?, ?, ?, ?) ON CONFLICT(mac) DO UPDATE SET
-    type = excluded.type, model = excluded.model, os = excluded.os, accepted_at = excluded.accepted_at`);
-  const portalKnown = new Map(db.prepare('SELECT mac, type, model, os FROM device_portal').all()
-    .map((row) => [row.mac, { type: row.type, model: row.model, os: row.os, source: 'portal' }]));
+  for (const column of ['make TEXT', 'confidence TEXT']) {
+    try { db.exec(`ALTER TABLE device_portal ADD COLUMN ${column}`); } catch { /* موجود */ }
+  }
+  const savePortalDevice = db.prepare(`INSERT INTO device_portal (mac, type, model, os, accepted_at, make, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(mac) DO UPDATE SET type = excluded.type, model = excluded.model, os = excluded.os, accepted_at = excluded.accepted_at,
+    make = excluded.make, confidence = excluded.confidence`);
+  const portalKnown = new Map(db.prepare('SELECT mac, type, model, os, make, confidence FROM device_portal').all()
+    .map((row) => [row.mac, { type: row.type, model: row.model, os: row.os, make: row.make, confidence: row.confidence || 'confirmed', source: 'portal' }]));
   const approvalDecided = db.prepare('SELECT status, decided_at FROM device_approval WHERE mac = ?');
   let portalMacs = new Set();
   let portalServer = null;
@@ -516,9 +522,9 @@ function start(options) {
       onAccept: async (ip, info) => {
         const mac = windowsFilter.clientMac(ip);
         if (!mac) throw new Error('unknown client');
-        savePortalDevice.run(mac, info.type, info.model, info.os, Date.now());
-        portalKnown.set(mac, { type: info.type, model: info.model, os: info.os, source: 'portal' });
-        const label = info.model || info.type;
+        savePortalDevice.run(mac, info.type, info.model, info.os, Date.now(), info.make || null, info.confidence || 'unknown');
+        portalKnown.set(mac, { type: info.type, model: info.model, os: info.os, make: info.make, confidence: info.confidence, source: 'portal' });
+        const label = info.model || [info.make, info.type].filter(Boolean).join(' ');
         const pending = approvalDecided.get(mac)?.status === 'pending' && approvalSettings().enabled;
         if (pending) {
           dispatch('owner', 'device', `طلب انضمام: «${label}» وافق على شروط الشبكة وعرّف نفسه. افتح FamilyNito للموافقة عليه.`);
@@ -663,7 +669,10 @@ function start(options) {
     const evidenceFor = (inventory) => peerInventory && inventory?.binding === peerInventory.binding
       && now - inventory.capturedAt < 30 * 60_000 ? inventory.devices : null;
     const local = evidenceFor(advertisedInventory), fing = evidenceFor(fingInventory), bank = evidenceFor(fingerbankInventory);
-    if (!local && !fing && !bank && !dhcpKnown.size && !portalKnown.size) return devices;
+    if (!local && !fing && !bank && !dhcpKnown.size && !portalKnown.size) {
+      return devices.map((device) => (device.model ? { ...device, ...(makerOf(device.model) ? { make: makerOf(device.model) } : {}),
+        modelSource: 'name', modelConfidence: 'estimated' } : device));
+    }
     const peers = new Map((peerInventory?.devices || []).map((device) => [device.mac, device.address]));
     return devices.map((device) => {
       const address = peers.get(device.mac);
@@ -673,8 +682,15 @@ function start(options) {
       const fingEntry = fresh(fing?.get(device.mac)) ? fing.get(device.mac) : null;
       const localEntry = fresh(local?.get(device.mac)) ? local.get(device.mac) : null;
       const bankEntry = fresh(bank?.get(device.mac)) ? bank.get(device.mac) : null;
-      const model = portalEntry?.model || fingEntry?.model || localEntry?.model || dhcpEntry?.model || bankEntry?.model || device.model;
-      const withModel = model && model !== device.model ? { ...device, model } : device;
+      // الموديل من أدق مصدر متاح، مع ذكر المصدر ودرجة الثقة بدل التخمين.
+      const sources = [[portalEntry, portalEntry?.confidence || 'confirmed'], [localEntry, 'confirmed'], [fingEntry, 'estimated'],
+        [dhcpEntry, 'estimated'], [bankEntry, 'estimated']];
+      const [modelEntry, confidence] = sources.find(([entry]) => entry?.model) || [null, null];
+      const model = modelEntry?.model || device.model;
+      const make = portalEntry?.make || makerOf(model) || fingEntry?.make || (dhcpEntry?.os === 'iOS' || dhcpEntry?.os === 'macOS' ? 'Apple' : null);
+      const modelInfo = { ...(model ? { modelSource: modelEntry ? modelEntry.source : 'name', modelConfidence: modelEntry ? confidence : 'estimated' } : {}),
+        ...(make ? { make } : {}) };
+      const withModel = { ...device, ...(model ? { model } : {}), ...modelInfo };
       if (device.type && device.typeSource !== 'name') return withModel;
       // الأولوية: إعلان الجهاز نفسه، ثم Fing، ثم بصمة DHCP، ثم Fingerbank.
       const evidence = [portalEntry, localEntry, fingEntry, dhcpEntry, bankEntry].find((entry) => entry?.type);
@@ -1301,7 +1317,7 @@ function start(options) {
       if (action === 'network.approval.configure') {
         const current = approvalSettings();
         const enabled = typeof fields.enabled === 'boolean' ? fields.enabled : current.enabled;
-        const autoGeneral = typeof fields.autoGeneral === 'boolean' ? fields.autoGeneral : current.autoGeneral;
+        const autoGeneral = typeof fields.autoGeneral === 'boolean' ? fields.autoGeneral : (current.enabled ? current.autoGeneral : false);
         if (enabled && !current.enabled) {
           // عند التفعيل: كل جهاز ظهر من قبل يُعتبر معتمدًا، فلا ينقطع أحد.
           const known = [...(engine.state().deviceInventory?.devices || []), ...lastRouterDevices];

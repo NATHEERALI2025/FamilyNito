@@ -5,7 +5,7 @@
 // نوع الجهاز وموديله فقط (من بيانات المتصفح العامة)؛ لا يُقرأ أي محتوى شخصي.
 
 const http = require('node:http');
-const { modelName } = require('./device-identification.cjs');
+const { modelName, makerOf, iphoneFamily } = require('./device-identification.cjs');
 
 const MAX_BODY = 4096;
 
@@ -13,20 +13,25 @@ function clean(value, max = 80) {
   return typeof value === 'string' ? value.replace(/[^\x20-\x7e]/g, '').trim().slice(0, max) : '';
 }
 
-function identifyFromBrowser({ ua = '', model = '', platform = '', touch = 0 } = {}) {
+// يعيد: الفئة والشركة والموديل ودرجة الثقة (confirmed مؤكد، approx تقريبي، unknown غير معروف).
+function identifyFromBrowser({ ua = '', model = '', platform = '', touch = 0, width = 0, height = 0, ratio = 0 } = {}) {
   const agent = clean(ua, 400);
   const hinted = clean(model, 60);
-  if (/iPhone/i.test(agent)) return { type: 'جوال', model: 'Apple iPhone', os: 'iOS' };
-  if (/iPad/i.test(agent) || (/Macintosh/i.test(agent) && Number(touch) > 1)) return { type: 'آيباد', model: 'Apple iPad', os: 'iPadOS' };
+  if (/iPhone/i.test(agent)) {
+    const family = iphoneFamily(width, height, ratio);
+    return { type: 'جوال', make: 'Apple', model: family || null, os: 'iOS', confidence: family ? 'approx' : 'unknown' };
+  }
+  if (/iPad/i.test(agent) || (/Macintosh/i.test(agent) && Number(touch) > 1)) return { type: 'آيباد', make: 'Apple', model: null, os: 'iPadOS', confidence: 'unknown' };
   if (/Android/i.test(agent) || /android/i.test(platform)) {
     const fromAgent = agent.match(/Android [\d.]+; (?:[a-z]{2}-[a-z]{2}; )?([^;)]+?)(?: Build|\))/i)?.[1];
     const raw = hinted || (fromAgent && !/^K$/.test(fromAgent) ? fromAgent : '');
-    return { type: /Mobile/i.test(agent) ? 'جوال' : 'لوحي', model: raw ? (modelName([raw]) || raw) : 'Android', os: 'Android' };
+    const named = raw ? (modelName([raw]) || raw) : null;
+    return { type: /Mobile/i.test(agent) ? 'جوال' : 'لوحي', make: makerOf(named), model: named, os: 'Android', confidence: named ? 'confirmed' : 'unknown' };
   }
-  if (/Windows/i.test(agent)) return { type: 'كمبيوتر', model: null, os: 'Windows' };
-  if (/Macintosh|Mac OS X/i.test(agent)) return { type: 'لابتوب', model: 'Apple Mac', os: 'macOS' };
-  if (/CrOS/i.test(agent)) return { type: 'لابتوب', model: 'Chromebook', os: 'ChromeOS' };
-  return { type: 'أخرى', model: null, os: null };
+  if (/Windows/i.test(agent)) return { type: 'كمبيوتر', make: null, model: null, os: 'Windows', confidence: 'unknown' };
+  if (/Macintosh|Mac OS X/i.test(agent)) return { type: 'لابتوب', make: 'Apple', model: 'Mac', os: 'macOS', confidence: 'approx' };
+  if (/CrOS/i.test(agent)) return { type: 'لابتوب', make: null, model: 'Chromebook', os: 'ChromeOS', confidence: 'approx' };
+  return { type: 'أخرى', make: null, model: null, os: null, confidence: 'unknown' };
 }
 
 function escapeHtml(text) {
@@ -69,7 +74,8 @@ document.getElementById('yes').onclick = async () => {
   } catch {}
   try {
     const response = await fetch('/familynito-portal/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ua: navigator.userAgent, model, platform, touch: navigator.maxTouchPoints || 0 }) });
+      body: JSON.stringify({ ua: navigator.userAgent, model, platform, touch: navigator.maxTouchPoints || 0,
+        width: screen.width, height: screen.height, ratio: window.devicePixelRatio || 1 }) });
     const data = await response.json();
     result.textContent = data.message || 'تم.';
   } catch { result.textContent = 'تعذر الاتصال. أعد المحاولة بعد لحظة.'; }

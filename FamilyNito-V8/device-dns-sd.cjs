@@ -14,7 +14,8 @@ const MAX_REPLIES = 128;
 const PTR = 12, SRV = 33, TXT = 16, A = 1;
 const SERVICES = ['_ipp._tcp.local', '_ipps._tcp.local', '_googlecast._tcp.local', '_airplay._tcp.local']
   .map((name) => name.split('.'));
-const MODEL_FIELDS = new Set(['md', 'model', 'product', 'ty']);
+// rpmd: رقم موديل آبل الداخلي الذي يعلنه الآيفون لخدمات المشاركة (مثل iPhone14,5).
+const MODEL_FIELDS = new Set(['md', 'model', 'product', 'ty', 'rpmd', 'devicemodel']);
 const LABEL_FIELDS = new Set(['fn', 'name']);
 
 function queryPacket(id) {

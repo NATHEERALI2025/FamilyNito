@@ -1367,7 +1367,7 @@ test('new devices wait for owner approval, and general home devices keep interne
   const f = await localServer(t, 0, { gateway, onNotify: (account, topic, message) => notices.push({ topic, message }) });
   await f.success(f.action('network.refresh'));
   const enabled = (await f.success(f.action('network.approval.configure', { enabled: true }))).data.state.network.approval;
-  assert.deepEqual([enabled.enabled, enabled.autoGeneral, enabled.pending.length], [true, true, 0]);
+  assert.deepEqual([enabled.enabled, enabled.autoGeneral, enabled.pending.length], [true, false, 0]);
   assert.equal(gateway.changed.length, 0);
   const NEW = '02:00:00:00:00:61';
   gateway.devices.push({ mac: NEW, name: 'Galaxy-Tab', presence: 'connected', currentPaused: false, explicitPaused: false, known: true, canControl: true });

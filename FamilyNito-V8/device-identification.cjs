@@ -159,12 +159,22 @@ const APPLE_IDS = new Map(Object.entries({
   'iphone15,3': 'iPhone 14 Pro Max', 'iphone15,4': 'iPhone 15', 'iphone15,5': 'iPhone 15 Plus', 'iphone16,1': 'iPhone 15 Pro',
   'iphone16,2': 'iPhone 15 Pro Max', 'iphone17,3': 'iPhone 16', 'iphone17,4': 'iPhone 16 Plus', 'iphone17,1': 'iPhone 16 Pro',
   'iphone17,2': 'iPhone 16 Pro Max', 'iphone17,5': 'iPhone 16e',
+  'iphone18,1': 'iPhone 17 Pro', 'iphone18,2': 'iPhone 17 Pro Max', 'iphone18,3': 'iPhone 17', 'iphone18,4': 'iPhone Air',
+  'iphone11,8': 'iPhone XR', 'iphone11,2': 'iPhone XS', 'iphone11,6': 'iPhone XS Max', 'iphone10,3': 'iPhone X', 'iphone10,6': 'iPhone X',
+  'iphone10,1': 'iPhone 8', 'iphone10,4': 'iPhone 8', 'iphone10,2': 'iPhone 8 Plus', 'iphone10,5': 'iPhone 8 Plus',
 }));
 const SAMSUNG_CODES = new Map(Object.entries({
   s901: 'Galaxy S22', s906: 'Galaxy S22+', s908: 'Galaxy S22 Ultra', s911: 'Galaxy S23', s916: 'Galaxy S23+', s918: 'Galaxy S23 Ultra',
   s921: 'Galaxy S24', s926: 'Galaxy S24+', s928: 'Galaxy S24 Ultra', s931: 'Galaxy S25', s936: 'Galaxy S25+', s938: 'Galaxy S25 Ultra',
   f936: 'Galaxy Z Fold4', f946: 'Galaxy Z Fold5', f956: 'Galaxy Z Fold6', f721: 'Galaxy Z Flip4', f731: 'Galaxy Z Flip5', f741: 'Galaxy Z Flip6',
   a146: 'Galaxy A14', a156: 'Galaxy A15', a256: 'Galaxy A25', a346: 'Galaxy A34', a356: 'Galaxy A35', a546: 'Galaxy A54', a556: 'Galaxy A55',
+  s991: 'Galaxy S21', s996: 'Galaxy S21+', s998: 'Galaxy S21 Ultra', g990: 'Galaxy S21 FE', s711: 'Galaxy S23 FE', s721: 'Galaxy S24 FE',
+  s937: 'Galaxy S25 Edge', f966: 'Galaxy Z Fold7', f766: 'Galaxy Z Flip7', a055: 'Galaxy A05', a057: 'Galaxy A05s', a065: 'Galaxy A06',
+  a135: 'Galaxy A13', a137: 'Galaxy A13', a145: 'Galaxy A14', a155: 'Galaxy A15', a165: 'Galaxy A16', a166: 'Galaxy A16',
+  a235: 'Galaxy A23', a245: 'Galaxy A24', a336: 'Galaxy A33', a536: 'Galaxy A53', a266: 'Galaxy A26', a366: 'Galaxy A36', a566: 'Galaxy A56',
+  m146: 'Galaxy M14', m156: 'Galaxy M15', m346: 'Galaxy M34', m356: 'Galaxy M35',
+  x200: 'Galaxy Tab A8', x110: 'Galaxy Tab A9', x210: 'Galaxy Tab A9+', x710: 'Galaxy Tab S9', x810: 'Galaxy Tab S9+', x910: 'Galaxy Tab S9 Ultra',
+  x620: 'Galaxy Tab S9 FE', x520: 'Galaxy Tab S10 FE', x820: 'Galaxy Tab S10+', x920: 'Galaxy Tab S10 Ultra',
 }));
 const title = (value) => value.replace(/\s+/g, ' ').trim();
 const cap = (word) => word ? word[0].toUpperCase() + word.slice(1).toLowerCase() : '';
@@ -182,7 +192,17 @@ const MODEL_PATTERNS = [
     const extra = (m[3] || '').trim().toLowerCase();
     return `Galaxy ${name}${m[2]}${extra === '+' || extra === 'plus' ? '+' : extra === 'ultra' ? ' Ultra' : extra === 'fe' ? ' FE' : ''}`;
   }],
-  [/\bsm ?([sfa]\d{3})/i, (m) => SAMSUNG_CODES.get(m[1].toLowerCase()) || null],
+  [/\bsm ?([sfagmx]\d{3})/i, (m) => SAMSUNG_CODES.get(m[1].toLowerCase()) || null],
+  [/\bredmi ?note ?(\d{1,2})(?: ?(pro\+|pro plus|pro|s))?(?!\w)/i, (m) => title(`Redmi Note ${m[1]}${m[2] ? ' ' + (m[2].toLowerCase().startsWith('pro') ? (m[2].includes('+') || /plus/i.test(m[2]) ? 'Pro+' : 'Pro') : 'S') : ''}`)],
+  [/\bredmi ?(\d{1,2}[a-z]?)\b/i, (m) => `Redmi ${m[1].toUpperCase()}`],
+  [/\bpoco ?([xfmc]\d{1,2})(?: ?(pro|gt))?\b/i, (m) => title(`POCO ${m[1].toUpperCase()}${m[2] ? ' ' + (m[2].toLowerCase() === 'gt' ? 'GT' : 'Pro') : ''}`)],
+  [/\bxiaomi ?(\d{2})(?: ?(t pro|ultra|pro|t))?\b/i, (m) => title(`Xiaomi ${m[1]}${m[2] ? ' ' + m[2].split(' ').map((w) => w.toLowerCase() === 't' ? 'T' : cap(w)).join(' ') : ''}`)],
+  [/\bhonor ?(x\d{1,2}[a-z]?|magic ?\d(?: ?(?:pro|lite))?|\d{2,3}(?: ?(?:pro|lite))?)\b/i, (m) => title(`HONOR ${m[1].replace(/^x/i, 'X').replace(/magic/i, 'Magic').replace(/pro/i, 'Pro').replace(/lite/i, 'Lite')}`)],
+  [/\bhuawei ?(p\d{2}|mate ?\d{2}|nova ?\d{1,2})(?: ?(pro\+?|lite))?(?!\w)/i, (m) => title(`HUAWEI ${m[1].replace(/^p/i, 'P').replace(/mate/i, 'Mate').replace(/nova/i, 'nova')}${m[2] ? ' ' + cap(m[2]) : ''}`)],
+  [/\b(?:oppo ?)?reno ?(\d{1,2})(?: ?(pro\+?|f|z))?(?!\w)/i, (m) => title(`OPPO Reno${m[1]}${m[2] ? ' ' + (m[2].length > 1 ? cap(m[2]) : m[2].toUpperCase()) : ''}`)],
+  [/\bvivo ?([xyvt]\d{1,3}[a-z]?)\b/i, (m) => `vivo ${m[1].toUpperCase()}`],
+  [/\brealme ?(\d{1,2}|c\d{2}|gt ?\d?)(?: ?(pro\+?|pro))?(?!\w)/i, (m) => title(`realme ${m[1].toUpperCase()}${m[2] ? ' ' + cap(m[2]) : ''}`)],
+  [/\boneplus ?(\d{1,2}[rt]?|nord ?\w{0,6})\b/i, (m) => title(`OnePlus ${/^\d/.test(m[1]) ? m[1].toUpperCase() : cap(m[1])}`)],
   [/\bpixel ?(\d{1,2})(?: ?(pro xl|pro fold|pro|xl)|(a))?\b/i, (m) => title(`Pixel ${m[1]}${m[3] ? 'a' : m[2] ? ' ' + m[2].split(' ').map((w) => w.toLowerCase() === 'xl' ? 'XL' : cap(w)).join(' ') : ''}`)],
   [/\b(?:playstation ?|ps ?)([345])\b/i, (m) => `PlayStation ${m[1]}`],
   [/\bxbox ?series ?([xs])\b/i, (m) => `Xbox Series ${m[1].toUpperCase()}`],
@@ -212,3 +232,31 @@ function modelName(hints = [], { make } = {}) {
 }
 
 module.exports.modelName = modelName;
+
+// الشركة المصنّعة من اسم الموديل.
+const MAKERS = [
+  [/^(?:iphone|ipad|macbook|imac|mac|apple|homepod)/i, 'Apple'], [/^galaxy/i, 'Samsung'], [/^pixel|^chromecast/i, 'Google'],
+  [/^(?:redmi|poco|xiaomi)/i, 'Xiaomi'], [/^honor/i, 'HONOR'], [/^huawei/i, 'HUAWEI'], [/^oppo/i, 'OPPO'], [/^vivo/i, 'vivo'],
+  [/^realme/i, 'realme'], [/^oneplus/i, 'OnePlus'], [/^playstation/i, 'Sony'], [/^xbox/i, 'Microsoft'], [/^nintendo/i, 'Nintendo'],
+];
+function makerOf(model) {
+  const text = String(model || '').trim();
+  return MAKERS.find(([pattern]) => pattern.test(text))?.[1] || null;
+}
+module.exports.makerOf = makerOf;
+
+// مجموعة الآيفون من مقاس الشاشة (تقريبي): آبل لا تعطي المتصفح رقم الموديل.
+const IPHONE_SCREENS = new Map([
+  ['375x667@2', 'iPhone SE / 6 / 7 / 8'], ['414x736@3', 'iPhone 6 Plus / 7 Plus / 8 Plus'],
+  ['375x812@3', 'iPhone X / XS / 11 Pro / 12 mini / 13 mini'], ['414x896@2', 'iPhone XR / 11'], ['414x896@3', 'iPhone XS Max / 11 Pro Max'],
+  ['390x844@3', 'iPhone 12 / 12 Pro / 13 / 13 Pro / 14 / 16e'], ['428x926@3', 'iPhone 12 Pro Max / 13 Pro Max / 14 Plus'],
+  ['393x852@3', 'iPhone 14 Pro / 15 / 15 Pro / 16'], ['430x932@3', 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus'],
+  ['402x874@3', 'iPhone 16 Pro / 17 / 17 Pro'], ['440x956@3', 'iPhone 16 Pro Max / 17 Pro Max'], ['420x912@3', 'iPhone Air'],
+]);
+function iphoneFamily(width, height, ratio) {
+  const short = Math.round(Math.min(Number(width), Number(height)));
+  const long = Math.round(Math.max(Number(width), Number(height)));
+  const scale = Math.round(Number(ratio));
+  return IPHONE_SCREENS.get(`${short}x${long}@${scale}`) || null;
+}
+module.exports.iphoneFamily = iphoneFamily;
