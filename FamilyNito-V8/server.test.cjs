@@ -1384,3 +1384,21 @@ test('new devices wait for owner approval, and general home devices keep interne
   assert.deepEqual(gateway.changed.at(-1), { mac: NEW, paused: false });
   assert.equal((await f.action('network.approval.decide', { mac: 'bad', decision: 'general' })).status, 400);
 });
+
+test('24-hour readiness shows green checks, the fix runs once, and wake-on-LAN reaches the home network', async t => {
+  let raw = { activeHours: { start: 8, end: 17, span: 9 }, autoLogon: false, connection: { wired: false }, adapterPowerSaving: true, startup: true };
+  let fixes = 0;
+  const woken = [];
+  const f = await localServer(t, 0, { readSystemHealth: async () => raw, healthFixWaitMs: 1,
+    fixSystemHealth: async () => { fixes += 1; raw = { ...raw, activeHours: { start: 6, end: 0, span: 18 }, adapterPowerSaving: false }; },
+    sendWake: async (mac, { targets }) => woken.push([mac, targets[0]]) });
+  const before = (await f.success(f.action('system.health.check'))).data.state.network.systemHealth;
+  assert.equal(before.ready, false);
+  assert.deepEqual(before.items.filter((item) => item.ok === false).map((item) => item.id), ['activeHours', 'adapterPower', 'wired', 'autoLogon']);
+  const after = (await f.success(f.action('system.health.fix'))).data.state.network.systemHealth;
+  assert.equal(fixes, 1);
+  assert.equal(after.ready, true);
+  await f.success(f.action('device.wake', { mac: '00-11-22-33-44-55' }));
+  assert.deepEqual(woken, [['00:11:22:33:44:55', '255.255.255.255']]);
+  assert.equal((await f.action('device.wake', { mac: 'nope' })).status, 400);
+});

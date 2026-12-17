@@ -402,7 +402,7 @@ function approvalPanel(compact = false) {
   const auto = approval.enabled ? `<label class="approval-auto"><input type="checkbox" data-approval-auto ${approval.autoGeneral ? 'checked' : ''}>
     اسمح تلقائيًا للأجهزة العامة المعروفة (تلفزيون، ألعاب، طابعة، سماعة، كاميرا)</label>` : '';
   const general = approval.general.length ? `<details class="approval-list"><summary>🏠 الأجهزة العامة للبيت — إنترنت دائمًا (${approval.general.length})</summary>
-    ${approval.general.map((d) => row(d, (x) => btn('إلغاء «عام»', 'approval-decide', `${x.mac}|approved`))).join('')}</details>` : '';
+    ${approval.general.map((d) => row(d, (x) => `${wakeButton(x.mac, x.type)}${btn('إلغاء «عام»', 'approval-decide', `${x.mac}|approved`)}`)).join('')}</details>` : '';
   const blocked = approval.blocked.length ? `<details class="approval-list"><summary>⛔ أجهزة محظورة (${approval.blocked.length})</summary>
     ${approval.blocked.map((d) => row(d, (x) => `${btn('سماح', 'approval-decide', `${x.mac}|approved`)}${btn('جهاز عام', 'approval-decide', `${x.mac}|general`)}`)).join('')}</details>` : '';
   const portal = state.network?.portal;
@@ -461,7 +461,7 @@ function quickOwnerControl() {
     const status = `<span class="quick-status ${result.confirmed ? ['is-on', 'is-part', 'is-off', 'is-part'][d.state] : 'is-unknown'}"><i aria-hidden="true"></i>${esc(result.confirmed ? result.name : 'غير مؤكدة')}</span>`;
     const controls = unavailable ? '' : restriction ? `<small>${esc(restriction)}</small>`
       : `<div class="tools quick-device-actions" role="group" aria-label="إنترنت ${esc(d.n)}">${btn('تشغيل', 'allow', target, 'primary')}${btn('إيقاف', 'pause', target, 'danger')}${btn('جزئي', 'quick-partial', target)}</div>`;
-    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}${showOwner && person(d.p) ? ` • ${esc(person(d.p).n)}` : ''}${mTab === 'devices' && inventoryAddress(d.mac) ? ` • <bdi dir="ltr">${esc(inventoryAddress(d.mac))}</bdi>` : ''}</small><div class="m-tags">${online}${status}${sharingBadge(d.mac)}</div></div>${controls}</div>`;
+    return `<div class="device quick-device presence-${presence}"><span class="big art-tile" aria-hidden="true">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n))}</span><div class="quick-id"><strong>${esc(d.n)}</strong><small>${esc(inventoryModel(d.mac) || d.type)}${showOwner && person(d.p) ? ` • ${esc(person(d.p).n)}` : ''}${mTab === 'devices' && inventoryAddress(d.mac) ? ` • <bdi dir="ltr">${esc(inventoryAddress(d.mac))}</bdi>` : ''}</small><div class="m-tags">${online}${status}${sharingBadge(d.mac)}</div></div>${controls}${presence !== 'connected' && mTab === 'devices' ? wakeButton(d.mac, d.type) : ''}</div>`;
   };
   const blocks = [...people().map((p) => ({ id: `p${p.id}`, name: p.n, adult: p.adult, list: devices().filter((d) => String(d.p) === String(p.id)) })),
     { id: '', name: 'أجهزة بدون فرد', list: devices().filter((d) => !person(d.p)) }]
@@ -652,7 +652,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
     return `<div class="device inv-card presence-${esc(device.presence)}"><div class="device-top"><span class="big art-tile">${deviceArtSvg(unknown ? deviceLook('', device.model, device.alias, memberDevice?.n, device.name) : deviceLook(typeLabel, device.model, device.alias, memberDevice?.n, device.name), device.model)}</span><div class="device-id"><strong>${esc(name)}</strong>${device.model && device.model !== name ? `<span class="inv-model">${esc(device.model)}</span>` : ''}${device.address ? `<span class="inv-ip" dir="ltr">IP ${esc(device.address)}</span>` : ''}${privateMac(device.mac) ? `<span class="inv-private" title="هذا الجهاز يستخدم «عنوان Wi-Fi خاص» عشوائيًا؛ قد يتغيّر ولا يكشف نوعه. أطفئه لشبكة البيت من إعدادات الجوال، أو افتح رابط FamilyNito منه واضغط «تعرّف على هذا الجهاز».">عنوان خاص</span>` : ''}${sharingBadge(device.mac)}<small dir="ltr">${esc(device.mac)}</small></div></div>
       <div class="inv-meta"><span class="pill${unknown ? ' pill-unknown' : ''}">${esc(typeLabel)}</span>${origin ? ` <small>${esc(origin)}</small>` : ''}</div>
       <p class="inv-presence"><i aria-hidden="true"></i>${statuses[device.presence]}</p>
-      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}${generalMark(device.mac)}</div></div>`;
+      <small class="inv-seen">${esc(lastSeen)}</small>${routerReviewCard(device)}${action}<div class="tools">${btn('تعديل الاسم والنوع', 'router-device-label', device.mac)}${review}${generalMark(device.mac)}${wakeButton(device.mac, device.userType || device.type)}</div></div>`;
   }).join('');
   const status = current ? (inventory.capturedAt ? `<p><small>آخر قراءة ${esc(timeLabel(inventory.capturedAt))}</small></p>` : '')
     : '<p role="status">بانتظار قراءة حديثة من الراوتر. تعرض القائمة آخر ظهور محفوظ.</p>';
@@ -1173,7 +1173,41 @@ function hotspotRuleView(clients, unconfigured) {
     </form></div>`;
 }
 
+// جاهزية التشغيل 24 ساعة: علامات خضراء لكل إعداد في ويندوز.
+function healthCard() {
+  const health = state.network?.systemHealth;
+  if (!isOwner() || (!health && !state.canConfigureFing)) return '';
+  const items = health?.items || [];
+  const mark = (ok) => (ok === true ? '✅' : ok === false ? '⚠️' : 'ℹ️');
+  const list = items.length ? `<ul class="health-list">${items.map((item) => `<li class="${item.ok === true ? 'ok' : item.ok === false ? 'warn' : 'info'}">
+    <span aria-hidden="true">${mark(item.ok)}</span><div><b>${esc(item.title)}</b><small>${esc(item.detail)}</small></div></li>`).join('')}</ul>`
+    : `<p>${health?.error ? esc(health.error) : 'لم يُفحص بعد.'}</p>`;
+  const tools = state.canConfigureFing ? `<div class="tools">${btn('إصلاح تلقائي (يطلب إذن ويندوز)', 'health-fix', '', health && !health.ready ? 'primary' : '')}${btn('فحص من جديد', 'health-check')}</div>` : '';
+  return card(`<h3>🟢 جاهزية التشغيل 24 ساعة</h3>
+    <p class="${health?.ready ? 'on' : 'warn'}"><b>${health ? (health.ready ? 'جاهز: الكمبيوتر مضبوط ليبقى FamilyNito يعمل طوال اليوم.' : 'ناقص: بعض الإعدادات تحتاج ضبطًا.') : 'افحص إعدادات الكمبيوتر.'}</b></p>
+    ${list}${tools}<p><small>«الإصلاح التلقائي» يضبط ساعات النشاط (6 ص – 12 ل)، ويوقف السكون، ويمنع إطفاء بطاقة الشبكة. تسجيل الدخول التلقائي والكيبل وإعداد BIOS تبقى قرارك.</small></p>`);
+}
+
+function healthPill() {
+  const health = state.network?.systemHealth;
+  if (!health) return null;
+  const missing = health.items.filter((item) => item.critical && item.ok === false).length;
+  return health.ready ? ['on', 'جاهز 24 ساعة'] : ['warn', `ناقص ${missing || ''}`.trim()];
+}
+
+// زر تشغيل الجهاز عن بُعد (Wake-on-LAN) للكمبيوتر واللابتوب والتلفزيون والأجهزة العامة.
+const WAKE_TYPES = new Set(['كمبيوتر', 'لابتوب', 'تلفزيون', 'جهاز بث', 'ألعاب', 'بلايستيشن']);
+function wakeButton(mac, type) {
+  if (!isOwner() || !mac) return '';
+  const general = (state.network?.approval?.general || []).some((d) => d.mac === mac);
+  return WAKE_TYPES.has(type) || general ? btn('⚡ تشغيل الجهاز', 'device-wake', mac) : '';
+}
+
 function networkView() {
+  return healthCard() + networkBody();
+}
+
+function networkBody() {
   const link = state.network || {};
   const capabilities = link.capabilities || {};
   const rows = [
@@ -1556,7 +1590,7 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات') : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات') : ''}</div>`;
 }
 
 function filterPill() {
@@ -1795,6 +1829,9 @@ function actionMessage(action, fields, result) {
     if (result.enforcement?.failed) return 'حُفظ الوضع. راجع حالة التنفيذ في بطاقات الأجهزة.';
     return '';
   }
+  if (action === 'system.health.fix') return 'تم تشغيل الإصلاح. إذا ظهرت رسالة ويندوز اضغط «نعم»، ثم اضغط «فحص من جديد».';
+  if (action === 'system.health.check') return 'تم فحص إعدادات الكمبيوتر.';
+  if (action === 'device.wake') return 'أُرسلت إشارة التشغيل. إذا كان الجهاز يدعم «التشغيل عبر الشبكة» سيعمل خلال ثوانٍ.';
   if (action === 'network.portal.configure') return 'enabled' in fields ? (fields.enabled ? 'فُعّلت بوابة التعريف.' : 'أُوقفت بوابة التعريف.') : 'حُفظت الشروط.';
   if (action === 'network.approval.configure') return 'enabled' in fields ? (fields.enabled ? 'فُعّلت موافقة المالك: الأجهزة الجديدة تنتظر موافقتك.' : 'أُوقفت موافقة المالك وأُعيد الإنترنت للأجهزة المنتظرة.') : 'حُفظ الإعداد.';
   if (action === 'network.approval.decide') return { approved: 'تمت الموافقة، وعاد الإنترنت للجهاز.', general: 'أصبح جهازًا عامًا للبيت: إنترنت دائمًا.', blocked: 'حُظر الجهاز من الإنترنت.' }[fields.decision];
@@ -2252,6 +2289,16 @@ function handleAction(action, selected) {
         : 'إرجاع الراوتر لوضعه الطبيعي؟\nستعود الأجهزة لاستخدام الراوتر مباشرة عند اتصالها القادم.')) return;
       return perform('network.dnsTakeover', { enabled: on });
     }
+    case 'health-check':
+      if (!isOwner()) return;
+      return perform('system.health.check');
+    case 'health-fix':
+      if (!isOwner()) return;
+      if (!confirm('سيظهر طلب إذن من ويندوز (نعم/لا). اضغط «نعم» ليضبط البرنامج إعدادات التشغيل الدائم.')) return;
+      return perform('system.health.fix');
+    case 'device-wake':
+      if (!isOwner()) return;
+      return perform('device.wake', { mac: selected });
     case 'portal-toggle':
       if (!isOwner()) return;
       if (selected === 'on' && !confirm('تفعيل بوابة التعريف؟\nالأجهزة غير المعروفة والجديدة لن يعمل عليها الإنترنت حتى توافق على شروطك وتعرّف نوعها.\nالأجهزة المسجلة للأبناء والأجهزة العامة لا تتأثر.')) return;
