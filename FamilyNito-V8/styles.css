@@ -983,3 +983,17 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .status-center-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .status-center-head h3 { margin: 0; }
 .link-pill[aria-current="true"] { outline: 3px solid #20b48a66; outline-offset: 2px; }
+/* معالج البداية */
+.wizard-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wizard-head h3 { margin: 0; }
+.wizard-steps { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.wizard-steps li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #e3e8f0; background: #fff; }
+.wizard-steps li.done { background: #f4fbf7; border-color: #cfe9dc; }
+.wizard-steps li.done b { color: #1f7a4d; }
+.wizard-steps li.next { border-color: #20b48a; box-shadow: 0 0 0 3px #20b48a22; }
+.wizard-mark { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #eef3f8; font-weight: 700; }
+.wizard-steps li.done .wizard-mark { background: transparent; }
+.wizard-steps small { display: block; color: #66748a; margin-top: 2px; line-height: 1.6; }
+.wizard-steps .tools { margin-top: 8px; }
+.wizard-steps .optional { display: inline; padding: 1px 8px; border-radius: 999px; background: #eef3f8; color: #52627a; font-weight: 600; }
+a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 12px; border: 1px solid #d5dde8; background: #fff; color: #10354f; text-decoration: none; font-weight: 700; }

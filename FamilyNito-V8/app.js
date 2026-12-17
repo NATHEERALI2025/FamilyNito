@@ -501,10 +501,53 @@ function quickOwnerControl() {
   return `${approvalPanel(true)}<section class="quick-control" aria-label="التحكم السريع">${mobileLinks()}${banner}${summary}${scopes}${tabs}${body}${scan ? `<div class="tools">${scan}</div>` : ''}</section>`;
 }
 
+// معالج أول تشغيل: خطوات الإعداد بالترتيب مع علامة ✅ لما ينتهي كل منها.
+const wizardKey = 'familynito-wizard-hidden';
+let wizardHidden = (() => { try { return globalThis.localStorage?.getItem(wizardKey) === '1'; } catch { return false; } })();
+function wizardSteps() {
+  const link = state.network || {};
+  const filter = link.windowsFilter || {};
+  return [
+    { done: true, title: 'كلمة مرور المالك', detail: 'تم إنشاؤها.', actions: '' },
+    { done: Boolean(link.ready), title: 'ربط الراوتر', detail: 'من «الربط والشبكات» اختر «فحص الراوتر» واكتب بيانات دخول الراوتر بنفسك.',
+      actions: btn('افتح ربط الراوتر', 'status-goto', '7', 'primary') },
+    { done: (state.people || []).length > 0, title: 'إضافة أفراد العائلة وأجهزتهم', detail: 'أضف الأبناء ثم سجّل جوال كل واحد باسمه.',
+      actions: btn('أفراد العائلة', 'status-goto', '1') },
+    { done: Boolean(state.fingConfigured), optional: true, title: 'Fing — تعرّف أدق على الأجهزة',
+      detail: 'نزّل Fing Desktop من موقعه الرسمي وثبّته، ثم داخل Fing: الملف الشخصي ← Agent Settings ← فعّل Local API وانسخ المفتاح والصقه هنا، ثم اضغط «تثبيت خدمة Fing».',
+      actions: `<a class="button" href="https://www.fing.com/desktop/" target="_blank" rel="noopener noreferrer">موقع Fing الرسمي</a>${btn('الصق مفتاح Fing', 'status-open', 'fing-setup')}` },
+    { done: Boolean(state.fingerbankConfigured), optional: true, title: 'Fingerbank — تعرّف احتياطي',
+      detail: 'سجّل حسابًا مجانيًا وانسخ API Key من صفحة حسابك والصقه هنا.',
+      actions: `<a class="button" href="https://api.fingerbank.org/users/register" target="_blank" rel="noopener noreferrer">التسجيل في Fingerbank</a>${btn('الصق المفتاح', 'status-open', 'fingerbank-setup')}` },
+    { done: Boolean(link.systemHealth?.ready), title: 'التشغيل الدائم 24 ساعة', detail: 'اضغط «إصلاح تلقائي» ووافق على رسالة ويندوز.',
+      actions: btn('افتح التشغيل الدائم', 'status-open', 'sec-health') },
+    { done: filter.status === 'ready' && Boolean(link.dnsTakeover?.applied), title: 'فلترة التطبيقات على كل البيت',
+      detail: 'فعّل فلترة DNS ثم «تطبيق الفلترة على كل أجهزة البيت».', actions: btn('افتح فلترة DNS', 'status-open', 'sec-dns') },
+    { done: Boolean(link.approval?.enabled), optional: true, title: 'حماية الشبكة من الأجهزة الجديدة',
+      detail: 'فعّل «موافقة المالك» وبوابة التعريف من «الإعدادات والحماية».', actions: btn('افتح الحماية', 'jump', '9|sec-approval') },
+    { done: (state.grants || []).length > 0, optional: true, title: 'تطبيق الجوال', detail: 'من «واجهة الجوال» ← «مشاركة الجوال» امسح الرمز بجوالك وثبّت التطبيق.',
+      actions: btn('واجهة الجوال', 'status-goto', '10') },
+  ];
+}
+function wizardCard(force = false) {
+  if (!isOwner() || !state.canConfigureFing || phoneViewport()) return '';
+  const steps = wizardSteps();
+  const required = steps.filter((step) => !step.optional);
+  const left = required.filter((step) => !step.done).length;
+  if (!force && (wizardHidden || left === 0)) return '';
+  const next = steps.findIndex((step) => !step.done);
+  return card(`<div class="wizard-head"><h3 id="sec-wizard">🧭 معالج البداية</h3>${force ? '' : btn('إخفاء', 'wizard-hide')}</div>
+    <p>${left ? `باقي ${left} من ${required.length} خطوات أساسية.` : 'اكتملت الخطوات الأساسية ✅'} <small>الخطوات «اختياري» تحسّن البرنامج لكنها غير لازمة.</small></p>
+    <ol class="wizard-steps">${steps.map((step, index) => `<li class="${step.done ? 'done' : index === next ? 'next' : ''}">
+      <span class="wizard-mark" aria-hidden="true">${step.done ? '✅' : index + 1}</span>
+      <div><b>${esc(step.title)}${step.optional ? ' <small class="optional">اختياري</small>' : ''}</b><small>${esc(step.detail)}</small>
+      ${step.done ? '' : `<div class="tools">${step.actions}</div>`}</div></li>`).join('')}</ol>`);
+}
+
 function dashboardView() {
   const values = [['الأجهزة',devices().length], ...states.map((label, i) => [label, devices().filter((d) => checkDeviceState(d).confirmed && d.state === i).length]),
     ['غير مؤكدة',devices().filter((d) => !checkDeviceState(d).confirmed).length]];
-  return `<div class="grid stats">${values.map(([label, count], i) => `<div class="card stat stat-${i}"><span>${esc(label)}</span><h2>${count}</h2></div>`).join('')}</div>`
+  return `${wizardCard()}<div class="grid stats">${values.map(([label, count], i) => `<div class="card stat stat-${i}"><span>${esc(label)}</span><h2>${count}</h2></div>`).join('')}</div>`
     + card(`<h3>الوضع الحالي: ${esc(currentMode())}</h3><h3 class="scopeTitle">${esc(scopeName(dashScope))}</h3>${bulk(dashScope)}`)
     + card(`<div class="controlSplit">${peopleNavigation('dash',dashScope,'memberRail')}${deviceGrid(scope(dashScope))}</div>`);
 }
@@ -1309,7 +1352,7 @@ function wifiAlertsView() {
 }
 
 function privacyView() {
-  return `${protectionCard()}${privacyBody()}`;
+  return `${protectionCard()}${wizardCard(true)}${privacyBody()}`;
 }
 
 // حماية الشبكة: موافقة المالك على الأجهزة الجديدة وبوابة التعريف.
@@ -2305,6 +2348,11 @@ function writeHotspotRules(filter, rules, onSuccess) {
 function handleAction(action, selected) {
   const id = Number(selected);
   switch (action) {
+    case 'wizard-hide':
+      wizardHidden = true;
+      try { globalThis.localStorage?.setItem(wizardKey, '1'); } catch {}
+      setNotice('أُخفي المعالج. تجده دائمًا في «الإعدادات والحماية».');
+      break;
     case 'status-open':
       if (!isOwner()) return;
       statusPanel = STATUS_ITEMS.some(([key]) => key === selected) ? selected : 'sec-router';
