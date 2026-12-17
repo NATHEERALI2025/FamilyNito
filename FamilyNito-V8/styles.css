@@ -974,3 +974,7 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .tools.search-tools > label { flex: 1 1 260px; margin: 0; }
 .tools.search-tools > label input { height: 44px; box-sizing: border-box; }
 .tools.search-tools > button { flex: 0 0 auto; height: 44px; min-height: 0; padding: 0 18px; align-self: flex-end; white-space: nowrap; }
+.approval-banner { display: block; width: 100%; margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid #f2dcb3; background: #fff8ec; color: #8a4b00; font-weight: 700; text-align: start; cursor: pointer; }
+.device-tools-below { margin-top: 18px; display: grid; gap: 10px; }
+.jump-flash { animation: jumpflash 1.6s ease; border-radius: 12px; }
+@keyframes jumpflash { 0%, 60% { box-shadow: 0 0 0 4px #20b48a66; } 100% { box-shadow: 0 0 0 0 transparent; } }

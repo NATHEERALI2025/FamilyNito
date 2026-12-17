@@ -1142,7 +1142,7 @@ function hotspotFilterView(filter) {
       <p><small>القواعد تبقى لكل ابن أو جهاز كما تختار؛ هذا الزر يجعل كل الأجهزة تمر على FamilyNito بدون ضبط أي جوال. الأجهزة المتصلة الآن تنتقل عند اتصالها القادم. أبقِ الكمبيوتر شغالًا؛ وإذا توقف البرنامج يُرجع الراوتر تلقائيًا.</small></p>
       <div class="tools">${takeover.busy ? '<span>جارٍ التنفيذ…</span>' : action}</div></div>`;
   })() : '';
-  return card(`<h3>فلترة التطبيقات عبر DNS</h3>
+  return card(`<h3 id="sec-dns">فلترة التطبيقات عبر DNS</h3>
     ${whole}
     <p>استخدم شبكة المودم نفسها للكمبيوتر والجهاز المراد فلترته. يبقى الكمبيوتر مشغّلًا أثناء استخدام الجهاز لخادم DNS.</p>
     ${setup}
@@ -1183,7 +1183,7 @@ function healthCard() {
     <span aria-hidden="true">${mark(item.ok)}</span><div><b>${esc(item.title)}</b><small>${esc(item.detail)}</small></div></li>`).join('')}</ul>`
     : `<p>${health?.error ? esc(health.error) : 'لم يُفحص بعد.'}</p>`;
   const tools = state.canConfigureFing ? `<div class="tools">${btn('إصلاح تلقائي (يطلب إذن ويندوز)', 'health-fix', '', health && !health.ready ? 'primary' : '')}${btn('فحص من جديد', 'health-check')}</div>` : '';
-  return card(`<h3>🟢 جاهزية التشغيل 24 ساعة</h3>
+  return card(`<h3 id="sec-health">🟢 جاهزية التشغيل 24 ساعة</h3>
     <p class="${health?.ready ? 'on' : 'warn'}"><b>${health ? (health.ready ? 'جاهز: الكمبيوتر مضبوط ليبقى FamilyNito يعمل طوال اليوم.' : 'ناقص: بعض الإعدادات تحتاج ضبطًا.') : 'افحص إعدادات الكمبيوتر.'}</b></p>
     ${list}${tools}<p><small>«الإصلاح التلقائي» يضبط ساعات النشاط (6 ص – 12 ل)، ويوقف السكون، ويمنع إطفاء بطاقة الشبكة. تسجيل الدخول التلقائي والكيبل وإعداد BIOS تبقى قرارك.</small></p>`);
 }
@@ -1204,7 +1204,7 @@ function wakeButton(mac, type) {
 }
 
 function networkView() {
-  return healthCard() + networkBody();
+  return `<div id="sec-router"></div>${networkBody()}${healthCard()}`;
 }
 
 function networkBody() {
@@ -1309,6 +1309,16 @@ function wifiAlertsView() {
 }
 
 function privacyView() {
+  return `${protectionCard()}${privacyBody()}`;
+}
+
+// حماية الشبكة: موافقة المالك على الأجهزة الجديدة وبوابة التعريف.
+function protectionCard() {
+  const panel = approvalPanel();
+  return panel ? card(`<h3 id="sec-approval">🛡️ حماية الشبكة من الأجهزة الجديدة</h3>${panel}`) : '';
+}
+
+function privacyBody() {
   const capabilities = state.network?.capabilities || {};
   const dns = state.network?.ready && capabilities.bypassProtection ? 'يدعم الموصل تقييد DNS الخارجي.' : 'تقييد DNS الخارجي بانتظار موصل يدعمه.';
   return card(`<h3>الخصوصية والحماية</h3>${[['bypass','تقييد DNS الخارجي على الأجهزة الخاضعة للسياسة'],['notify','إظهار إشعار سياسة الحجب في بوابة الابن']].map(([key,label]) => `<label><input type="checkbox" data-setting="${key}"${state.settings?.[key] ? ' checked' : ''}>${esc(label)}</label>`).join('')}<p>${esc(dns)} قد تحتاج مشاركة الاتصال وVPN إلى قيود على الجهاز نفسه. السجل يعرض الإجراءات الإدارية فقط.</p>`)
@@ -1586,11 +1596,11 @@ function connectionStrip() {
   let fing = { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
     unavailable: ['warn', 'غير متصل — شغّل Fing'], notConfigured: ['off', 'غير مربوط'] }[fingState] || ['off', 'غير مؤكد'];
   const go = phoneViewport() ? 'mobile-section' : 'tab';
-  const pill = (name, [cls, label], target, title) => `<button type="button" class="link-pill link-${cls}" data-act="${go}" data-value="${target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
+  const pill = (name, [cls, label], target, title, anchor = '') => `<button type="button" class="link-pill link-${cls}" data-act="${go === 'tab' ? 'jump' : go}" data-value="${go === 'tab' ? `${target}|${anchor}` : target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات') : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}</div>`;
 }
 
 function filterPill() {
@@ -1615,7 +1625,10 @@ function connectedDevicesView() {
   const dhcp = state.dhcpWatch;
   const dhcpNote = dhcp ? `<p class="notice-dhcp link-${dhcp.status === 'ready' ? 'on' : 'warn'}"><b>بصمة الاتصال (DHCP): ${dhcp.status === 'ready' ? 'تعمل' : 'متوقفة'}</b>
     — تعرّف على ${esc(dhcp.known)} جهاز. الجهاز «غير المعروف» يُعرف تلقائيًا عند اتصاله القادم بالواي فاي؛ لتسريع ذلك أطفئ الواي فاي في الجوال وشغّله.</p>` : '';
-  return card(`${tools}${approvalPanel()}${dhcpNote}${fingSetupView()}${fingerbankSetupView()}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>`);
+  const waiting = state.network?.approval?.pending?.length || 0;
+  const banner = waiting ? `<button type="button" class="approval-banner" data-act="jump" data-value="9|sec-approval">⏳ ${waiting} جهاز جديد ينتظر موافقتك — اضغط هنا</button>` : '';
+  return card(`${banner}${tools}${routerDeviceLabelForm()}${routerDeviceReviewForm('connected')}<div id="router-device-results">${routerDeviceResults()}</div>
+    <div class="device-tools-below">${fingSetupView()}${fingerbankSetupView()}${dhcpNote}</div>`);
 }
 
 function render() {
@@ -1653,7 +1666,7 @@ function render() {
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
   const content = quick ? quickOwnerControl()
-    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2><small>${esc(desc[tab])}</small></div>${connectionStrip()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2></div>${connectionStrip()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
@@ -1663,6 +1676,17 @@ function render() {
     open.open = true;
     for (const [id, value] of values) { const field = open.querySelector(`#${CSS.escape(id)}`); if (field) field.value = value; }
   }
+  if (pendingJump) {
+    // الانتقال إلى الجزء المعني من الصفحة وفتحه.
+    const spot = target.querySelector?.(`#${CSS.escape(pendingJump)}`);
+    pendingJump = null;
+    if (spot) {
+      if (spot.tagName === 'DETAILS') spot.open = true;
+      spot.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      spot.classList?.add('jump-flash');
+      setTimeout(() => spot.classList?.remove('jump-flash'), 1600);
+    }
+  }
   if (!quick && tab === 10 && mobilePage === 'share' && isOwner() && state.canConfigurePhone && !phoneSetupLoaded) {
     phoneSetupLoaded = true;
     void readPhoneSetup();
@@ -1670,6 +1694,7 @@ function render() {
 }
 
 let lastState = '';
+let pendingJump = null;
 let sessionEnded = false;
 let requestPending = null;
 let refreshController = null;
@@ -2257,6 +2282,15 @@ function writeHotspotRules(filter, rules, onSuccess) {
 function handleAction(action, selected) {
   const id = Number(selected);
   switch (action) {
+    case 'jump': {
+      const [where, anchor] = String(selected).split('|');
+      const next = Number(where);
+      if (!Number.isInteger(next) || !views[next]) return;
+      if (next !== 9) { mfaSetup = null; recoveryCodes = []; }
+      tab = next;
+      pendingJump = anchor || null;
+      break;
+    }
     case 'tab':
       if (id !== 9) { mfaSetup = null; recoveryCodes = []; }
       tab = id;
