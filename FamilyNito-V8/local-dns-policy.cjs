@@ -226,6 +226,9 @@ async function resolveUpstream(query, protocol, snapshot) {
 
 const rulesVersion = rules => createHash('sha256').update(JSON.stringify(rules)).digest('hex');
 const networkBinding = ({ address, gateway, prefixLength }) => `${address}/${prefixLength}|${gateway}`;
+// نفس شبكة البيت (نفس الراوتر ونفس حجم الشبكة) حتى لو تغيّر عنوان الكمبيوتر.
+const sameHomeNetwork = (binding, snapshot) => typeof binding === 'string'
+  && binding.slice(binding.indexOf('/')) === `/${snapshot.prefixLength}|${snapshot.gateway}`;
 
 function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
   interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {},
@@ -421,10 +424,16 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
           || snapshot.prefixLength !== previous?.prefixLength)) {
         await stop();
         status = 'waiting';
-        message = 'تغيّر عنوان الشبكة. فعّل الخدمة من الكمبيوتر وحدّث عنوان DNS على الأجهزة.';
-      } else if (!settings.enabled) {
-        message = 'فلترة DNS متوقفة.';
-      } else if (!listener && !previous && status === 'waiting') {
+        message = 'تغيّر عنوان الشبكة. يُعاد تشغيل الخدمة تلقائيًا إذا كانت نفس شبكة البيت.';
+      }
+      if (!settings.enabled) {
+        if (!listener) message = 'فلترة DNS متوقفة.';
+      } else if (!listener && (status === 'waiting' || status === 'error')) {
+        // تشغيل تلقائي دائم: بعد خطأ أو انقطاع أو تغيّر عنوان الكمبيوتر على نفس شبكة البيت.
+        if (networkBinding(snapshot) !== settings.binding && sameHomeNetwork(settings.binding, snapshot)) {
+          settings = { ...settings, binding: networkBinding(snapshot) };
+          save.run(JSON.stringify(settings));
+        }
         if (networkBinding(snapshot) === settings.binding) await activate();
         else message = 'فعّل الخدمة من كمبيوتر البيت على الشبكة الحالية، ثم تأكد من عنوان DNS في الجهاز.';
       }

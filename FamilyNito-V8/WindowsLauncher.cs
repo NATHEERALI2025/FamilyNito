@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -12,6 +13,13 @@ internal static class WindowsLauncher
     private const string ReadyPrefix = "FamilyNito ";
     private static readonly TimeSpan StartupLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(25);
+    private const uint EsContinuous = 0x80000000;
+    private const uint EsSystemRequired = 0x00000001;
+    private static string lastServerError;
+
+    // يمنع ويندوز من الدخول في وضع السكون ما دام FamilyNito يعمل (الشاشة يمكن أن تنطفئ عادي).
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
 
     internal static int Launch(string command)
     {
@@ -43,7 +51,19 @@ internal static class WindowsLauncher
                     {
                         stop.Reset();
                         open.Reset();
-                        Run(directory, stop, open, background);
+                        SetThreadExecutionState(EsContinuous | EsSystemRequired);
+                        // إذا توقفت الخدمة فجأة يُعاد تشغيلها تلقائيًا (حتى 6 مرات كل 10 دقائق).
+                        int crashes = 0;
+                        DateTime window = DateTime.UtcNow;
+                        while (Run(directory, stop, open, background))
+                        {
+                            if (stop.WaitOne(0)) break;
+                            if (DateTime.UtcNow - window > TimeSpan.FromMinutes(10)) { crashes = 0; window = DateTime.UtcNow; }
+                            if (++crashes > 6) throw new IOException(lastServerError ?? "توقفت خدمة FamilyNito أكثر من مرة.");
+                            if (stop.WaitOne(TimeSpan.FromSeconds(3))) break;
+                            background = true;
+                        }
+                        SetThreadExecutionState(EsContinuous);
                     }
                     finally { instance.ReleaseMutex(); }
                 }
@@ -86,7 +106,8 @@ internal static class WindowsLauncher
         }
     }
 
-    private static void Run(string directory, EventWaitHandle stop, EventWaitHandle open, bool background)
+    // تُرجع true إذا توقفت الخدمة فجأة (ليعاد تشغيلها)، وfalse عند الإيقاف الطبيعي.
+    private static bool Run(string directory, EventWaitHandle stop, EventWaitHandle open, bool background)
     {
         using (ManualResetEvent ready = new ManualResetEvent(false))
         using (ManualResetEvent exited = new ManualResetEvent(false))
@@ -128,11 +149,12 @@ internal static class WindowsLauncher
                 server.BeginOutputReadLine();
                 server.BeginErrorReadLine();
                 int startup = WaitHandle.WaitAny(new WaitHandle[] { stop, exited, ready }, StartupLimit);
-                if (startup == 0) return;
+                if (startup == 0) return false;
                 if (startup != 2)
                 {
                     if (startup == 1) server.WaitForExit();
-                    throw new IOException(lastError ?? "لم تستجب خدمة FamilyNito أثناء بدء التشغيل.");
+                    lastServerError = lastError ?? "لم تستجب خدمة FamilyNito أثناء بدء التشغيل.";
+                    return true;
                 }
                 if (!background)
                 {
@@ -144,8 +166,10 @@ internal static class WindowsLauncher
                 if (action == 1)
                 {
                     server.WaitForExit();
-                    if (server.ExitCode != 0) throw new IOException(lastError ?? "توقفت خدمة FamilyNito.");
+                    lastServerError = lastError ?? "توقفت خدمة FamilyNito.";
+                    return true;
                 }
+                return false;
             }
             finally
             {

@@ -143,3 +143,34 @@ test('a phone that shows another operating system’s connectivity checks is rep
   assert.deepEqual(filter.report(true).sharing.map((row) => row.mac), [FIRST, SECOND]);
   await filter.close();
 });
+
+test('the DNS engine restarts itself after an error or when the computer gets a new address on the same home network', async () => {
+  const db = new DatabaseSync(':memory:');
+  let address = '192.168.1.2';
+  let gateway = '192.168.1.1';
+  const opened = [];
+  let failNext = null;
+  const filter = createWindowsDnsFilter(db, { available: true,
+    interfaces: () => ({ WiFi: [{ address, netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address, gateway, prefixLength: 24, devices: [] }),
+    openListener: async (options) => { opened.push(options.address); failNext = options.onError; return { async close() {} }; } });
+  await filter.refresh();
+  await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [] }, true);
+  assert.equal(filter.report(true).status, 'ready');
+  failNext(new Error('socket closed'));
+  assert.equal(filter.report(true).status, 'error');
+  await filter.refresh();
+  assert.equal(filter.report(true).status, 'ready');
+  address = '192.168.1.40';
+  await filter.refresh();
+  await filter.refresh();
+  assert.equal(filter.report(true).status, 'ready');
+  assert.equal(filter.report(true).address, '192.168.1.40');
+  assert.deepEqual(opened, ['192.168.1.2', '192.168.1.2', '192.168.1.40']);
+  gateway = '10.0.0.1';
+  address = '10.0.0.5';
+  await filter.refresh();
+  await filter.refresh();
+  assert.notEqual(filter.report(true).status, 'ready');
+  await filter.close();
+});
