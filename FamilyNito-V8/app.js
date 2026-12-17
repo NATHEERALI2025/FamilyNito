@@ -1587,6 +1587,29 @@ const FING_REASONS = {
   address: { short: 'عنوان غير محلي', long: 'رد على المنفذ برنامج غير Fing على هذا الكمبيوتر.' },
 };
 
+// نافذة «حالة الربط»: كل مؤشر في الأعلى يفتح تفاصيله وأزراره في مكان واحد ثابت.
+let statusPanel = null;
+const STATUS_ITEMS = [['sec-router', 'الراوتر'], ['fing-setup', 'Fing'], ['fingerbank-setup', 'Fingerbank'], ['sec-dns', 'فلترة DNS'], ['sec-health', 'التشغيل الدائم']];
+function forceOpen(html) {
+  return html.replace(/<details class="sharepanel" id="(fing-setup|fingerbank-setup)"(?: open)?>/, '<details class="sharepanel" id="$1" open>');
+}
+function routerStatusView() {
+  const link = state.network || {};
+  const model = link.router?.model || link.name || 'الراوتر';
+  const status = link.ready ? 'متصل ويعمل.' : link.configured ? 'غير متصل الآن — يحاول FamilyNito إعادة الاتصال تلقائيًا كل 10 ثوانٍ.' : 'لم يُربط بعد.';
+  return card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
+    ${link.status ? `<p><small>${esc(link.status)}</small></p>` : ''}
+    <div class="tools">${btn('إعادة الاتصال الآن', 'network-refresh', '', 'primary')}${btn('صفحة الربط الكاملة', 'status-goto', '7')}</div>`) + wifiSettingsView();
+}
+function statusCenterView() {
+  const views = { 'sec-router': routerStatusView, 'fing-setup': () => card(forceOpen(fingSetupView()) || '<p>إعداد Fing متاح من كمبيوتر البيت.</p>'),
+    'fingerbank-setup': () => card(forceOpen(fingerbankSetupView()) || '<p>إعداد Fingerbank متاح من كمبيوتر البيت.</p>'),
+    'sec-dns': () => hotspotFilterView(state.network?.windowsFilter), 'sec-health': () => healthCard() || card('<p>الفحص متاح من كمبيوتر البيت.</p>') };
+  const body = (views[statusPanel] || views['sec-router'])();
+  const name = STATUS_ITEMS.find(([id]) => id === statusPanel)?.[1] || 'الراوتر';
+  return `<div class="status-center"><div class="status-center-head"><h3>${esc(name)}</h3>${btn('✕ إغلاق', 'status-close')}</div>${body}</div>`;
+}
+
 function connectionStrip() {
   const link = state?.network;
   if (!link || !isOwner()) return '';
@@ -1596,7 +1619,7 @@ function connectionStrip() {
   let fing = { ready: ['on', 'متصل ومربوط'], checking: ['off', 'جارٍ الفحص'], rejected: ['bad', 'المفتاح مرفوض'],
     unavailable: ['warn', 'غير متصل — شغّل Fing'], notConfigured: ['off', 'غير مربوط'] }[fingState] || ['off', 'غير مؤكد'];
   const go = phoneViewport() ? 'mobile-section' : 'tab';
-  const pill = (name, [cls, label], target, title, anchor = '') => `<button type="button" class="link-pill link-${cls}" data-act="${go === 'tab' ? 'jump' : go}" data-value="${go === 'tab' ? `${target}|${anchor}` : target}" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
+  const pill = (name, [cls, label], target, title, anchor = '') => `<button type="button" class="link-pill link-${cls}" data-act="${go === 'tab' ? 'status-open' : go}" data-value="${go === 'tab' ? anchor : target}"${go === 'tab' && statusPanel === anchor ? ' aria-current="true"' : ''} title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name" dir="auto">${esc(name)}</span><b>${esc(label)}</b></button>`;
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
@@ -1666,7 +1689,7 @@ function render() {
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
   const content = quick ? quickOwnerControl()
-    : `<div class="section-head"><div><h2>${esc(tabs[tab])}</h2></div>${connectionStrip()}${(tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${views[tab]()}`;
+    : `<div class="section-head"><div><h2>${esc(statusPanel && !mobile && isOwner() ? 'حالة الربط' : tabs[tab])}</h2></div>${connectionStrip()}${!(statusPanel && !mobile && isOwner()) && (tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${statusPanel && !mobile && isOwner() ? statusCenterView() : views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
@@ -2282,6 +2305,19 @@ function writeHotspotRules(filter, rules, onSuccess) {
 function handleAction(action, selected) {
   const id = Number(selected);
   switch (action) {
+    case 'status-open':
+      if (!isOwner()) return;
+      statusPanel = STATUS_ITEMS.some(([key]) => key === selected) ? selected : 'sec-router';
+      globalThis.scrollTo?.(0, 0);
+      break;
+    case 'status-close':
+      statusPanel = null;
+      break;
+    case 'status-goto':
+      statusPanel = null;
+      tab = Number(selected);
+      globalThis.scrollTo?.(0, 0);
+      break;
     case 'jump': {
       const [where, anchor] = String(selected).split('|');
       const next = Number(where);
@@ -2292,6 +2328,7 @@ function handleAction(action, selected) {
       break;
     }
     case 'tab':
+      statusPanel = null;
       if (id !== 9) { mfaSetup = null; recoveryCodes = []; }
       tab = id;
       if (phoneViewport()) globalThis.scrollTo?.(0, 0);
