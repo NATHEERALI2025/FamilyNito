@@ -2345,7 +2345,7 @@ async function api(path, fields, signal) {
 }
 
 // حقول تتغير كل بضع ثوانٍ دون أثر مرئي (أوقات الفحص والقراءة): لا تستدعي إعادة رسم الصفحة.
-const VOLATILE_KEYS = new Set(['clock', 'checkedAt', 'observedAt', 'inventoryCapturedAt', 'capturedAt', 'updatedAt', 'at']);
+const VOLATILE_KEYS = new Set(['clock', 'checkedAt', 'observedAt', 'inventoryCapturedAt', 'capturedAt', 'reportedAt', 'lastSeenAt', 'updatedAt', 'at']);
 function stableSerialize(value) {
   return JSON.stringify(value, (key, item) => (VOLATILE_KEYS.has(key) ? undefined : item));
 }
@@ -3355,6 +3355,9 @@ document.addEventListener('submit', (event) => {
   if (busy || sessionEnded) return;
   handleAction(actions[event.target.id], event.submitter?.value || '');
 });
+
+// منع تكبير/تصغير الصفحة بالخطأ من قرصة لوحة اللمس (تصل للمتصفح كعجلة مع Ctrl)؛ تكبير المتصفح يبقى من لوحة المفاتيح.
+document.addEventListener('wheel', (event) => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
 
 document.addEventListener('change', (event) => {
   const control = event.target;
