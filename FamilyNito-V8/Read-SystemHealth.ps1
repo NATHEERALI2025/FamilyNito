@@ -23,9 +23,13 @@ if ($route) {
     $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex
     $wireless = ($adapter.PhysicalMediaType -match '802\.11|Wireless') -or ($adapter.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11')
     $result.connection = @{ wired = (-not $wireless); name = [string]$adapter.Name }
-    # 4) توفير طاقة بطاقة الشبكة
-    $power = Get-NetAdapterPowerManagement -Name $adapter.Name
-    if ($power) { $result.adapterPowerSaving = ([string]$power.AllowComputerToTurnOffDevice -eq 'Enabled') }
+    # 4) توفير طاقة بطاقة الشبكة (قد تكون بطيئة؛ نحدّها بعشر ثوانٍ)
+    $job = Start-Job -ScriptBlock { param($name) Get-NetAdapterPowerManagement -Name $name } -ArgumentList $adapter.Name
+    if (Wait-Job $job -Timeout 10) {
+        $power = Receive-Job $job
+        if ($power) { $result.adapterPowerSaving = ([string]$power.AllowComputerToTurnOffDevice -eq 'Enabled') }
+    }
+    Remove-Job $job -Force
 }
 
 # 5) السكون عند التوصيل بالكهرباء (0 = لا يدخل السكون)
