@@ -353,13 +353,26 @@ class HuaweiB315:
         _, mode, entries, _ = self.filters()
         return self.wifi_snapshot(self.wifi_hosts(), mode, entries)
 
+    def control_note(self, mode, entries):
+        if mode == "1":
+            return "الراوتر على وضع «قائمة السماح». حوّله إلى «قائمة الحظر» أو أوقف الفلترة من صفحة الراوتر."
+        if mode == "0" and entries:
+            return f"قائمة الحظر في الراوتر متوقفة وفيها {len(entries)} سجلًا قديمًا. احذفها من صفحة الراوتر (Wi-Fi MAC Filter) ثم حدّث القائمة."
+        return ""
+
     def wifi_snapshot(self, devices, mode, entries):
+        self._note(f"filter-mode:{mode}:entries:{len(entries)}")
+        note = self.control_note(mode, entries)
         if mode == "2":
             for mac, (_, name) in entries.items():
                 devices.setdefault(mac, {"hostname": name, "addresses": []})
         for mac, device in devices.items():
             device["routerBlocked"] = mode == "2" and mac in entries
             device["canControl"] = mac != self.protected_mac and (mode == "2" or (mode == "0" and not entries))
+            if mac == self.protected_mac:
+                device["controlNote"] = "هذا الكمبيوتر يشغّل فاميلي نيتو فلا يُقطع عنه."
+            elif note:
+                device["controlNote"] = note
         return devices
 
     def set_paused(self, mac, pause):
