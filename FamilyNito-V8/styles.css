@@ -1075,3 +1075,37 @@ body.mobile-layout[data-mode] #nav button.mobile-sections-toggle b { color: var(
 /* شريط التمرير يحجز مكانه دائمًا حتى لا يتغير عرض الصفحة عند إعادة الرسم */
 html { scrollbar-gutter: stable; }
 body:not(.mobile-layout) article { min-height: 100vh; }
+
+/* أفراد العائلة: سجل صفوف */
+.fam-card { padding: 0; overflow: hidden; }
+.fam-head { display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; padding: 16px 18px; background: linear-gradient(180deg, #f3f8fa, #fff); border-bottom: 1px solid #e0e9ed; }
+.fam-avatar { width: 48px; height: 48px; border-radius: 50%; background: #087f80; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+.fam-id h3 { margin: 0 0 2px; font-size: 18px; }
+.fam-stats { display: flex; gap: 18px; margin: 0; }
+.fam-stats div { text-align: center; min-width: 64px; }
+.fam-stats dt { font-size: 11.5px; color: #607989; margin-bottom: 2px; }
+.fam-stats dd { margin: 0; font-weight: 700; font-size: 17px; color: #17394e; }
+.fam-actions { display: flex; gap: 8px; }
+.fam-card .m-quota { margin: 10px 18px 0; }
+.fam-table { width: 100%; }
+.fam-table th { font-size: 12.5px; color: #607989; font-weight: 600; background: #f7fafb; }
+.fam-table td, .fam-table th { padding: 10px 14px; vertical-align: middle; }
+.fam-dev { display: flex; align-items: center; gap: 10px; }
+.fam-dev b { display: block; }
+.fam-art { width: 36px; height: 36px; display: inline-grid; place-items: center; }
+.fam-art svg { width: 34px; height: 34px; }
+.fam-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #b8c8d1; margin-inline-end: 6px; }
+.fam-dot.on { background: #16a37a; } .fam-dot.off { background: #c0392b; }
+.fam-table select { min-width: 130px; padding: 7px; }
+.fam-content small { display: block; max-width: 280px; line-height: 1.4; }
+.fam-more { padding: 8px 18px 14px; }
+.fam-more summary { cursor: pointer; color: #607989; font-size: 13.5px; }
+.fam-card .empty-note { padding: 14px 18px; }
+@media (max-width: 900px) { .fam-head { grid-template-columns: auto 1fr; } .fam-stats { grid-column: 1 / -1; justify-content: space-between; } .fam-actions { grid-column: 1 / -1; } .fam-actions button { flex: 1; } }
+.fam-card .m-quota { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; margin: 10px 18px 0; }
+.fam-card .m-quota > small { font-size: 14px; color: #17394e; }
+.fam-card .m-quota .tools { margin: 0; flex: 1; justify-content: flex-end; align-items: center; }
+.fam-card .m-quota-pick { display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
+.fam-card .m-quota select { min-width: 150px; padding: 7px 10px; }
+.fam-card .m-quota .tools button { padding: 8px 12px; }
+.fam-card .m-quota-bar { flex-basis: 100%; }

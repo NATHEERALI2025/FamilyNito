@@ -560,18 +560,47 @@ function dashboardView() {
     + card(`<div class="controlSplit">${peopleNavigation('dash',dashScope,'memberRail')}${deviceGrid(scope(dashScope))}</div>`);
 }
 
+// قسم «أفراد العائلة»: سجل منظّم — صف لكل فرد (ملخصه وأزراره) وتحته جدول بأجهزته.
+function familyDeviceRow(d) {
+  const result = checkDeviceState(d);
+  const disabled = (d.protected || d.verified === false) ? ' disabled' : '';
+  const presence = presenceOf(d.mac);
+  const presenceLabel = { connected: '<span class="fam-dot on"></span>متصل', offline: '<span class="fam-dot off"></span>غير متصل', unknown: '<span class="fam-dot"></span>غير معروف' }[presence];
+  const stateClass = result.confirmed ? ['on', 'warn', 'off', 'warn'][d.state] : 'warn';
+  const policy = isChild() ? esc(result.name) : `<select data-select-device="${esc(d.id)}" aria-label="سياسة ${esc(d.n)}"${disabled}>${result.confirmed ? '' : option('', 'اختر الإجراء', '')}${states.map((name, i) => fullAccess() || i === 0 || i === 2 ? option(i, name, result.confirmed ? d.state : '') : '').join('')}</select>`;
+  const content = d.protected ? '<small>جهاز إدارة مستثنى</small>' : contentStatus(d).replace(/<p class="([^"]*)">/, '<small class="$1">').replace('</p>', '</small>');
+  return `<tr><td class="fam-dev"><span class="fam-art">${deviceArtSvg(deviceLook(d.type, inventoryModel(d.mac), d.n), inventoryModel(d.mac))}</span><div><b>${esc(d.n)}</b><small>${esc(inventoryModel(d.mac) || d.type)}</small></div></td><td>${presenceLabel}</td><td><span class="${stateClass}">${esc(result.name)}</span></td><td>${policy}</td><td class="fam-content">${content}</td></tr>`;
+}
+
 function familyView() {
-  return people().map((p) => {
+  if (!people().length) return card(empty('لا أفراد مسجلون. أضفهم من «إدارة الأجهزة والأبناء» ← «إضافة ابن / فرد».'));
+  const rows = people().map((p) => {
     const assigned = scope('p' + p.id);
+    const online = assigned.filter((d) => presenceOf(d.mac) === 'connected').length;
+    const blocked = assigned.filter((d) => d.state === 2).length;
+    const usage = state.usage?.[p.id] || { minutes: 0, quota: 0, extra: 0 };
+    const limit = usage.quota + usage.extra;
+    const usageText = usage.quota ? `${hoursText(usage.minutes)} من ${hoursText(limit)}` : hoursText(usage.minutes);
+    const role = p.adult ? (p.consentedAt ? 'بالغ • وافق على القيود' : 'بالغ • بانتظار موافقته') : 'ابن';
     const alternatives = people().filter((candidate) => candidate.id !== p.id);
-    const transfer = assigned.length ? `<label>نقل الأجهزة عند حذف ${esc(p.n)} <select id="delete-person-${esc(p.id)}">
-      ${option('', 'اختر الفرد الجديد', '')}${alternatives.map((candidate) => option(candidate.id,candidate.n)).join('')}</select></label>` : '';
-    const remove = isOwner() ? `<div class="tools">${transfer}${btn('حذف الفرد','person-remove',p.id,'danger')}</div>` : '';
-    const adultNote = p.adult
-      ? `<p class="warn">بالغ${p.consentedAt ? ' • وافق على القيود' : ' • لا تُطبَّق عليه القيود حتى يوافق من جهازه'}${isOwner() ? ` ${btn('تحويله إلى ابن', 'person-child', p.id)}` : ''}</p>`
-      : isOwner() ? `<p><small>ابن • تُطبَّق عليه القيود مباشرة ${btn('تحويله إلى بالغ', 'person-adult', p.id)}</small></p>` : '';
-    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${adultNote}${quotaControls(p.id)}${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
-  }).join('') || card(empty('لا أفراد مسجلون.'));
+    const transfer = assigned.length ? `<label>نقل الأجهزة عند الحذف <select id="delete-person-${esc(p.id)}">${option('', 'اختر الفرد الجديد', '')}${alternatives.map((candidate) => option(candidate.id, candidate.n)).join('')}</select></label>` : '';
+    const manage = isOwner() ? `<details class="fam-more"><summary>خيارات الفرد</summary><div class="tools">${p.adult ? btn('تحويله إلى ابن', 'person-child', p.id) : btn('تحويله إلى بالغ', 'person-adult', p.id)}${transfer}${btn('حذف الفرد', 'person-remove', p.id, 'danger')}</div>${p.adult && !p.consentedAt ? '<p class="warn">البالغ لا تُطبَّق عليه القيود حتى يوافق من جهازه؛ إن كان ابنًا فحوّله.</p>' : ''}</details>` : '';
+    const table = assigned.length
+      ? `<div class="scroll"><table class="fam-table"><thead><tr><th>الجهاز</th><th>الاتصال</th><th>الحالة</th><th>الإجراء</th><th>حجب المواقع</th></tr></thead><tbody>${assigned.map(familyDeviceRow).join('')}</tbody></table></div>`
+      : '<p class="empty-note">لا أجهزة مسندة لهذا الفرد بعد — أضفها من «إدارة الأجهزة والأبناء».</p>';
+    return `<section class="card fam-card">
+      <header class="fam-head">
+        <span class="fam-avatar" aria-hidden="true">${esc(String(p.n).trim().slice(0, 1) || '؟')}</span>
+        <div class="fam-id"><h3>${esc(p.n)}</h3><small>${esc(p.sex)} • ${esc(role)}</small></div>
+        <dl class="fam-stats"><div><dt>الأجهزة</dt><dd>${assigned.length}</dd></div><div><dt>متصل الآن</dt><dd>${online}</dd></div><div><dt>مقطوع</dt><dd>${blocked}</dd></div><div><dt>استخدام اليوم</dt><dd>${esc(usageText)}</dd></div></dl>
+        ${isOwner() ? `<div class="fam-actions">${btn('تشغيل الكل', 'allow', 'p' + p.id, 'primary')}${btn('إيقاف الكل', 'pause', 'p' + p.id, 'danger')}</div>` : ''}
+      </header>
+      ${quotaControls(p.id)}
+      ${table}
+      ${manage}
+    </section>`;
+  });
+  return rows.join('');
 }
 
 function inventoryViewFromHash() {
