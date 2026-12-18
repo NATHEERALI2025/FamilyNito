@@ -1131,6 +1131,128 @@ function routerInspectionView(inspection, tools, canVerify, canConnect) {
 }
 
 // بطاقة واحدة واضحة للدخول: تفحص الراوتر تلقائيًا ثم تطلب اسم المستخدم وكلمة المرور مرة واحدة فقط.
+// معالج ربط الراوتر من داخل فاميلي نيتو: ١) النوع والعنوان ٢) اسم المستخدم وكلمة السر ٣) اعتماد الربط.
+// كلمة السر تبقى في الذاكرة فقط بين الخطوتين ٢ و٣، وتُمسح بعد الربط أو الرجوع أو الفشل.
+let routerWizard = { step: 1, model: '', address: '', username: 'admin', password: '', checked: null, detected: '' };
+function routerWizardModels(link) {
+  return (link.catalog || []).filter((entry) => entry.status === 'connector' && routerLoginModels.has(entry.id))
+    .map((entry) => ({ model: routerLoginModels.get(entry.id), name: entry.name, address: entry.defaultAddress || '' }));
+}
+function routerWizardSteps(current) {
+  const names = ['نوع الراوتر والعنوان', 'اسم المستخدم وكلمة السر', 'اعتماد الربط'];
+  return `<ol class="rw-steps">${names.map((name, i) => `<li class="${i + 1 < current ? 'done' : i + 1 === current ? 'now' : ''}"><b>${i + 1 < current ? '✓' : i + 1}</b><span>${esc(name)}</span></li>`).join('')}</ol>`;
+}
+function routerSetupWizard(link) {
+  if (!isOwner()) return '';
+  if (!link.canInspect || !(link.canConnectRouter || link.canVerifyRouter)) {
+    return card('<h3>🔌 ربط الراوتر</h3><p>افتح فاميلي نيتو من كمبيوتر البيت المتصل بالراوتر لربطه.</p>');
+  }
+  const models = routerWizardModels(link);
+  if (link.ready && link.router?.host && routerWizard.step !== 'again') {
+    const inventory = state.deviceInventory;
+    const count = inventory?.current ? inventory.devices.filter((device) => device.presence === 'connected').length : (state.discovered || []).length;
+    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(4)}<p class="on" role="status"><b>✓ الراوتر مربوط:</b> <bdi>${esc(link.router.model || link.name || '')}</bdi> على <bdi>${esc(link.router.host)}</bdi> — الأجهزة (${esc(count)}).</p>
+      <p>بيانات الدخول محفوظة مشفّرة على هذا الكمبيوتر، ويدخل البرنامج للراوتر تلقائيًا عند كل تشغيل.</p>
+      <div class="tools">${btn('عرض الأجهزة', 'show-detected-devices', '', 'primary')}${btn('ربط راوتر آخر', 'rw-restart')}</div>`);
+  }
+  const step = routerWizard.step === 'again' ? 1 : routerWizard.step;
+  const chosen = models.find((m) => m.model === routerWizard.model);
+  if (step === 1) {
+    if (!routerWizard.address && privateRouterAddress(routerInspection?.address)) routerWizard.address = routerInspection.address;
+    if (!routerWizard.model && routerInspection?.reachable && routerLoginModels.has(routerInspection.identity?.id)) {
+      routerWizard.model = routerLoginModels.get(routerInspection.identity.id);
+      routerWizard.detected = `✓ تعرّف البرنامج على الراوتر: ${routerInspection.identity.name}. اضغط «التالي».`;
+    }
+    const list = `<option value="">— اختر نوع الراوتر —</option>${models.map((m) => option(m.model, m.name, routerWizard.model)).join('')}`;
+    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
+      ${routerWizard.detected ? `<p class="on" role="status">${esc(routerWizard.detected)}</p>` : ''}
+      <form id="router-wizard-1" autocomplete="off">
+      <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
+      <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
+      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}</div></form>
+      <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
+  }
+  if (step === 2) {
+    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(2)}
+      <p>الراوتر: <bdi>${esc(chosen?.name || routerWizard.model)}</bdi> على <bdi>${esc(routerWizard.address)}</bdi></p>
+      <form id="router-wizard-2" autocomplete="off">
+      <label>اسم المستخدم <input id="rw-user" dir="ltr" required maxlength="64" autocapitalize="none" spellcheck="false" value="${esc(routerWizard.username || 'admin')}"></label>
+      <label>كلمة السر (كلمة مرور صفحة إدارة الراوتر) <input id="rw-pass" type="password" dir="ltr" required maxlength="256" autocomplete="off"></label>
+      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('→ رجوع', 'rw-back')}</div></form>`);
+  }
+  const checked = routerWizard.checked;
+  return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(3)}
+    <ul class="capabilities"><li><span>الراوتر</span><small><bdi>${esc(chosen?.name || routerWizard.model)}</bdi></small></li>
+    <li><span>العنوان</span><small><bdi>${esc(routerWizard.address)}</bdi></small></li>
+    <li><span>اسم المستخدم</span><small><bdi>${esc(routerWizard.username)}</bdi></small></li>
+    <li><span>فحص الدخول</span><small>${checked ? `✓ نجح — قرأ البرنامج ${esc(checked.deviceCount ?? 0)} جهاز` : 'يُفحص عند الاعتماد'}</small></li></ul>
+    <p>عند الاعتماد يحفظ البرنامج بيانات الدخول مشفّرة ويبدأ قراءة الأجهزة والتحكم بها.</p>
+    <div class="tools">${btn('✓ اعتماد الربط', 'rw-connect', '', 'primary')}${btn('→ رجوع', 'rw-back')}</div>`);
+}
+
+function routerWizardNext1() {
+  const model = value('rw-model');
+  const address = value('rw-address').trim();
+  if (!model) return setNotice('اختر نوع الراوتر أولًا.');
+  if (!privateRouterAddress(address)) return setNotice('اكتب عنوان الراوتر مثل 192.168.3.1.');
+  routerWizard = { ...routerWizard, model, address, detected: '' };
+  routerInput.method = 'manual';
+  routerInput.address = address;
+  routerInput.model = model;
+  return perform('network.inspect', { address, model }, (result) => {
+    routerInspection = result.inspection;
+    const inspection = result.inspection || {};
+    if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
+    if (inspection.detection === 'conflict') {
+      return setTimeout(() => setNotice(`الراوتر على هذا العنوان يعرّف نفسه كـ ${inspection.identity?.model || 'موديل آخر'}. اختر النوع الصحيح.`));
+    }
+    routerWizard.step = 2;
+  });
+}
+
+function routerWizardDetect() {
+  routerInput.method = 'auto';
+  autoRouterAttempted = true;
+  return perform('network.inspect', { address: '', model: '' }, (result) => {
+    routerInspection = result.inspection;
+    const inspection = result.inspection || {};
+    const model = routerLoginModels.get(inspection.identity?.id);
+    if (privateRouterAddress(inspection.address)) routerWizard.address = inspection.address;
+    if (model && inspection.reachable) {
+      routerWizard.model = model;
+      routerWizard.detected = `✓ وجد البرنامج الراوتر: ${inspection.identity.name} على ${inspection.address}. اضغط «التالي».`;
+    } else {
+      routerWizard.detected = inspection.address ? `وجد البرنامج راوترًا على ${inspection.address} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.` : '';
+      if (!inspection.address) setTimeout(() => setNotice('لم يُعثر على الراوتر تلقائيًا. اكتب النوع والعنوان بنفسك.'));
+    }
+  });
+}
+
+function routerWizardNext2() {
+  const username = value('rw-user').trim();
+  const input = $('rw-pass');
+  const password = input?.value ?? '';
+  if (input) input.value = '';
+  if (!username || username.length > 64 || !password || password.length > 256) return setNotice('اكتب اسم المستخدم وكلمة السر.');
+  routerWizard = { ...routerWizard, username, password, checked: null };
+  const target = { address: routerWizard.address, model: routerWizard.model };
+  if (!state.network?.canVerifyRouter) { routerWizard.step = 3; return render(); }
+  return perform('network.verifyRouter', { ...target, username, password }, (result) => {
+    routerWizard.checked = result.verification;
+    routerWizard.step = 3;
+  }).then(() => { if (routerWizard.step !== 3) routerWizard.password = ''; });
+}
+
+function routerWizardConnect() {
+  const { address, model, username, password } = routerWizard;
+  if (!password) { routerWizard.step = 2; return render(); }
+  routerWizard.password = '';
+  return perform('network.connectRouter', { address, model, username, password }, (result) => {
+    routerVerification = result.verification;
+    routerWizard = { step: 1, model, address, username, password: '', checked: null, detected: '' };
+  }).then(() => { if (!state.network?.ready) { routerWizard.step = 2; render(); } });
+}
+
 function routerLoginCard(link) {
   if (!isOwner() || !link.canInspect) return '';
   const canLogin = link.canConnectRouter || link.canVerifyRouter;
@@ -1291,7 +1413,7 @@ function networkBody() {
     ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
   const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
   const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
-  return routerLoginCard(link) + routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
+  return routerSetupWizard(link) + (isOwner() && link.canInspect ? `<details class="rw-advanced"><summary>خيارات متقدمة: الفحص اليدوي ودليل الموديلات</summary>${routerLoginCard(link)}${routerDetectionView(link)}</details>` : routerDetectionView(link)) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
 }
 
 let wifiInfo = null;
@@ -1662,10 +1784,10 @@ function routerStatusView() {
   const link = state.network || {};
   const model = link.router?.model || link.name || 'الراوتر';
   const status = link.ready ? 'متصل ويعمل.' : link.configured ? 'غير متصل الآن — يحاول FamilyNito إعادة الاتصال تلقائيًا كل 10 ثوانٍ.' : 'لم يُربط بعد.';
-  return card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
+  return (link.ready ? '' : routerSetupWizard(link)) + card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
     ${link.status ? `<p><small>${esc(link.status)}</small></p>` : ''}
     <div class="tools">${btn('إعادة الاتصال الآن', 'network-refresh', '', 'primary')}${btn('صفحة الربط الكاملة', 'status-goto', '7')}</div>`)
-    + (link.ready ? '' : routerLoginCard(link)) + wifiSettingsView();
+    + (link.ready ? routerSetupWizard(link) : '') + wifiSettingsView();
 }
 function statusCenterView() {
   const views = { 'sec-router': routerStatusView, 'fing-setup': () => card(forceOpen(fingSetupView()) || '<p>إعداد Fing متاح من كمبيوتر البيت.</p>'),
@@ -2384,6 +2506,17 @@ function handleAction(action, selected) {
     case 'status-close':
       statusPanel = null;
       break;
+    case 'rw-detect': return routerWizardDetect();
+    case 'rw-next1': return routerWizardNext1();
+    case 'rw-next2': return routerWizardNext2();
+    case 'rw-connect': return routerWizardConnect();
+    case 'rw-back':
+      routerWizard.password = '';
+      routerWizard.step = routerWizard.step === 3 ? 2 : 1;
+      break;
+    case 'rw-restart':
+      routerWizard = { step: 'again', model: '', address: '', username: 'admin', password: '', checked: null, detected: '' };
+      break;
     case 'router-login-start':
       if (!isOwner()) return;
       routerInput.method = 'auto';
@@ -2709,6 +2842,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('submit', (event) => {
   const actions = { 'router-inspect-form': 'network-inspect', 'router-verify-form': 'network-verify',
+    'router-wizard-1': 'rw-next1', 'router-wizard-2': 'rw-next2',
     'fing-setup-form': 'fing-save', 'fingerbank-setup-form': 'fingerbank-save', 'wifi-settings-form': 'wifi-save', 'router-device-review-form': 'router-device-review-save',
     'hotspot-rule-form': 'hotspot-rule-save' };
   if (!Object.hasOwn(actions, event.target.id)) return;
