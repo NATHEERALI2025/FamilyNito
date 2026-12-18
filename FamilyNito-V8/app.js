@@ -1793,8 +1793,48 @@ function wifiAlertsView() {
     ? `<div class="scroll"><table><tr><th>وقت التنبيه</th><th>الجهاز</th><th>الحالة</th></tr>${entries}</table></div>${btn('حذف تنبيهات الواي فاي','wifi-alerts-clear','','danger')}` : '<p>لا توجد تنبيهات محفوظة.</p>'}`);
 }
 
+// التحديث التلقائي: شريط أعلى الصفحة عند توفر إصدار أحدث، وبطاقة في الإعدادات لفحص التحديثات وتثبيتها.
+let updateWatch = null;
+function updateBanner() {
+  const u = state.update;
+  if (!isOwner() || !u) return '';
+  if (['downloading', 'verifying', 'installing'].includes(u.status)) {
+    return `<div class="update-banner busy" role="status"><b>⏳ ${esc(u.message || 'جارٍ التحديث…')}</b><small>لا تغلق البرنامج. سيُعاد تشغيله تلقائيًا وتُحدَّث هذه الصفحة.</small></div>`;
+  }
+  if (!u.available) return '';
+  return `<div class="update-banner" role="status"><b>🆕 يتوفر إصدار جديد ${esc(u.latest)}</b> (لديك ${esc(u.current)})
+    <div class="tools">${u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : '<small>التحديث يُثبَّت من كمبيوتر البيت.</small>'}${btn('ما الجديد', 'status-open', 'sec-update')}</div></div>`;
+}
+function updateCard() {
+  const u = state.update;
+  if (!isOwner() || !u) return '';
+  const checked = u.checkedAt ? `آخر فحص ${timeLabel(u.checkedAt)}` : 'لم يُفحص بعد';
+  const status = u.error ? `<p class="warn">تعذر آخر فحص: ${esc(u.error)}</p>`
+    : u.status === 'failed' ? `<p class="warn">${esc(u.message)}</p>`
+    : ['downloading', 'verifying', 'installing'].includes(u.status) ? `<p>⏳ ${esc(u.message)}</p>`
+    : u.available ? `<p class="on">يتوفر الإصدار ${esc(u.latest)}${u.publishedAt ? ` (نُشر ${esc(u.publishedAt.slice(0, 10))})` : ''}.</p>` : `<p class="on">لديك أحدث إصدار (${esc(u.current)}).</p>`;
+  const notes = u.available && u.notes ? `<details open><summary>ما الجديد في ${esc(u.latest)}</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : '';
+  return card(`<h3>تحديث البرنامج</h3><p>الإصدار الحالي <b>${esc(u.current)}</b> • ${esc(checked)}</p>${status}${notes}
+    <p><small>يفحص البرنامج التحديثات تلقائيًا كل يوم من موقع FamilyNito على GitHub، ولا يُثبَّت أي تحديث إلا بعد التحقق من بصمته وتوقيعه وبضغطة منك. إعداداتك وأفراد عائلتك لا يتأثرون.</small></p>
+    <div class="tools">${btn('فحص التحديثات الآن', 'update-check')}${u.available && u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : ''}</div>`);
+}
+function watchUpdateInstall() {
+  if (updateWatch) return;
+  const startedVersion = state.update?.current;
+  const startedAt = Date.now();
+  updateWatch = setInterval(async () => {
+    try {
+      const result = await api('/api/state').catch(() => null);
+      const version = result?.state?.update?.current;
+      if (version && startedVersion && version !== startedVersion) { clearInterval(updateWatch); updateWatch = null; location.reload(); return; }
+      if (result && result.state?.update?.status === 'failed') { clearInterval(updateWatch); updateWatch = null; updateState(result.state); render(); }
+    } catch { /* الخادم يُعاد تشغيله */ }
+    if (Date.now() - startedAt > 6 * 60 * 1000) { clearInterval(updateWatch); updateWatch = null; }
+  }, 4000);
+}
+
 function privacyView() {
-  return `${protectionCard()}${wizardCard(true)}${privacyBody()}`;
+  return `${updateCard()}${protectionCard()}${wizardCard(true)}${privacyBody()}`;
 }
 
 // حماية الشبكة: موافقة المالك على الأجهزة الجديدة وبوابة التعريف.
@@ -2176,7 +2216,7 @@ function render() {
   }
   const consent = state.eligibleConsent ? card(`<p>يمكنك الموافقة من هذا الحساب على تطبيق سياسات الإنترنت على أجهزتك المسندة إليك.</p>${btn('أوافق على سياسات أجهزتي','person-consent',actor().personId)}`) : '';
   const content = quick ? quickOwnerControl()
-    : `<div class="section-head"><div><h2>${esc(statusPanel && !mobile && isOwner() ? 'حالة الربط' : tabs[tab])}</h2></div>${connectionStrip()}${!(statusPanel && !mobile && isOwner()) && (tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${statusPanel && !mobile && isOwner() ? statusCenterView() : views[tab]()}`;
+    : `${updateBanner()}<div class="section-head"><div><h2>${esc(statusPanel && !mobile && isOwner() ? 'حالة الربط' : tabs[tab])}</h2></div>${connectionStrip()}${!(statusPanel && !mobile && isOwner()) && (tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${statusPanel && !mobile && isOwner() ? statusCenterView() : views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
@@ -2348,6 +2388,8 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'system.update.check') return result?.update?.available ? `يتوفر الإصدار ${result.update.latest}. اضغط «تحديث الآن» لتثبيته.` : 'لديك أحدث إصدار.';
+  if (action === 'system.update.apply') return result?.update?.message || 'جارٍ تثبيت التحديث…';
   if (action === 'network.knowledge.update') return `قاعدة الراوترات محدّثة (الإصدار ${result?.knowledge?.version || 0}).`;
   if (action === 'network.fingerbank.save') return 'حُفظ مفتاح Fingerbank. اضغط «فحص أنواع الأجهزة» لاستخدامه.';
   if (action === 'network.fingerbank.remove') return 'أُزيل مفتاح Fingerbank.';
@@ -2851,6 +2893,7 @@ function handleAction(action, selected) {
       break;
     case 'status-open':
       if (!isOwner()) return;
+      if (selected === 'sec-update') { statusPanel = null; tab = 9; globalThis.scrollTo?.(0, 0); break; }
       statusPanel = STATUS_ITEMS.some(([key]) => key === selected) ? selected : 'sec-router';
       globalThis.scrollTo?.(0, 0);
       break;
@@ -3049,6 +3092,13 @@ function handleAction(action, selected) {
     case 'mobile-pane': mobilePane = selected; break;
     case 'clear-filters': Object.keys(filters).forEach((key) => { filters[key] = ''; }); break;
     case 'person-add': return perform('person.add', { n: value('pn').trim(), sex: value('ps'), adult: $('adult').checked }, () => { manageView = 'list'; });
+    case 'update-check': return perform('system.update.check');
+    case 'update-apply': {
+      const u = state.update;
+      if (!u?.available) return setNotice('لا يوجد تحديث متاح الآن.');
+      if (!confirm(`تثبيت الإصدار ${u.latest} الآن؟\nسيُعاد تشغيل البرنامج خلال دقيقة تقريبًا، وتبقى إعداداتك كما هي.`)) return;
+      return perform('system.update.apply', {}, () => watchUpdateInstall());
+    }
     case 'person-child': return perform('person.setAdult', { id, adult: false });
     case 'person-adult': return perform('person.setAdult', { id, adult: true });
     case 'person-remove': {

@@ -61,7 +61,12 @@ export async function handle(req: Request): Promise<Response> {
   if (image && IMAGE_TYPES.has(String(image.type)) && typeof image.data === "string" && image.data.length < 2_100_000) {
     content.push({ type: "image", source: { type: "base64", media_type: image.type, data: image.data } });
   }
-  content.push({ type: "text", text: `سؤال المستخدم:\n${question}\n\nتقرير الفحص من البرنامج (قد يكون فارغًا):\n${text(body.report, 6000) || "لا يوجد"}\n\nالصفحة المفتوحة: ${text(body.page, 60) || "غير معروفة"}` });
+  const version = text(body.version, 20) || "غير معروف";
+  const latest = text(body.latestVersion, 20);
+  const updateLine = latest && latest !== version
+    ? `إصدار البرنامج عند المستخدم ${version} ويتوفر إصدار أحدث ${latest}. إذا كانت المشكلة مما يُصلحه التحديث (أو لست متأكدًا) فاقترح إجراء update-apply «تحديث البرنامج الآن» أولًا.`
+    : `إصدار البرنامج عند المستخدم ${version} وهو الأحدث.`;
+  content.push({ type: "text", text: `سؤال المستخدم:\n${question}\n\nتقرير الفحص من البرنامج (قد يكون فارغًا):\n${text(body.report, 6000) || "لا يوجد"}\n\nالصفحة المفتوحة: ${text(body.page, 60) || "غير معروفة"}\n\n${updateLine}` });
 
   const system = `أنت «المساعد الذكي» داخل برنامج ${app} للمستخدمين العرب غير المتخصصين.
 اكتب بالعربية الفصحى البسيطة، بخطوات مرقّمة قصيرة، وابدأ بأرجح سبب. لا تطلب كلمات مرور ولا تكررها إن ظهرت.

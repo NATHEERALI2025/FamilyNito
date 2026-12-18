@@ -1,9 +1,10 @@
-﻿# بناء وتثبيت فاميلي نيتو 8.0.35 (الهجين)
+﻿# بناء وتثبيت فاميلي نيتو (الهجين) — رقم الإصدار يُقرأ من package.json
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $PSScriptRoot          # ...\source
 $app = $PSScriptRoot                              # ...\source\FamilyNito-V8
 $release = Join-Path (Split-Path -Parent $src) 'release'
 $log = Join-Path $app 'build-log.txt'
+$version = (Get-Content -Raw -LiteralPath (Join-Path $app 'package.json') | ConvertFrom-Json).version
 Start-Transcript -LiteralPath $log -Force | Out-Null
 try {
     Write-Host '1) تجهيز أدوات الراوتر...'
@@ -18,10 +19,42 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip' -OutFile $node
     }
     Write-Host '3) بناء ملف التثبيت...'
-    $output = Join-Path $release 'FamilyNito-V8-Setup-8.0.35.exe'
+    $output = Join-Path $release "FamilyNito-V8-Setup-$version.exe"
     & (Join-Path $app 'Build-Installer.ps1') -RuntimeArchive $node -Output $output
     if (!(Test-Path -LiteralPath $output)) { throw 'لم يُنشأ ملف التثبيت.' }
     Write-Host "BUILD OK: $output"
+    Write-Host '3ب) توقيع ملف التحديث التلقائي وكتابة latest.json...'
+    try {
+        $nodeDir = $null
+        if (Get-Command node -ErrorAction SilentlyContinue) { $nodeDir = Split-Path -Parent (Get-Command node).Source }
+        else {
+            $installedNode = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\FamilyNito') -Directory -Filter 'V8-*' -ErrorAction SilentlyContinue |
+                ForEach-Object { Join-Path $_.FullName 'node.exe' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+            if ($installedNode) { $nodeDir = Split-Path -Parent $installedNode }
+        }
+        if (-not $nodeDir) { throw 'node.exe غير موجود لتوقيع التحديث.' }
+        $env:Path = "$nodeDir;$env:Path"
+        $bundle = Join-Path $release "FamilyNito-V8-$version.fnupdate"
+        if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Force }
+        & (Join-Path $app 'Publish-Signed-Update.ps1') -Installer $output -Output $bundle | Out-Null
+        if (!(Test-Path -LiteralPath $bundle)) { throw 'لم يُنشأ ملف التحديث الموقّع.' }
+        $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLower()
+        $size = (Get-Item -LiteralPath $bundle).Length
+        $notesFile = Join-Path $release "README-$version.md"
+        $notes = if (Test-Path -LiteralPath $notesFile) { (Get-Content -Raw -LiteralPath $notesFile) } else { "الإصدار $version" }
+        $manifest = [ordered]@{
+            version = $version
+            file = "https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/FamilyNito-V8-$version.fnupdate"
+            sha256 = $hash
+            size = $size
+            notes = $notes
+            publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        }
+        [IO.File]::WriteAllText((Join-Path $release 'latest.json'), ($manifest | ConvertTo-Json -Depth 3), [Text.UTF8Encoding]::new($false))
+        Write-Host "UPDATE SIGNED: $bundle"
+    } catch {
+        Write-Host "UPDATE SIGN SKIPPED: $($_.Exception.Message)"
+    }
     Write-Host '4) إيقاف النسخة التجريبية...'
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
         $_.CommandLine -like '*server.cjs*' -and $_.CommandLine -notlike '*--managed*'

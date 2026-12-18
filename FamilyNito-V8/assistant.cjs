@@ -15,6 +15,7 @@ const SAFE_ACTIONS = new Map([
   ['dns-guide-open', 'فتح دليل الفلترة لأي راوتر'],
   ['hotspot-filter-refresh', 'تحديث حالة الفلترة'],
   ['health-open', 'فتح فحص التشغيل الدائم'],
+  ['update-apply', 'تحديث البرنامج الآن'],
 ]);
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_IMAGE = 1_500_000;
@@ -38,7 +39,7 @@ function scrub(text) {
   return text.split('\n').filter((line) => !/password|passwd|secret|token|api[-_ ]?key|كلمة (?:ال)?(?:مرور|سر)\s*[:=]/i.test(line)).join('\n');
 }
 
-function createAssistant({ db, config = readConfig(), fetchImpl = globalThis.fetch, version = '', timeoutMs = 45000 } = {}) {
+function createAssistant({ db, config = readConfig(), fetchImpl = globalThis.fetch, version = '', timeoutMs = 45000, latestVersion = null } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS assistant_install (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)');
   let install = db.prepare('SELECT install FROM assistant_install WHERE id = 1').get()?.install;
   if (!install) {
@@ -83,6 +84,7 @@ function createAssistant({ db, config = readConfig(), fetchImpl = globalThis.fet
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', ...(config.key ? { apikey: config.key, Authorization: `Bearer ${config.key}` } : {}) },
         body: JSON.stringify({ app: 'familynito', version, install, question, report, image,
+          latestVersion: typeof latestVersion === 'function' ? (latestVersion() || '') : '',
           page: cleanText(fields.page, 60), actions: [...SAFE_ACTIONS.keys()] }),
       });
     } catch {
