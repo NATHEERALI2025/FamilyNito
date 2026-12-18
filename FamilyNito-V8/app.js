@@ -1165,12 +1165,16 @@ function routerSetupWizard(link) {
     } else if (!routerWizard.detected && routerInspection?.address) {
       routerWizard.detected = routerDetectionMessage(routerInspection);
     }
+    if (!routerWizard.other && !routerWizard.model && routerInspection?.reachable) {
+      const id = routerInspection.identity?.id;
+      routerWizard.other = id && id !== 'unknown' ? routerInspection.identity.name : routerInspection.brand?.name || '';
+    }
     const list = `<option value="">— اختر نوع الراوتر —</option>${models.map((m) => option(m.model, m.name, routerWizard.model)).join('')}`;
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
       ${routerWizard.detected ? `<p class="${routerWizard.detected.startsWith('✓') ? 'on' : 'warn'}" role="status">${esc(routerWizard.detected)}</p>` : ''}
       <form id="router-wizard-1" autocomplete="off">
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
-      <label>راوترك غير موجود في القائمة؟ اكتب اسمه أو الموديل من الملصق <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
+      <label>اسم الراوتر (يُكتب تلقائيًا عند التعرّف، أو اكتبه من الملصق إذا لم يكن في القائمة) <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
       <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.reachable && !wizardModelFor(routerInspection) && (routerInspection.brand || (routerInspection.identity?.id && routerInspection.identity.id !== 'unknown')) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
       <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
@@ -1233,6 +1237,9 @@ function routerWizardTyped(address, other) {
     routerInspection = result.inspection;
     const inspection = result.inspection || {};
     const typed = inspection.typed || { name: other };
+    // إذا كان الاسم هو ما تعرّف عليه البرنامج بنفسه، نعتمد هوية الراوتر المكتشفة.
+    if ((!typed.identity || typed.identity.id === 'unknown') && inspection.identity?.id && inspection.identity.id !== 'unknown') typed.identity = inspection.identity;
+    if (!typed.brand && inspection.brand) typed.brand = inspection.brand;
     routerWizard.typed = typed;
     if (typed.notRouter) { routerWizard.step = 'unsupported'; return; }
     if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
@@ -1281,6 +1288,10 @@ function routerWizardDetect() {
     routerWizard.detected = routerDetectionMessage(inspection);
     const model = wizardModelFor(inspection);
     if (model && inspection.reachable) routerWizard.model = model;
+    // راوتر معروف بالاسم لكن بلا موصّل: يُكتب اسمه تلقائيًا في خانة الاسم ليكمل المالك بالضغط على «التالي».
+    const knownName = !model && inspection.reachable && inspection.identity?.id && inspection.identity.id !== 'unknown' ? inspection.identity.name
+      : !model && inspection.reachable && inspection.brand ? inspection.brand.name : '';
+    routerWizard.other = knownName || '';
     if (!inspection.address) setTimeout(() => setNotice('لم يُعثر على الراوتر تلقائيًا. اكتب النوع والعنوان بنفسك.'));
   });
 }

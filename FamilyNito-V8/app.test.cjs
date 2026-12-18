@@ -832,3 +832,27 @@ test('a router known to the catalog without a connector is named in the wizard i
   assert.match(page.run('networkView()'), /data-act="dns-guide-open"/);
   assert.equal(page.run("wizardModelFor({ identity: { id: 'huawei-b535-932a' } })"), 'B535-932a');
 });
+
+test('auto-detect fills the router name for a known model without a connector', async () => {
+  const { catalogEntries, identifyRouter } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    api = async (path, fields) => ({ state, inspection: { address: '192.168.8.1', reachable: true, detection: 'reported',
+      identity: ${JSON.stringify(identifyRouter('H168-383'))}, brand: { id: 'huawei', name: 'هواوي (Huawei)', support: 'connector' },
+      ...(fields.hint ? { typed: { name: fields.hint, identity: { id: 'unknown' }, brand: null } } : {}) } });
+  `);
+  await page.run("handleAction('rw-detect')");
+  assert.equal(page.run('routerWizard.other'), 'Brovi / ZOWEE H168-383');
+  assert.match(page.run('networkView()'), /id="rw-other"[^>]*value="Brovi \/ ZOWEE H168-383"/);
+  page.value('rw-model', '');
+  page.value('rw-other', 'Brovi / ZOWEE H168-383');
+  page.value('rw-address', '192.168.8.1');
+  await page.run("handleAction('rw-next1')");
+  assert.equal(page.run('routerWizard.step'), 'unsupported');
+  assert.match(page.run('networkView()'), /راوترك: <bdi>Brovi \/ ZOWEE H168-383<\/bdi> — الشركة: هواوي/);
+});
