@@ -1172,6 +1172,7 @@ function routerSetupWizard(link) {
     const list = `<option value="">— اختر نوع الراوتر —</option>${models.map((m) => option(m.model, m.name, routerWizard.model)).join('')}`;
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
       ${routerWizard.detected ? `<p class="${routerWizard.detected.startsWith('✓') ? 'on' : 'warn'}" role="status">${esc(routerWizard.detected)}</p>` : ''}
+      ${routerWizard.error ? `<p class="warn" role="alert"><b>تعذّر المتابعة:</b> ${esc(routerWizard.error)}</p>` : ''}
       <form id="router-wizard-1" autocomplete="off">
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
       <label>اسم الراوتر (يُكتب تلقائيًا عند التعرّف، أو اكتبه من الملصق إذا لم يكن في القائمة) <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
@@ -1237,8 +1238,13 @@ function routerDetectionMessage(inspection) {
   return `وجد البرنامج راوترًا على ${where} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.`;
 }
 
+function wizardFail(message) {
+  routerWizard.error = message;
+  setTimeout(() => { setNotice(message); render(); });
+}
+
 function routerWizardTyped(address, other) {
-  routerWizard = { ...routerWizard, model: '', address, other, detected: '', typed: null };
+  routerWizard = { ...routerWizard, model: '', address, other, detected: '', typed: null, error: '' };
   return perform('network.inspect', { address, model: '', hint: other }, (result) => {
     routerInspection = result.inspection;
     const inspection = result.inspection || {};
@@ -1248,7 +1254,7 @@ function routerWizardTyped(address, other) {
     if (!typed.brand && inspection.brand) typed.brand = inspection.brand;
     routerWizard.typed = typed;
     if (typed.notRouter) { routerWizard.step = 'unsupported'; return; }
-    if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
+    if (!inspection.reachable) return wizardFail('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.');
     const model = wizardModelFor({ identity: typed.identity }) || wizardModelFor(inspection)
       || ((typed.brand?.id === 'huawei' || /huawei|هواوي/i.test(other)) && inspection.reachable ? 'HUAWEI-LTE' : '');
     if (model) {
@@ -1257,7 +1263,7 @@ function routerWizardTyped(address, other) {
       return setTimeout(() => setNotice(`تعرّف البرنامج على راوترك: ${wizardModelName(model)}.`));
     }
     routerWizard.step = 'unsupported';
-  });
+  }).then(() => { if (routerWizard.step === 1 && !routerWizard.error && notice && /تعذر|لم |غير/.test(notice)) { routerWizard.error = notice; render(); } });
 }
 function wizardModelName(model) {
   return routerWizardModels(state.network || {}).find((m) => m.model === model)?.name || model;
@@ -1311,8 +1317,9 @@ function routerWizardNext1() {
   const model = value('rw-model');
   const address = value('rw-address').trim();
   const other = (value('rw-other') || '').trim().slice(0, 80);
-  if (!model && !other) return setNotice('اختر نوع الراوتر من القائمة، أو اكتب اسمه إذا لم تجده.');
-  if (!privateRouterAddress(address)) return setNotice('اكتب عنوان الراوتر مثل 192.168.3.1.');
+  routerWizard.error = '';
+  if (!model && !other) return wizardFail('اختر نوع الراوتر من القائمة، أو اكتب اسمه إذا لم تجده.');
+  if (!privateRouterAddress(address)) return wizardFail('اكتب عنوان الراوتر مثل 192.168.3.1.');
   if (!model) return routerWizardTyped(address, other);
   // موديل مكتوب بالضبط (مثل B315s-936) له موصّله الخاص: يُفضَّل على اختيار «العائلة».
   const typedExact = other ? [...routerLoginModels.values()].find((m) => m !== 'HUAWEI-LTE' && other.toLowerCase().includes(m.toLowerCase())) : '';
@@ -1324,12 +1331,12 @@ function routerWizardNext1() {
   return perform('network.inspect', { address, model: chosenModel }, (result) => {
     routerInspection = result.inspection;
     const inspection = result.inspection || {};
-    if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
+    if (!inspection.reachable) return wizardFail('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.');
     if (inspection.detection === 'conflict') {
-      return setTimeout(() => setNotice(`الراوتر على هذا العنوان يعرّف نفسه كـ ${inspection.identity?.model || 'موديل آخر'}. اختر النوع الصحيح.`));
+      return wizardFail(`الراوتر على هذا العنوان يعرّف نفسه كـ ${inspection.identity?.model || 'موديل آخر'}. اختر النوع الصحيح.`);
     }
     routerWizard.step = 2;
-  });
+  }).then(() => { if (routerWizard.step === 1 && !routerWizard.error && notice && /تعذر|لم |غير/.test(notice)) { routerWizard.error = notice; render(); } });
 }
 
 function routerWizardDetect() {
