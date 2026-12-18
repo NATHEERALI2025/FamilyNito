@@ -58,10 +58,10 @@ test('check reports a newer release once a day and keeps the result on disk', as
 });
 
 test('check failures are reported without breaking the last known state', async () => {
-  const checker = createUpdateChecker({ version: '8.0.35', url: 'https://u/latest.json', fetchImpl: async () => { throw new Error('offline'); } });
+  const checker = createUpdateChecker({ version: '8.0.35', url: 'https://u/latest.json', fetchImpl: async () => { throw new TypeError('fetch failed'); } });
   const result = await checker.check();
   assert.equal(result.available, false);
-  assert.equal(result.error, 'offline');
+  assert.match(result.error, /GitHub/);
 });
 
 test('apply downloads, verifies the pinned signature and sha256, then launches the installer', async () => {

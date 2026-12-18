@@ -109,7 +109,10 @@ function createUpdateChecker({ version, file, url = DEFAULT_URL, publicKey, fetc
         state = { ...state, ...describe(manifest), checkedAt: now(), error: '' };
         if (state.status === 'failed') state = { ...state, status: 'idle', message: '' };
       } catch (error) {
-        state = { ...state, checkedAt: now(), error: error?.name === 'TimeoutError' ? 'انتهت مهلة الاتصال بخادم التحديثات.' : (error?.message || 'تعذر التحقق من التحديثات.') };
+        const reason = error?.name === 'TimeoutError' ? 'انتهت مهلة الاتصال بخادم التحديثات.'
+          : /fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|network/i.test(error?.message || '') ? 'تعذر الوصول إلى موقع GitHub — تحقق من اتصال الكمبيوتر بالإنترنت، وسيُعاد الفحص تلقائيًا.'
+          : (error?.message || 'تعذر التحقق من التحديثات.');
+        state = { ...state, checkedAt: now(), error: reason };
       }
       persist();
       return info();
