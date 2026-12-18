@@ -560,7 +560,10 @@ function familyView() {
     const transfer = assigned.length ? `<label>نقل الأجهزة عند حذف ${esc(p.n)} <select id="delete-person-${esc(p.id)}">
       ${option('', 'اختر الفرد الجديد', '')}${alternatives.map((candidate) => option(candidate.id,candidate.n)).join('')}</select></label>` : '';
     const remove = isOwner() ? `<div class="tools">${transfer}${btn('حذف الفرد','person-remove',p.id,'danger')}</div>` : '';
-    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${quotaControls(p.id)}${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
+    const adultNote = p.adult
+      ? `<p class="warn">بالغ${p.consentedAt ? ' • وافق على القيود' : ' • لا تُطبَّق عليه القيود حتى يوافق من جهازه'}${isOwner() ? ` ${btn('تحويله إلى ابن', 'person-child', p.id)}` : ''}</p>`
+      : isOwner() ? `<p><small>ابن • تُطبَّق عليه القيود مباشرة ${btn('تحويله إلى بالغ', 'person-adult', p.id)}</small></p>` : '';
+    return `<div class="card person"><h3>👤 ${esc(p.n)}</h3><small>${esc(p.sex)} • ${assigned.length} أجهزة</small>${adultNote}${quotaControls(p.id)}${bulk('p' + p.id)}${deviceGrid(assigned)}${remove}</div>`;
   }).join('') || card(empty('لا أفراد مسجلون.'));
 }
 
@@ -878,11 +881,11 @@ function manageDevicesView() {
   let html = peopleNavigation('manage',manageScope);
   if (isOwner()) {
     html += `<div class="personTabs">${[['list','الأجهزة المسندة'],['add','إضافة جهاز'],['person','إضافة ابن / فرد']].map(([key,label]) => btn(label,'manage-view',key,manageView === key ? 'active' : '')).join('')}</div>`;
-    if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ</label>${btn('إضافة فرد','person-add','','primary')}`);
+    if (manageView === 'person') return html + card(`<h3>إضافة ابن أو فرد</h3><input id="pn" placeholder="الاسم" maxlength="80"><select id="ps" aria-label="الفئة">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="adult" type="checkbox"> بالغ <small>(البالغ لا تُطبَّق عليه القيود حتى يوافق بنفسه؛ اتركها فارغة للأبناء)</small></label>${btn('إضافة فرد','person-add','','primary')}`);
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
       const tools = `<div class="tools search-tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}${option('new', '➕ فرد جديد…', people().length ? '' : 'new')}</select><span id="new-person" class="${people().length ? 'hidden' : ''}"><input id="dpn" placeholder="اسم الفرد الجديد" maxlength="80"><select id="dps" aria-label="فئة الفرد الجديد">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="dpa" type="checkbox"> بالغ</label></span>${btn('إضافة','device-add','','primary')}${addDeviceError ? `<p class="warn">${esc(addDeviceError)}</p>` : people().length ? '' : '<p>لا يوجد أفراد بعد: اكتب اسم الفرد الجديد مع الجهاز وسيُضافان معًا.</p>'}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}${option('new', '➕ فرد جديد…', people().length ? '' : 'new')}</select><span id="new-person" class="${people().length ? 'hidden' : ''}"><input id="dpn" placeholder="اسم الفرد الجديد" maxlength="80"><select id="dps" aria-label="فئة الفرد الجديد">${options(['ذكر','أنثى','مشترك'])}</select><label><input id="dpa" type="checkbox"> بالغ <small>(اتركها فارغة للأبناء)</small></label></span>${btn('إضافة','device-add','','primary')}${addDeviceError ? `<p class="warn">${esc(addDeviceError)}</p>` : people().length ? '' : '<p>لا يوجد أفراد بعد: اكتب اسم الفرد الجديد مع الجهاز وسيُضافان معًا.</p>'}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
   return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
@@ -987,7 +990,8 @@ function rulesView() {
   const deviceChips = scope(filterScope).map((d) => btn(d.n,'scope','filter:d' + d.id,filterScope === 'd' + d.id ? 'active' : '')).join('');
   const target = `<section class="card rule-target"><div class="rule-step"><span>١</span><div><h3>لمن تطبّق القواعد؟</h3><small>اختر فردًا أو جهازًا محددًا. القاعدة على جهاز تتقدّم على قاعدة الفرد.</small></div></div>
     ${peopleNavigation('filter',filterScope)}${deviceChips ? `<div class="device-chips"><small>أو جهاز محدد:</small>${deviceChips}</div>` : ''}
-    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p></section>`;
+    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p>
+    <div class="tools">${btn('⬅ رجوع إلى لوحة التحكم', 'tab', 0)}${btn('قطع كلي بدل الجزئي', 'pause', filterScope, 'danger')}</div></section>`;
   const grouped = new Set(ruleGroups.flatMap((g) => g[2]));
   const others = cats.filter((c) => !grouped.has(c));
   const groups = [...ruleGroups, ...(others.length ? [['أخرى', '', others]] : [])].map(([title, hint, list]) => `<div class="rule-group"><h4>${esc(title)}${hint ? ` <small>${esc(hint)}</small>` : ''}</h4><ul class="rule-list">${list.map((c) => ruleRow(c, rules)).join('')}</ul></div>`).join('');
@@ -2226,6 +2230,7 @@ async function api(path, fields, signal) {
   if (!response.ok) {
     const error = new Error(result.error || 'تعذر إتمام العملية.');
     error.status = response.status;
+    error.code = result.code;
     throw error;
   }
   return result;
@@ -2367,6 +2372,33 @@ function actionMessage(action, fields, result) {
   return result.enforcement && !result.enforcement.connected ? 'حُفظ التغيير. تعذر تأكيد حالة الراوتر.' : 'حُفظ التغيير.';
 }
 
+// يعرض سبب الفشل بجانب الزر الذي ضُغط، لا في أعلى الصفحة فقط.
+function showInlineError(trigger, message, extraHtml = '') {
+  if (!trigger || typeof trigger.closest !== 'function' || !trigger.isConnected) return;
+  const host = trigger.closest('.tools, .rule-actions, .device, .card') || trigger.parentElement;
+  host?.querySelectorAll('.inline-error').forEach((node) => node.remove());
+  const note = document.createElement('div');
+  note.className = 'inline-error warn';
+  note.setAttribute('role', 'alert');
+  note.innerHTML = `<p>${esc(message)}</p>${extraHtml}`;
+  (trigger.closest('.tools, .rule-actions') || trigger).insertAdjacentElement('afterend', note);
+}
+
+// فرد بالغ لم يوافق بعد: نقترح تحويله إلى ابن حتى تُطبَّق القيود فورًا.
+function personIdForTarget(target) {
+  if (typeof target !== 'string') return null;
+  if (target.startsWith('p')) return target.slice(1);
+  if (target.startsWith('d')) return device(target.slice(1))?.p ?? null;
+  return null;
+}
+function consentFixFor(fields) {
+  if (!isOwner()) return '';
+  const id = personIdForTarget(fields.target ?? fields.t);
+  const members = id != null ? [person(id)].filter(Boolean) : people().filter((p) => p.adult && !p.consentedAt);
+  if (!members.length) return '';
+  return `<p><small>${members.length === 1 ? `«${esc(members[0].n)}» مسجّل كبالغ` : 'هؤلاء مسجّلون كبالغين'}، والبالغ لا تُطبَّق عليه القيود حتى يوافق من جهازه. إن كان ابنًا فحوّله الآن:</small></p>${members.map((m) => btn(`اعتبر ${esc(m.n)} ابنًا وطبّق القيود`, 'person-child', m.id, 'primary')).join('')}`;
+}
+
 async function perform(action, fields = {}, onSuccess) {
   if (busy || !state || sessionEnded) return;
   busy = true;
@@ -2386,7 +2418,9 @@ async function perform(action, fields = {}, onSuccess) {
     if (['network.refresh','network.detectDeviceTypes','network.identifyDevice'].includes(action) && updateRouterDevices()) setNotice(notice);
     else render();
   } catch (error) {
-    setNotice(error.status ? error.message : 'تعذر تأكيد العملية. تحقق من الاتصال وحاول مجددًا.');
+    const message = error.status ? error.message : 'تعذر تأكيد العملية. تحقق من الاتصال وحاول مجددًا.';
+    setNotice(message);
+    showInlineError(trigger, message, error.code === 'consentRequired' ? consentFixFor(fields) : '');
     if (action === 'network.detectDeviceTypes') {
       routerTypeScan = { error: error.status ? error.message : 'تعذر الاتصال بخدمة فحص الأنواع.' };
       updateRouterDevices();
@@ -2981,6 +3015,8 @@ function handleAction(action, selected) {
     case 'mobile-pane': mobilePane = selected; break;
     case 'clear-filters': Object.keys(filters).forEach((key) => { filters[key] = ''; }); break;
     case 'person-add': return perform('person.add', { n: value('pn').trim(), sex: value('ps'), adult: $('adult').checked }, () => { manageView = 'list'; });
+    case 'person-child': return perform('person.setAdult', { id, adult: false });
+    case 'person-adult': return perform('person.setAdult', { id, adult: true });
     case 'person-remove': {
       const member = person(id);
       if (!member) return;

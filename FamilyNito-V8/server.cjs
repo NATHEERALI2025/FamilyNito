@@ -56,7 +56,7 @@ const ASSETS = {
   '/fonts/IBMPlexSansArabic-SemiBold.ttf': ['fonts/IBMPlexSansArabic-SemiBold.ttf', 'font/ttf'],
   '/fonts/IBMPlexSansArabic-Bold.ttf': ['fonts/IBMPlexSansArabic-Bold.ttf', 'font/ttf'],
 };
-const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
+const OWNER = new Set(['person.add', 'person.rename', 'person.setAdult', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
   'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.knowledge.update', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
@@ -90,7 +90,7 @@ const DELEGATE_ENROLLMENT = '/api/delegate/enrollment';
 const PUSH = new Set(['push.subscribe', 'push.unsubscribe']);
 const CONTENT_CHANGES = new Set(['rule.save', 'rule.remove', 'settings.update']);
 const EFFECTS = new Set([...SHARED, 'person.quota', 'quota.extra', 'schedule.save', 'schedule.remove', 'mode.set', 'device.add',
-  'device.assign', 'person.remove', 'person.consent', 'network.refresh', 'backup.resume', ...CONTENT_CHANGES]);
+  'device.assign', 'person.remove', 'person.consent', 'person.setAdult', 'network.refresh', 'backup.resume', ...CONTENT_CHANGES]);
 const TRANSPORT_FAILURES = new Set(['gatewayTimeout', 'gatewayUnavailable', 'gatewayAuth']);
 const LINK_FAILURE_STATUS = {
   gatewayAuth: 'موصل الراوتر ردّ، لكنه رفض بيانات الدخول. راجع حساب إدارة الموصل.',
