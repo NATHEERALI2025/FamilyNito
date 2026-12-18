@@ -32,7 +32,7 @@ function validateManifest(raw) {
   };
 }
 
-async function readLimited(response, limit) {
+async function readLimited(response, limit, onProgress) {
   const declared = Number(response.headers?.get?.('content-length') || 0);
   if (declared > limit) throw new Error('الملف أكبر من الحجم المسموح.');
   const chunks = [];
@@ -45,11 +45,13 @@ async function readLimited(response, limit) {
       total += value.length;
       if (total > limit) { await reader.cancel().catch(() => {}); throw new Error('الملف أكبر من الحجم المسموح.'); }
       chunks.push(Buffer.from(value));
+      if (onProgress) onProgress(total);
     }
     return Buffer.concat(chunks);
   }
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length > limit) throw new Error('الملف أكبر من الحجم المسموح.');
+  if (onProgress) onProgress(buffer.length);
   return buffer;
 }
 
@@ -120,9 +122,13 @@ function createUpdateChecker({ version, file, url = DEFAULT_URL, publicKey, fetc
     return pending;
   }
 
+  const listeners = new Set();
+  function subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
   function setStatus(status, message = '', progress = state.progress) {
     state = { ...state, status, message, progress };
-    onProgress(info());
+    const snapshot = info();
+    onProgress(snapshot);
+    for (const listener of listeners) { try { listener(snapshot); } catch { /* مستمع اختياري */ } }
   }
 
   async function apply() {
@@ -135,7 +141,14 @@ function createUpdateChecker({ version, file, url = DEFAULT_URL, publicKey, fetc
         const response = await fetchImpl(manifest.file, { signal: AbortSignal.timeout(10 * 60 * 1000), cache: 'no-store',
           headers: { 'user-agent': `FamilyNito/${version}` } });
         if (!response.ok) throw new Error(`تعذر تنزيل ملف التحديث (الحالة ${response.status}).`);
-        const bundle = await readLimited(response, Math.min(MAX_UPDATE_BYTES, manifest.size + 4096));
+        let lastShown = -1;
+        const bundle = await readLimited(response, Math.min(MAX_UPDATE_BYTES, manifest.size + 4096), (received) => {
+          // التنزيل يمثّل 0–85٪ من الشريط، والتحقق والتثبيت الباقي.
+          const percent = Math.min(85, Math.floor((received / Math.max(1, manifest.size)) * 85));
+          if (percent === lastShown) return;
+          lastShown = percent;
+          setStatus('downloading', `جارٍ تنزيل الإصدار ${manifest.version}… ${Math.round(received / 1048576)} من ${Math.round(manifest.size / 1048576)} م.ب`, percent);
+        });
         setStatus('verifying', 'جارٍ التحقق من البصمة والتوقيع…', 90);
         if (bundle.length !== manifest.size) throw new Error('حجم الملف المنزَّل لا يطابق بيانات التحديث.');
         if (createHash('sha256').update(bundle).digest('hex') !== manifest.sha256) throw new Error('بصمة الملف المنزَّل لا تطابق بيانات التحديث.');
@@ -159,7 +172,7 @@ function createUpdateChecker({ version, file, url = DEFAULT_URL, publicKey, fetc
     return applying;
   }
 
-  return { check, apply, info, validateManifest };
+  return { check, apply, info, subscribe, validateManifest };
 }
 
 module.exports = { createUpdateChecker, validateManifest, DEFAULT_URL };

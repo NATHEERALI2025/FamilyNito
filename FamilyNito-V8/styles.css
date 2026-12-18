@@ -1058,6 +1058,10 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 .update-banner { background: #e6f2ef; border: 1px solid #9fd3c7; border-radius: 12px; padding: 12px 16px; margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .update-banner.busy { background: #fff4e5; border-color: #f0c98a; flex-direction: column; align-items: flex-start; }
 .update-banner .tools { margin: 0; }
+.update-progress { position: relative; width: 100%; max-width: 420px; height: 22px; background: #f1e9d8; border: 1px solid #e3cfa5; border-radius: 11px; overflow: hidden; margin: 6px 0; }
+.update-progress-bar { height: 100%; background: linear-gradient(90deg, #e9a23b, #f3c46b); transition: width .6s ease; }
+.update-progress-bar.done { background: linear-gradient(90deg, #2f9e6f, #5cc79a); }
+.update-progress span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #3b2f1a; }
 .update-notes { white-space: pre-wrap; font: inherit; background: #f1f6f8; padding: 10px; border-radius: 8px; }
 
 /* الجوال: زر الأقسام + شبكة مربعات بعمودين */

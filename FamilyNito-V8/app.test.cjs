@@ -928,6 +928,12 @@ test('the update banner and card read the server state and offer «تحديث ا
     update: { current: '8.0.37', latest: '8.0.37', available: false, notes: '', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
   assert.equal(current.run('updateBanner()'), '');
   assert.match(current.run('updateCard()'), /لديك أحدث إصدار/);
+  const downloading = browser({ ...owner, network: { ...owner.network,
+    update: { current: '8.0.36', latest: '8.0.37', available: true, notes: '', checkedAt: 1, status: 'downloading', message: 'جارٍ تنزيل', progress: 42, canApply: true } } });
+  assert.match(downloading.run('updateBanner()'), /aria-valuenow="42"[^]*>42%</);
+  const installing = browser({ ...owner, network: { ...owner.network,
+    update: { current: '8.0.36', latest: '8.0.37', available: true, notes: '', checkedAt: 1, status: 'installing', message: 'تثبيت', progress: 100, canApply: true } } });
+  assert.match(installing.run('updateCard()'), /اكتمل 100%/);
 });
 
 test('a rule on «الجميع» shows as inherited on a device instead of «مسموح»', () => {

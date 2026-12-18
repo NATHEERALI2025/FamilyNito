@@ -76,8 +76,13 @@ test('apply downloads, verifies the pinned signature and sha256, then launches t
   const checker = createUpdateChecker({ version: '8.0.35', url: 'https://u/latest.json', publicKey: publicPem, tempDir: dir,
     fetchImpl: responses({ 'https://u/latest.json': manifest, [url]: bundle }), launch: (args) => launched.push(args) });
   await checker.check({ force: true });
+  const seen = [];
+  const unsubscribe = checker.subscribe ? checker.subscribe(info => seen.push(info.progress)) : () => {};
   const result = await checker.apply();
+  unsubscribe();
   assert.equal(result.status, 'installing', result.message);
+  assert.equal(result.progress, 100, 'the bar reaches 100% when the installer is launched');
+  assert.ok(seen.some(p => p > 0 && p <= 85), 'download progress is reported before verification');
   assert.equal(launched.length, 1);
   assert.ok(launched[0][1].endsWith('FamilyNito-V8-8.0.36.fnupdate'));
   assert.ok(fs.existsSync(launched[0][1]));
