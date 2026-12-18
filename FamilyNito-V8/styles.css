@@ -1047,3 +1047,9 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 
 .inline-error { width: 100%; background: #fff4e5; border: 1px solid #f0c98a; border-radius: 8px; padding: 10px; margin: 8px 0; }
 .inline-error p { margin: 0 0 6px; }
+
+/* رسالة عائمة أسفل الشاشة */
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translate(-50%, 30px); max-width: min(92vw, 640px); padding: 12px 18px; border-radius: 12px; background: #17394e; color: #fff; font-size: 15px; line-height: 1.5; box-shadow: 0 8px 24px #0004; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 9999; text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.toast-ok { background: #087f65; }
+#toast.toast-warn { background: #a56b16; }
