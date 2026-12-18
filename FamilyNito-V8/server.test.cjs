@@ -1292,7 +1292,11 @@ test('V8 Chrome creates the owner, opens all 13 desktop sections, and controls a
       assert.deepEqual(f.gateway.changed, [{ mac: MAC_A, paused: true }, { mac: MAC_A, paused: false }]);
       await until(() => run("document.querySelector('#notice').textContent.includes('أكد الراوتر إتاحة')"));
       await run("document.querySelector('[data-act=mobile-display][data-value=detail]').click()");
-      assert.equal(await run("document.querySelectorAll('#nav .mobile-nav-tabs [data-act=tab]').length"), 13);
+      // الأقسام على الجوال شبكة تُفتح من زر «الأقسام»
+      assert.equal(await run("document.querySelectorAll('#nav .mobile-nav-tabs [data-act=tab]').length"), 0);
+      await run("document.querySelector('#nav [data-act=mobile-sections]').click()");
+      assert.equal(await run("document.querySelectorAll('#nav .mobile-nav-grid [data-act=tab]').length"), 13);
+      assert.equal(await run("getComputedStyle(document.querySelector('#nav .mobile-nav-grid')).gridTemplateColumns.split(' ').length"), 2);
       await run("document.querySelector('#nav [data-act=tab][data-value=\"10\"]').click()");
       await until(() => run("Boolean(document.querySelector('.phone [data-select-device]'))"));
       const mobileLayout = () => run(`(() => {

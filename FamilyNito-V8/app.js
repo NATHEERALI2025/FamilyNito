@@ -23,6 +23,7 @@ const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'س�
 let state = null;
 let tab = 0;
 let ownerMobileView = 'quick';
+let mobileSectionsOpen = false;
 try {
   if (globalThis.localStorage?.getItem(mobileViewKey) === 'detail') ownerMobileView = 'detail';
 } catch {}
@@ -2059,10 +2060,13 @@ function mobileNavigation(visible, quick, saving) {
     return `<button type="button" data-act="mobile-display" data-value="${view}" aria-pressed="${selected}"${selected ? ' class="active"' : ''}>${label}</button>`;
   }).join('');
   const save = saving && !saving.saved ? btn('تثبيت التطبيق', 'save-page', '', 'mobile-save-action') : '';
+  // على الجوال: الأقسام شبكة مربعات بعمودين (أيقونة + اسم) تُفتح من زر يعرض القسم الحالي، بدل شريط أفقي ضيق.
+  const current = mobileTabs.find(([i]) => i === tab)?.[1] || tabs[tab] || '';
   const sections = quick ? '' : mobileTabs.filter(([i]) => visible.includes(i)).map(([i, title]) =>
     `<button type="button" data-act="tab" data-value="${i}"${i === tab ? ' class="active" aria-current="page"' : ''}>${title}</button>`).join('');
+  const toggle = sections ? `<button type="button" class="mobile-sections-toggle${mobileSectionsOpen ? ' open' : ''}" data-act="mobile-sections" aria-expanded="${mobileSectionsOpen}"><span class="mobile-sections-current" data-tab="${tab}">${esc(current)}</span><b>${mobileSectionsOpen ? 'إغلاق ✕' : 'الأقسام ▾'}</b></button>` : '';
   return `<div class="mobile-nav-options">${isOwner() ? `<div class="mobile-view-tabs" role="group" aria-label="عرض الجوال">${displayButtons}</div>` : ''}${save}</div>
-    ${sections ? `<nav class="mobile-nav-tabs" aria-label="أقسام FamilyNito">${sections}</nav>` : ''}`;
+    ${toggle}${sections && mobileSectionsOpen ? `<nav class="mobile-nav-tabs mobile-nav-grid" aria-label="أقسام FamilyNito">${sections}</nav>` : ''}`;
 }
 
 let installPhase = null;
@@ -2930,6 +2934,7 @@ function handleAction(action, selected) {
       try { globalThis.localStorage?.setItem(wizardKey, '1'); } catch {}
       setNotice('أُخفي المعالج. تجده دائمًا في «الإعدادات والحماية».');
       break;
+    case 'mobile-sections': mobileSectionsOpen = !mobileSectionsOpen; break;
     case 'status-open':
       if (!isOwner()) return;
       if (selected === 'sec-update') { statusPanel = null; tab = 9; globalThis.scrollTo?.(0, 0); break; }
@@ -3001,6 +3006,7 @@ function handleAction(action, selected) {
       break;
     }
     case 'tab':
+      mobileSectionsOpen = false;
       statusPanel = null;
       if (id !== 9) { mfaSetup = null; recoveryCodes = []; }
       tab = id;
