@@ -201,3 +201,31 @@ class HuaweiAX3Test(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HuaweiLteFamilyTest(unittest.TestCase):
+    def test_family_adapter_accepts_any_lte_model_and_keeps_its_name(self):
+        from huawei_b315 import HuaweiLteRouter
+
+        class Response:
+            def __init__(self, text):
+                self.text = text
+            def raise_for_status(self):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        class Session:
+            def __init__(self, text):
+                self.text = text
+            def get(self, url, timeout=0):
+                return Response(self.text)
+
+        router = HuaweiLteRouter("192.168.8.1", "admin", "pw", OWN)
+        router.check_model(Session("<response><devicename>B315s-22</devicename></response>"))
+        self.assertEqual(router.model, "Huawei B315s-22")
+        with self.assertRaises(RouterIdentityError):
+            router.check_model(Session("<response><devicename>Archer</devicename></response>"))
+        self.assertIn("HUAWEI-LTE", familynito_router_check.ADAPTERS)

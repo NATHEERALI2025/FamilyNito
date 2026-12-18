@@ -244,3 +244,22 @@ test('free-text router names match the catalog by the longest known label', () =
   assert.equal(matchRouterName('TP-Link Archer C6').id, 'unknown');
   assert.equal(matchRouterName('').id, 'unknown');
 });
+
+test('Huawei LTE family models and Wi-Fi names map to the family connector', async () => {
+  const { matchRouterName, identifyRouter } = require('./router-catalog.cjs');
+  assert.equal(matchRouterName('HUAWEI-B315s-6F85').id, 'huawei-lte-family');
+  assert.equal(identifyRouter('B315s-22').status, 'connector');
+  assert.equal(matchRouterName('راوتر هواوي B525').model, 'HUAWEI-LTE');
+  assert.equal(identifyRouter('B315s-936').id, 'huawei-b315s-936', 'exact models keep their own connector');
+  const root = 'http://192.168.3.1/';
+  const info = new URL('/api/device/basic_information', root).href;
+  const { deps } = fixture({
+    [root]: { received: true, text: '' },
+    [info]: { received: true, text: '<?xml version="1.0"?><response><devicename>B315s-22</devicename></response>' },
+  }, [{ address: '192.168.3.1', localAddress: wifi.address }]);
+  deps.gatewayMac = async () => '';
+  const result = await inspectRouter({}, deps);
+  assert.equal(result.identity.id, 'huawei-lte-family');
+  assert.equal(result.identity.name, 'Huawei B315s-22');
+  assert.equal(validateRouterAuthTarget({ address: '192.168.3.1', model: 'HUAWEI-LTE' }, deps).model, 'HUAWEI-LTE');
+});

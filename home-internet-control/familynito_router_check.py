@@ -7,10 +7,10 @@ import logging
 import sys
 
 from huawei_ax3 import HuaweiAX3Router
-from huawei_b315 import B535Router, H138Router, HuaweiB315, RouterIdentityError, RouterLoginError
+from huawei_b315 import B535Router, H138Router, HuaweiB315, HuaweiLteRouter, RouterIdentityError, RouterLoginError
 
 
-ADAPTERS = {"B315s-936": HuaweiB315, "H138-380": H138Router, B535Router.model_id: B535Router, HuaweiAX3Router.model_id: HuaweiAX3Router}
+ADAPTERS = {"B315s-936": HuaweiB315, "H138-380": H138Router, B535Router.model_id: B535Router, HuaweiLteRouter.model_id: HuaweiLteRouter, HuaweiAX3Router.model_id: HuaweiAX3Router}
 LOCAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 FIELDS = {"address", "model", "localAddress", "username", "password"}
 MAX_INPUT = 4096

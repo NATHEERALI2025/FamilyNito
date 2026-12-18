@@ -420,3 +420,25 @@ class B535Router(HuaweiB315):
 
     model_id = "B535-932a"
     model = f"Huawei {model_id}"
+
+
+class HuaweiLteRouter(HuaweiB315):
+    """موصّل عائلة راوترات هواوي LTE/5G (B310/B311/B315/B525/B612/B618/B628/E5…): نفس واجهة B315s-936،
+    ويقبل أي موديل يعلن نفسه عبر واجهة هواوي ويحفظ اسمه الفعلي."""
+
+    model_id = "HUAWEI-LTE"
+    model = "Huawei LTE"
+    FAMILY = re.compile(r"^(?:b[0-9]{3}|e5[0-9]{3}|h1[0-9]{2}|ws[0-9]{3,4}|k5[0-9]{3})", re.IGNORECASE)
+
+    def check_model(self, session):
+        url = f"http://{self.host}/api/device/basic_information"
+        with session.get(url, timeout=4) as response:
+            response.raise_for_status()
+            body = response.text[:8192]
+        model = next((
+            match[1] for field in ("modelname", "device_model", "devicemodel", "modelnumber", "model", "devicename")
+            if (match := re.search(rf"<{field}>\s*([a-z0-9-]{{4,40}})\s*</{field}>", body, re.IGNORECASE))
+        ), "")
+        if not model or not self.FAMILY.match(model):
+            raise RouterIdentityError("العنوان الحالي لا يعرّف نفسه كراوتر هواوي من عائلة LTE/5G.")
+        self.model = f"Huawei {model}"

@@ -26,6 +26,13 @@ const ROUTERS = [
         labels: ['AX3', 'WiFi AX3', 'Huawei AX3', 'Huawei WiFi AX3', 'WS7100', 'Huawei WS7100'], confidence: 'family',
     },
     {
+        id: 'huawei-lte-family', name: 'Huawei LTE/5G (B310/B311/B315/B525/B612/B618/B628/E5…)', model: 'HUAWEI-LTE', manufacturer: 'Huawei',
+        status: 'connector', details: 'موصل تجريبي لعائلة راوترات هواوي LTE/5G التي تستخدم واجهة هواوي نفسها التي يعمل بها B315s-936. يتأكد البرنامج من الموديل الفعلي عند الدخول.',
+        steps: ['اتصل بشبكة الراوتر من كمبيوتر البيت.', 'العنوان المعتاد ‎192.168.8.1‎.', 'في معالج الربط أدخل اسم المستخدم (غالبًا admin) وكلمة مرور صفحة الراوتر بنفسك.', 'بعد الربط جرّب قطع جهاز واحد وإرجاعه للتأكد.'],
+        defaultAddress: '192.168.8.1', sourceUrl: null, confidence: 'family',
+        labels: ['HUAWEI-LTE', 'Huawei LTE', 'B315', 'B315s', 'Huawei B315', 'Huawei B315s', 'B310', 'B310s', 'B311', 'B311s', 'B525', 'B525s', 'B612', 'B612s', 'B618', 'B618s', 'B628', 'B628s', 'B818', 'E5186', 'E5577', 'E5573', 'E5785', 'E5576', 'E5783'],
+    },
+    {
         id: 'huawei-b315s-936', name: 'Huawei B315s-936', model: 'B315s-936', manufacturer: 'Huawei',
         status: 'connector', details: 'للموديل موصل للقطع والإرجاع. الجاهزية تتأكد بعد ربط النسخة المثبّتة وقراءة الأجهزة بنجاح.',
         steps: ['اتصل بشبكة الراوتر المقصود.', 'شغّل مسار الربط للموديل، وأدخل كلمة مرور الإدارة داخل نافذة الإعداد المحلية.', 'تحقق من ظهور الأجهزة قبل استخدام القطع والإرجاع.'],
@@ -81,6 +88,7 @@ function publicEntry(entry, verified = false) {
 }
 
 const IDENTITIES = new Map(ROUTERS.flatMap(entry => entry.labels.map(label => [identityKey(label), entry])));
+const LTE_FAMILY = ROUTERS.find(entry => entry.id === 'huawei-lte-family');
 
 function catalogEntries() {
     return [...ROUTERS.map(entry => publicEntry(entry)), publicEntry(OPENWRT)];
@@ -95,6 +103,8 @@ function identifyRouter(text, { verifiedOpenWrt = false } = {}) {
     const entry = IDENTITIES.get(key);
     if (entry) return publicEntry(entry);
     if (/^openwrt(?: [\da-z.\-]+)?$/u.test(key) || key === 'luci' || key === 'openwrt-luci') return publicEntry(OPENWRT);
+    // موديل من عائلة هواوي LTE/5G غير مدرج باسمه (مثل B315s-22 أو E5186s-22a أو اسم شبكة HUAWEI-B315s-6F85).
+    if (/^(?:huawei[ -])?(?:b[0-9]{3}s?|e5[0-9]{3}s?)(?:[ -][0-9a-z]{1,6})?$/u.test(key)) return publicEntry(LTE_FAMILY);
     return publicEntry(UNKNOWN);
 }
 
@@ -114,7 +124,10 @@ function matchRouterName(text) {
             bestLength = plain.length;
         }
     }
-    return publicEntry(best || UNKNOWN);
+    if (best) return publicEntry(best);
+    // اسم شبكة أو عبارة تحتوي رقم موديل من عائلة هواوي LTE (HUAWEI-B315s-6F85، راوتر هواوي B525).
+    if (/(?:^|[^a-z0-9])(?:b[0-9]{3}s?|e5[0-9]{3}s?)(?:$|[^a-z0-9])/u.test(key) && /huawei|هواوي|b3|b5|b6|b8|e5/u.test(key)) return publicEntry(LTE_FAMILY);
+    return publicEntry(UNKNOWN);
 }
 
 module.exports = { catalogEntries, identifyRouter, matchRouterName };

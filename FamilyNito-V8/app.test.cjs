@@ -853,6 +853,34 @@ test('auto-detect fills the router name for a known model without a connector', 
   page.value('rw-other', 'Brovi / ZOWEE H168-383');
   page.value('rw-address', '192.168.8.1');
   await page.run("handleAction('rw-next1')");
-  assert.equal(page.run('routerWizard.step'), 'unsupported');
-  assert.match(page.run('networkView()'), /راوترك: <bdi>Brovi \/ ZOWEE H168-383<\/bdi> — الشركة: هواوي/);
+  assert.equal(page.run('routerWizard.step'), 2, 'a Huawei-family router without its own connector tries the LTE family connector');
+  assert.equal(page.run('routerWizard.model'), 'HUAWEI-LTE');
+});
+
+test('a Huawei router that hides its model goes to the LTE-family connector and asks for the password', async () => {
+  const { catalogEntries } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    api = async (path, fields) => ({ state, inspection: { address: '192.168.8.1', reachable: true, detection: 'none', reason: 'unidentified',
+      identity: { id: 'unknown', status: 'unknown' }, brand: { id: 'huawei', name: 'هواوي (Huawei)', support: 'connector' },
+      ...(fields.hint ? { typed: { name: fields.hint, identity: { id: 'unknown' }, brand: { id: 'huawei', name: 'هواوي (Huawei)' } } } : {}) } });
+  `);
+  await page.run("handleAction('rw-detect')");
+  assert.equal(page.run('routerWizard.model'), 'HUAWEI-LTE');
+  assert.match(page.run('routerWizard.detected'), /سيُجرَّب موصّل عائلة هواوي/);
+  page.value('rw-model', 'HUAWEI-LTE');
+  page.value('rw-address', '192.168.8.1');
+  await page.run("handleAction('rw-next1')");
+  assert.equal(page.run('routerWizard.step'), 2);
+  page.run("routerWizard.step = 1; routerWizard.model = '';");
+  page.value('rw-model', '');
+  page.value('rw-other', 'HUAWEI-B315s-6F85');
+  await page.run("handleAction('rw-next1')");
+  assert.equal(page.run('routerWizard.step'), 2);
+  assert.equal(page.run('routerWizard.model'), 'HUAWEI-LTE');
 });
