@@ -1886,8 +1886,10 @@ function start(options) {
     const settings = engine.state().settings;
     if (!info.available || settings.autoUpdate === false || !updatePublicKey || process.platform !== 'win32') return;
     if (['downloading', 'verifying', 'installing'].includes(info.status)) return;
-    const minute = zoneTime(Date.now(), settings.timezone) % 1440;
-    if (minute < 3 * 60 || minute >= 5 * 60) return;
+    if (settings.autoUpdateWhen === 'night') {
+      const minute = zoneTime(Date.now(), settings.timezone) % 1440;
+      if (minute < 3 * 60 || minute >= 5 * 60) return;
+    }
     const result = await updateChecker.apply();
     if (result.status === 'installing') dispatch('owner', 'update', `يُثبَّت الآن تحديث فاميلي نيتو ${result.latest} تلقائيًا، وسيُعاد تشغيل البرنامج خلال دقيقة.`);
   }

@@ -15,7 +15,7 @@ const MOVED = "ملغى لتغير الإسناد";
 const MODES = ["عادي", "نوم", "مذاكرة", "ترفيه"];
 const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const DOMAIN_SETTINGS = ["essentialDomains", "educationDomains", "entertainmentDomains"];
-const SETTINGS = new Set(["bypass", "essential", "notify", "autoUpdate", "retentionDays", "timezone", ...DOMAIN_SETTINGS]);
+const SETTINGS = new Set(["bypass", "essential", "notify", "autoUpdate", "autoUpdateWhen", "retentionDays", "timezone", ...DOMAIN_SETTINGS]);
 const CONTROLS = new Set(["policy.setState", "device.block", "device.unblock", "request.decide"]);
 const OWNER_ONLY = new Set(["person.setAdult", "device.assign", "device.wifiAlert", "network.deviceLabel", "network.deviceReview", "network.identifyDevice", "person.remove", "settings.update", "report.clear", "person.quota", "quota.extra"]);
 const RULE_TYPES = new Map([["دائم", "دائم"], ["permanent", "دائم"], ["زمني", "زمني"], ["timed", "زمني"], ["مدة يومية", "مدة يومية"]]);
@@ -921,6 +921,10 @@ class Engine {
                 if (data.key === "timezone") state.settings.timezone = validZone(label(data.value, 100, "المنطقة الزمنية غير صالحة."));
                 else if (data.key === "retentionDays") state.settings.retentionDays = numeric(data.value, 1, 365, "مدة الاحتفاظ غير صالحة.");
                 else if (DOMAIN_SETTINGS.includes(data.key)) state.settings[data.key] = domainList(data.value);
+                else if (data.key === "autoUpdateWhen") {
+                    if (!["anytime", "night"].includes(data.value)) bad("اختر وقت التحديث: فورًا أو ليلًا.");
+                    state.settings.autoUpdateWhen = data.value;
+                }
                 else if (typeof data.value === "boolean") state.settings[data.key] = data.value;
                 else bad("قيمة الإعداد غير صالحة.");
                 return { audit: "تحديث إعداد حماية" };

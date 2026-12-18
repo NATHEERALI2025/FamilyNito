@@ -1839,7 +1839,8 @@ function updateCard() {
     : u.available ? `<p class="on">يتوفر الإصدار ${esc(u.latest)}${u.publishedAt ? ` (نُشر ${esc(u.publishedAt.slice(0, 10))})` : ''}.</p>` : `<p class="on">لديك أحدث إصدار (${esc(u.current)}).</p>`;
   const notes = u.available && u.notes ? `<details open><summary>ما الجديد في ${esc(u.latest)}</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : '';
   return card(`<h3>تحديث البرنامج</h3><p>الإصدار الحالي <b>${esc(u.current)}</b> • ${esc(checked)}</p>${status}${notes}
-    <label><input type="checkbox" data-setting="autoUpdate"${state.settings?.autoUpdate === false ? '' : ' checked'}> تثبيت التحديثات تلقائيًا ليلًا (بين 3 و5 فجرًا) — يُعاد تشغيل البرنامج ثوانيَ ثم يعمل كالمعتاد</label>
+    <label><input type="checkbox" data-setting="autoUpdate"${state.settings?.autoUpdate === false ? '' : ' checked'}> تثبيت التحديثات تلقائيًا (يُعاد تشغيل البرنامج ثوانيَ ثم يعمل كالمعتاد)</label>
+    <label>متى؟ <select data-setting-value="autoUpdateWhen"${state.settings?.autoUpdate === false ? ' disabled' : ''}><option value="anytime"${state.settings?.autoUpdateWhen === 'night' ? '' : ' selected'}>فور توفر التحديث (خلال ساعة من نشره)</option><option value="night"${state.settings?.autoUpdateWhen === 'night' ? ' selected' : ''}>ليلًا فقط (بين 3 و5 فجرًا)</option></select></label>
     <p><small>يفحص البرنامج التحديثات كل يوم من موقع FamilyNito على GitHub، ولا يُثبَّت أي تحديث إلا بعد التحقق من بصمته وتوقيعه. مع التثبيت التلقائي لا تحتاج أن تفعل شيئًا؛ وبدونه يظهر لك زر «تحديث الآن». إعداداتك وأفراد عائلتك لا يتأثرون.</small></p>
     <div class="tools">${btn('فحص التحديثات الآن', 'update-check')}${u.available && u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : ''}</div>`);
 }
@@ -3358,6 +3359,9 @@ document.addEventListener('submit', (event) => {
 document.addEventListener('change', (event) => {
   const control = event.target;
   if (busy || !state || sessionEnded) return;
+  if (control.dataset.settingValue) {
+    return perform('settings.update', { key: control.dataset.settingValue, value: control.value });
+  }
   if (control.id === 'dp') {
     $('new-person')?.classList.toggle('hidden', control.value !== 'new');
     if (control.value === 'new') $('dpn')?.focus();
