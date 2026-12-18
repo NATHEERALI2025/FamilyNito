@@ -11,7 +11,7 @@ const { recognizeBrand } = require('./router-knowledge.cjs');
 
 const PROBE_TIMEOUT = 950;
 const MAX_PAGE_BYTES = 32 * 1024;
-const AUTH_SUPPORTED_MODELS = new Set(['B315s-936', 'H138-380', 'B535-932a', 'WS7100 V2']);
+const AUTH_SUPPORTED_MODELS = new Set(['B315s-936', 'H138-380', 'B535-932a', 'HUAWEI-LTE', 'WS7100 V2']);
 const MODEL_FIELDS = ['modelnumber', 'modelname', 'device_model', 'devicemodel', 'model', 'devicename', 'productclass', 'friendlyname'];
 function parseDefaultRoutes(output) {
   // The active IPv4 rows have a source IP column. Persistent routes do not.
@@ -82,7 +82,9 @@ function validateRouterAuthTarget(input, deps = {}) {
   const target = typeof address === 'string' ? address.trim() : '';
   if (!privateAddress(target) || typeof model !== 'string' || model.length > 80) return null;
   const identity = identifyRouter(model);
-  if (identity.confidence !== 'exact' || identity.status !== 'connector' || !AUTH_SUPPORTED_MODELS.has(identity.model)) return null;
+  // 'family' تُقبل لموصّل عائلة هواوي LTE وحده: يتحقق الموصّل من الموديل الفعلي عند الدخول.
+  const familyConnector = identity.confidence === 'family' && identity.model === 'HUAWEI-LTE';
+  if ((identity.confidence !== 'exact' && !familyConnector) || identity.status !== 'connector' || !AUTH_SUPPORTED_MODELS.has(identity.model)) return null;
   const localAddress = localInterface(target, interfaceEntries(deps.interfaces || networkInterfaces));
   return localAddress ? { address: target, model: identity.model, localAddress } : null;
 }
@@ -159,6 +161,7 @@ function reportedModel(text) {
     const label = modelLabel(fields.get(key));
     if (!label) continue;
     const identity = identifyRouter(label);
+    if (identity.id === 'huawei-lte-family') return { ...identity, name: /huawei/i.test(label) ? label : `Huawei ${label}` };
     if (identity.id !== 'unknown') return identity;
     if (!/^[A-Za-z0-9][A-Za-z0-9 ._/-]{2,79}$/.test(label)
       || (key === 'devicename' && !label.split(/\s+/).some((part) => /[a-z]/i.test(part) && /\d/.test(part)))) continue;

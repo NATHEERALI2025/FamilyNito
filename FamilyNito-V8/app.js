@@ -18,7 +18,7 @@ const modeNames = ['عادي','نوم','مذاكرة','ترفيه'];
 const cats = ['Snapchat','TikTok','Instagram','YouTube','Netflix','Roblox','Facebook','المواقع الإباحية','القمار','الاحتيال','VPN'];
 const domainSettings = new Set(['educationDomains','entertainmentDomains','essentialDomains']);
 const routerSourceHosts = new Set(['consumer.huawei.com', 'www.ghtelcom.com', 'openwrt.org']);
-const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380'], ['huawei-b535-932a', 'B535-932a'], ['huawei-ws7100-v2', 'WS7100 V2']]);
+const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380'], ['huawei-b535-932a', 'B535-932a'], ['huawei-lte-family', 'HUAWEI-LTE'], ['huawei-ws7100-v2', 'WS7100 V2']]);
 const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['tiktok', 'تيك توك'], ['instagram', 'إنستغرام'], ['facebook', 'فيسبوك وماسنجر'], ['x', 'إكس (تويتر)'], ['telegram', 'تيليجرام'], ['discord', 'ديسكورد'], ['roblox', 'روبلوكس'], ['fortnite', 'فورتنايت'], ['pubg', 'ببجي'], ['netflix', 'نتفليكس'], ['vpn', 'برامج VPN وتجاوز الحجب']]);
 let state = null;
 let tab = 0;
@@ -1213,7 +1213,11 @@ function routerSetupWizard(link) {
 // عائلة AX3 تُربط بموصّل WS7100 V2 نفسه، مع تنبيه للتأكد من الملصق.
 function wizardModelFor(inspection) {
   const id = inspection?.identity?.id;
-  return routerLoginModels.get(id) || (id === 'huawei-ax3-family' ? 'WS7100 V2' : '');
+  if (routerLoginModels.has(id)) return routerLoginModels.get(id);
+  if (id === 'huawei-ax3-family') return 'WS7100 V2';
+  // راوتر هواوي لم يعلن موديله: نجرّب موصّل عائلة LTE، والبرنامج يتأكد من الموديل عند الدخول.
+  if ((!id || id === 'unknown') && inspection?.brand?.id === 'huawei' && inspection?.reachable) return 'HUAWEI-LTE';
+  return '';
 }
 
 function routerDetectionMessage(inspection) {
@@ -1223,6 +1227,7 @@ function routerDetectionMessage(inspection) {
   const id = inspection.identity?.id;
   if (routerLoginModels.has(id)) return `✓ وجد البرنامج الراوتر: ${inspection.identity.name} على ${where}. اضغط «التالي».`;
   if (id === 'huawei-ax3-family') return `✓ وجد البرنامج راوتر من عائلة Huawei WiFi AX3 على ${where}. تأكد من الموديل على الملصق ثم اضغط «التالي».`;
+  if ((!id || id === 'unknown') && inspection.brand?.id === 'huawei') return `✓ وجد البرنامج راوتر هواوي على ${where} ولم يعلن موديله. سيُجرَّب موصّل عائلة هواوي LTE/5G؛ اضغط «التالي» وأدخل كلمة مرور صفحة الراوتر.`;
   const brand = inspection.brand;
   const known = id && id !== 'unknown' ? inspection.identity?.name : '';
   if (known) return `وجد البرنامج الراوتر: ${known} على ${where}. لا يوجد موصّل تحكم لهذا الموديل بعد؛ يمكنك استخدام فلترة DNS من الكمبيوتر.`;
@@ -1243,7 +1248,8 @@ function routerWizardTyped(address, other) {
     routerWizard.typed = typed;
     if (typed.notRouter) { routerWizard.step = 'unsupported'; return; }
     if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
-    const model = wizardModelFor({ identity: typed.identity }) || wizardModelFor(inspection);
+    const model = wizardModelFor({ identity: typed.identity }) || wizardModelFor(inspection)
+      || ((typed.brand?.id === 'huawei' || /huawei|هواوي/i.test(other)) && inspection.reachable ? 'HUAWEI-LTE' : '');
     if (model) {
       routerWizard.model = model;
       routerWizard.step = 2;
