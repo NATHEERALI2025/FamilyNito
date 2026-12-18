@@ -1176,8 +1176,8 @@ function routerSetupWizard(link) {
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
       <label>اسم الراوتر (يُكتب تلقائيًا عند التعرّف، أو اكتبه من الملصق إذا لم يكن في القائمة) <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
-      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.reachable && !wizardModelFor(routerInspection) && (routerInspection.brand || (routerInspection.identity?.id && routerInspection.identity.id !== 'unknown')) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
-      <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
+      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${btn('ℹ️ بيانات الموديل', 'rw-info')}${routerInspection?.reachable && !wizardModelFor(routerInspection) && (routerInspection.brand || (routerInspection.identity?.id && routerInspection.identity.id !== 'unknown')) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
+      <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>${routerModelInfo()}`);
   }
   if (step === 'unsupported') {
     const typed = routerWizard.typed || {};
@@ -1262,6 +1262,50 @@ function wizardModelName(model) {
   return routerWizardModels(state.network || {}).find((m) => m.model === model)?.name || model;
 }
 
+// «بيانات الموديل»: بطاقة تجمع ما في الدليل عن الموديل وما تعرّف عليه البرنامج من الراوتر نفسه.
+function routerModelInfo() {
+  const info = routerWizard.info;
+  if (!info) return '';
+  const identity = info.identity || {};
+  const brand = info.brand;
+  const support = { connector: 'موصّل تحكم متوفر (قطع وإرجاع من البرنامج)', vendorPage: 'الإدارة من صفحة الراوتر، ولا موصّل بعد', unknown: 'لا موصّل تحكم بعد؛ تعمل معه «الفلترة لأي راوتر»' };
+  const rows = [
+    ['الاسم', identity.name && identity.id !== 'unknown' ? identity.name : info.name || '—'],
+    ['الشركة', identity.manufacturer || brand?.name || info.vendor || '—'],
+    ['الموديل', identity.model && identity.id !== 'unknown' ? identity.model : '—'],
+    ['الدعم في البرنامج', support[identity.status] || support.unknown],
+    ['العنوان الافتراضي', identity.defaultAddress || brand?.addresses?.[0] || '—'],
+    ...(brand?.families ? [['العائلة', brand.families]] : []),
+    ...(brand?.dnsPath ? [['مكان إعداد DNS في صفحته', brand.dnsPath]] : []),
+    ...(info.address ? [['ما وجده البرنامج', `راوتر على ${info.address}${info.vendor ? ` — الشركة حسب MAC: ${info.vendor}` : ''}${info.reachable === false ? ' (لا يرد الآن)' : ''}`]] : []),
+  ];
+  const steps = (identity.steps || []).slice(0, 5).map((step) => `<li>${esc(step)}</li>`).join('');
+  return `<div class="model-info"><h4>ℹ️ بيانات الموديل</h4>
+    <ul class="capabilities">${rows.map(([label, value]) => `<li><span>${esc(label)}</span><small><bdi>${esc(value)}</bdi></small></li>`).join('')}</ul>
+    ${identity.details ? `<p>${esc(identity.details)}</p>` : ''}
+    ${steps ? `<ol class="model-steps">${steps}</ol>` : ''}
+    ${identity.sourceUrl ? `<a class="button" href="${esc(identity.sourceUrl)}" target="_blank" rel="noopener noreferrer">صفحة الدعم الرسمية</a>` : ''}
+    ${btn('إخفاء', 'rw-info-hide')}</div>`;
+}
+
+function routerWizardInfo() {
+  const other = (value('rw-other') || '').trim().slice(0, 80);
+  const model = value('rw-model');
+  const address = value('rw-address').trim();
+  const name = other || routerWizardModels(state.network || {}).find((m) => m.model === model)?.name || '';
+  if (!name) return setNotice('اختر نوع الراوتر أو اكتب اسمه أولًا.');
+  routerWizard = { ...routerWizard, other, model, address };
+  return perform('network.inspect', { address: privateRouterAddress(address) ? address : '', model: '', hint: name }, (result) => {
+    const inspection = result.inspection || {};
+    const typed = inspection.typed || {};
+    const known = typed.identity && typed.identity.id !== 'unknown' ? typed.identity : inspection.identity;
+    routerWizard.info = { name, identity: known, brand: typed.brand || inspection.brand, vendor: inspection.vendor,
+      address: inspection.address, reachable: inspection.reachable };
+    routerWizard.other = other;
+    routerWizard.model = model;
+  });
+}
+
 function routerWizardNext1() {
   const model = value('rw-model');
   const address = value('rw-address').trim();
@@ -1269,11 +1313,14 @@ function routerWizardNext1() {
   if (!model && !other) return setNotice('اختر نوع الراوتر من القائمة، أو اكتب اسمه إذا لم تجده.');
   if (!privateRouterAddress(address)) return setNotice('اكتب عنوان الراوتر مثل 192.168.3.1.');
   if (!model) return routerWizardTyped(address, other);
-  routerWizard = { ...routerWizard, model, address, detected: '' };
+  // موديل مكتوب بالضبط (مثل B315s-936) له موصّله الخاص: يُفضَّل على اختيار «العائلة».
+  const typedExact = other ? [...routerLoginModels.values()].find((m) => m !== 'HUAWEI-LTE' && other.toLowerCase().includes(m.toLowerCase())) : '';
+  const chosenModel = model === 'HUAWEI-LTE' && typedExact ? typedExact : model;
+  routerWizard = { ...routerWizard, model: chosenModel, address, other, detected: '' };
   routerInput.method = 'manual';
   routerInput.address = address;
-  routerInput.model = model;
-  return perform('network.inspect', { address, model }, (result) => {
+  routerInput.model = chosenModel;
+  return perform('network.inspect', { address, model: chosenModel }, (result) => {
     routerInspection = result.inspection;
     const inspection = result.inspection || {};
     if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
@@ -2725,6 +2772,8 @@ function handleAction(action, selected) {
       statusPanel = null;
       break;
     case 'rw-detect': if (routerWizard.step === 'unsupported') routerWizard.step = 1; return routerWizardDetect();
+    case 'rw-info': return routerWizardInfo();
+    case 'rw-info-hide': routerWizard.info = null; break;
     case 'router-diagnose': return runRouterDiagnosis();
     case 'assistant-ask': return askAssistant();
     case 'knowledge-update': return perform('network.knowledge.update');

@@ -1036,3 +1036,8 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 #assistant-question{width:100%;min-height:84px}
 .assistant-answer p{margin:2px 0}
 .knowledge-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+
+/* بيانات الموديل */
+.model-info{margin-top:14px;padding:14px;border-radius:12px;background:var(--surface-2,#eef2f6);display:grid;gap:8px}
+.model-info h4{margin:0}
+.model-steps{margin:0;padding-inline-start:20px;display:grid;gap:4px}
