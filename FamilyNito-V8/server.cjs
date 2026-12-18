@@ -9,7 +9,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { pipeline } = require('node:stream/promises');
 const qrcode = require('qrcode-generator');
-const { Engine } = require('./engine.cjs');
+const { Engine, zoneTime } = require('./engine.cjs');
 const { Access, failure } = require('./access.cjs');
 const { FamilyCommunication } = require('./family-communication.cjs');
 const { createGateway, routerIdentity } = require('./gateway.cjs');
@@ -1852,7 +1852,19 @@ function start(options) {
   server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); void knowledge.update().catch(() => {}); });
   const knowledgeTimer = setInterval(() => { void knowledge.update().catch(() => {}); }, 6 * 60 * 60 * 1000);
   knowledgeTimer.unref();
-  const updateTimer = setInterval(() => { void updateChecker.check().catch(() => {}); }, 60 * 60 * 1000);
+  // التثبيت التلقائي ليلًا (3–5 فجرًا بتوقيت العائلة) عندما يكون الخيار مفعّلًا (وهو الافتراضي).
+  async function autoUpdateTick() {
+    await updateChecker.check().catch(() => {});
+    const info = updateChecker.info();
+    const settings = engine.state().settings;
+    if (!info.available || settings.autoUpdate === false || !updatePublicKey || process.platform !== 'win32') return;
+    if (['downloading', 'verifying', 'installing'].includes(info.status)) return;
+    const minute = zoneTime(Date.now(), settings.timezone) % 1440;
+    if (minute < 3 * 60 || minute >= 5 * 60) return;
+    const result = await updateChecker.apply();
+    if (result.status === 'installing') dispatch('owner', 'update', `يُثبَّت الآن تحديث فاميلي نيتو ${result.latest} تلقائيًا، وسيُعاد تشغيل البرنامج خلال دقيقة.`);
+  }
+  const updateTimer = setInterval(() => { void autoUpdateTick().catch(() => {}); }, 20 * 60 * 1000);
   updateTimer.unref();
   const firstUpdateCheck = setTimeout(() => { void updateChecker.check().catch(() => {}); }, 20_000);
   firstUpdateCheck.unref();

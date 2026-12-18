@@ -1477,3 +1477,12 @@ test('the owner sees GitHub updates in the state and a verified update launches 
     assert.equal(launched.length, 0);
   }
 });
+
+test('nightly auto-update is a saved setting the owner can switch off', async (t) => {
+  const f = await localServer(t, 0, {});
+  const before = (await f.query('/api/state', undefined, f.owner)).data.state;
+  assert.notEqual(before.settings.autoUpdate, false);
+  await f.success(f.query('/api/action', { action: 'settings.update', key: 'autoUpdate', value: false }, f.owner));
+  const after = (await f.query('/api/state', undefined, f.owner)).data.state;
+  assert.equal(after.settings.autoUpdate, false);
+});

@@ -1837,7 +1837,8 @@ function updateCard() {
     : u.available ? `<p class="on">يتوفر الإصدار ${esc(u.latest)}${u.publishedAt ? ` (نُشر ${esc(u.publishedAt.slice(0, 10))})` : ''}.</p>` : `<p class="on">لديك أحدث إصدار (${esc(u.current)}).</p>`;
   const notes = u.available && u.notes ? `<details open><summary>ما الجديد في ${esc(u.latest)}</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : '';
   return card(`<h3>تحديث البرنامج</h3><p>الإصدار الحالي <b>${esc(u.current)}</b> • ${esc(checked)}</p>${status}${notes}
-    <p><small>يفحص البرنامج التحديثات تلقائيًا كل يوم من موقع FamilyNito على GitHub، ولا يُثبَّت أي تحديث إلا بعد التحقق من بصمته وتوقيعه وبضغطة منك. إعداداتك وأفراد عائلتك لا يتأثرون.</small></p>
+    <label><input type="checkbox" data-setting="autoUpdate"${state.settings?.autoUpdate === false ? '' : ' checked'}> تثبيت التحديثات تلقائيًا ليلًا (بين 3 و5 فجرًا) — يُعاد تشغيل البرنامج ثوانيَ ثم يعمل كالمعتاد</label>
+    <p><small>يفحص البرنامج التحديثات كل يوم من موقع FamilyNito على GitHub، ولا يُثبَّت أي تحديث إلا بعد التحقق من بصمته وتوقيعه. مع التثبيت التلقائي لا تحتاج أن تفعل شيئًا؛ وبدونه يظهر لك زر «تحديث الآن». إعداداتك وأفراد عائلتك لا يتأثرون.</small></p>
     <div class="tools">${btn('فحص التحديثات الآن', 'update-check')}${u.available && u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : ''}</div>`);
 }
 function watchUpdateInstall() {
@@ -3397,7 +3398,7 @@ document.addEventListener('change', (event) => {
   }
   if (setting) {
     const checked = control.checked;
-    control.checked = Boolean(state.settings?.[setting]);
+    control.checked = setting === 'autoUpdate' ? state.settings?.autoUpdate !== false : Boolean(state.settings?.[setting]);
     return perform('settings.update', { key: setting, value: checked });
   }
   if (chatPicker !== undefined) { chatPerson = Number(control.value); return render(); }
