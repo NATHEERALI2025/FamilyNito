@@ -964,7 +964,16 @@ function start(options) {
     return gateway.read();
   }
 
+  // قواعد «حجب التطبيقات والمواقع» تصل إلى فلترة DNS تلقائيًا، فتعمل حتى مع راوتر لا يدعم فلترة المواقع.
+  function syncDnsRules() {
+    try {
+      const plan = engine.contentPlan(Date.now(), { requireVerified: false });
+      windowsFilter.setAutoPolicies(plan.map((policy) => ({ mac: policy.mac, domains: policy.blockDomains })));
+    } catch { /* الفلترة تبقى على آخر قواعد صالحة */ }
+  }
+
   async function reconcile() {
+    syncDnsRules();
     if (backup.review() || !network.configured || (routerService?.configured() && !managedAttached)) {
       resetWifi();
       return { confirmed: 0, failed: 0, connected: false, review: Boolean(backup.review()) };
@@ -1767,6 +1776,7 @@ function start(options) {
         const request = model.requests.find((q) => q.id === Number(fields.id));
         if (request) dispatch(`child:${request.d}`, 'request', 'وصل قرار ولي الأمر على طلب السماح.');
       }
+      if (CONTENT_CHANGES.has(action) || action === 'mode.set' || action === 'schedule.save' || action === 'schedule.remove') syncDnsRules();
       const needsNetwork = EFFECTS.has(action) && (!CONTENT_CHANGES.has(action) || network.capabilities.contentPolicy || network.content);
       const restored = action === 'network.refresh' && await restoreRouter();
       const enforcement = restored ? { confirmed: 0, failed: 0, connected: true }

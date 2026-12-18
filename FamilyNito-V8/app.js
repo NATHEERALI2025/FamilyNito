@@ -1591,6 +1591,8 @@ function hotspotFilterView(filter) {
     ? btn(filter.enabled ? 'تشغيل محرك الفلترة' : 'تفعيل الفلترة', 'hotspot-filter-toggle', 'on', 'primary') : '';
   const stop = filter.enabled && filter.canConfigure ? btn('إيقاف الفلترة', 'hotspot-filter-toggle', 'off') : '';
   const add = filter.canConfigure && !hotspotRuleDraft && unconfigured.length ? btn('إضافة حجب لجهاز', 'hotspot-rule-edit', '', 'primary') : '';
+  const auto = filter.autoRules || [];
+  const autoNote = auto.length ? `<p class="on">قواعد «حجب التطبيقات والمواقع» تصل تلقائيًا إلى ${auto.length === 1 ? 'جهاز واحد' : `${auto.length} أجهزة`}: ${auto.map((r) => `<bdi>${esc(r.name || r.mac)}</bdi>${r.applied ? ' ✓' : ' (لم يمر بالفلترة بعد)'}`).join('، ')}</p>` : '';
   const rows = rules.map((rule) => {
     const client = clients.find((item) => item.mac === rule.mac);
     const applied = filter.status === 'ready' && client && rule.applied === true;
@@ -1629,7 +1631,7 @@ function hotspotFilterView(filter) {
     <p class="${filter.status === 'ready' ? 'on' : 'warn'}" role="status">${esc(filter.message || status[filter.status] || 'حالة المحرك غير مؤكدة')}</p>
     ${start || filter.status === 'off' ? '<p>شغّل المحرك من كمبيوتر البيت. إذا ظهر طلب جدار حماية ويندوز، اسمح بالوصول على الشبكات الخاصة.</p>' : ''}
     <div class="tools">${start}${stop}${btn('تحديث حالة الفلترة والأجهزة', 'hotspot-filter-refresh')}${add}</div>
-    ${rows ? `<div class="grid">${rows}</div>` : '<p>لا توجد قواعد حجب لهذه النقطة.</p>'}
+    ${autoNote}${rows ? `<div class="grid">${rows}</div>` : autoNote ? '' : '<p>لا توجد قواعد حجب يدوية هنا؛ القواعد تُضبط من صفحة «حجب التطبيقات والمواقع» وتصل إلى هنا تلقائيًا.</p>'}
     ${filter.canConfigure && !clients.length ? '<p>بعد توصيل الجهاز بواي فاي المودم، افتح موقعًا عليه ثم حدّث القائمة.</p>' : ''}
     ${filter.canConfigure ? hotspotRuleView(clients, unconfigured) : ''}`) + (state.network?.dnsTakeover ? '' : anyRouterDnsGuide(filter));
 }
@@ -2420,7 +2422,9 @@ function actionMessage(action, fields, result) {
   if (action === 'network.fing.remove') return 'حُذف مفتاح Fing.';
   if (action === 'rule.save') return state.network?.capabilities?.siteFiltering
     ? 'حُفظت القاعدة. تظهر حالة التنفيذ في بطاقة الجهاز وقت سريانها.'
-    : 'حُفظت القاعدة. فلترة هذه الخدمة غير متاحة عبر الموصل الحالي.';
+    : state.network?.windowsFilter?.enabled
+      ? 'حُفظت القاعدة وتُطبَّق عبر فلترة DNS على كل جهاز يمر بالفلترة (إن لم تعمل على جهاز، أعد اتصاله بالواي فاي).'
+      : 'حُفظت القاعدة، لكنها لن تعمل حتى تشغّل «فلترة DNS» من صفحة الربط والشبكات؛ الراوتر الحالي لا يفلتر المواقع.';
   if (action === 'mode.set') {
     if (!result.actionable && !result.contentConfigured) return 'حُفظ الوضع. أضف نطاقات الخدمات التي تريد السماح بها.';
     if (!result.actionable && !state.network?.capabilities?.siteFiltering) return 'حُفظ الوضع. يحتاج التنفيذ إلى موصل يدعم فلترة المحتوى.';

@@ -190,3 +190,26 @@ test('coverage counts the home devices whose DNS questions reach the computer', 
   assert.deepEqual(filter.report(true).coverage, { using: 1, usingMacs: [FIRST], total: 2, listening: true });
   await filter.close();
 });
+
+test('rules from the apps page reach the DNS filter automatically and merge with manual rules', async () => {
+  const db = new DatabaseSync(':memory:');
+  const FIRST = '02:00:00:00:00:11';
+  let listener;
+  const filter = createWindowsDnsFilter(db, { available: true,
+    interfaces: () => ({ WiFi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address: '192.168.1.2', gateway: '192.168.1.1', prefixLength: 24,
+      devices: [{ mac: FIRST, address: '192.168.1.11' }] }),
+    openListener: async (options) => { listener = options; return { async close() {} }; } });
+  await filter.refresh();
+  await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [] }, true);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'www.youtube.com'), false);
+  assert.equal(filter.setAutoPolicies([{ mac: FIRST, domains: ['youtube.com', 'googlevideo.com'] }]), true);
+  assert.equal(listener.shouldBlock('192.168.1.11', 'www.youtube.com'), true, 'the apps-page rule now blocks YouTube over DNS');
+  assert.equal(listener.shouldBlock('192.168.1.11', 'example.com'), false);
+  assert.equal(filter.setAutoPolicies([{ mac: FIRST, domains: ['youtube.com', 'googlevideo.com'] }]), false, 'no change → no recompile');
+  const report = filter.report(true);
+  assert.deepEqual(report.autoRules.map((r) => [r.mac, r.domains]), [[FIRST, 2]]);
+  assert.equal(report.rules.length, 0, 'auto rules are not persisted as manual rules');
+  await filter.close();
+  db.close();
+});

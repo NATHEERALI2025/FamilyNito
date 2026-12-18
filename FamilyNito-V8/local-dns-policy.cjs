@@ -252,18 +252,43 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
   // كل جهاز يسأل خادم DNS في الكمبيوتر (لمعرفة هل وصلت الفلترة لأجهزة البيت فعلًا).
   const queriers = new Map();
   let policyByMac = new Map();
+  // قواعد «حجب التطبيقات والمواقع» من البرنامج نفسه (لكل جهاز): تُضاف إلى قواعد الفلترة اليدوية ولا تُحفظ هنا.
+  let autoPolicies = new Map();
 
   function compileRules() {
     policyByMac = new Map(settings.rules.map(rule => [rule.mac,
       new Set([...rule.domains, ...rule.services.flatMap(service => SERVICES[service])])]));
+    for (const [mac, domains] of autoPolicies) {
+      const existing = policyByMac.get(mac) || new Set();
+      for (const domain of domains) existing.add(domain);
+      policyByMac.set(mac, existing);
+    }
   }
   compileRules();
+
+  function setAutoPolicies(list) {
+    const next = new Map();
+    for (const row of Array.isArray(list) ? list : []) {
+      const mac = normalizeMac(row?.mac);
+      const domains = Array.isArray(row?.domains) ? row.domains.filter(domain => typeof domain === 'string' && domain.length < 254).map(domain => domain.toLowerCase()) : [];
+      if (mac && domains.length) next.set(mac, new Set(domains));
+    }
+    const changed = next.size !== autoPolicies.size || [...next].some(([mac, domains]) => {
+      const previous = autoPolicies.get(mac);
+      return !previous || previous.size !== domains.size || [...domains].some(domain => !previous.has(domain));
+    });
+    autoPolicies = next;
+    if (changed) compileRules();
+    return changed;
+  }
 
   function report(local, names = new Map()) {
     const devices = [...(snapshot?.clients || [])].map(([address, mac]) => ({ address, mac, name: names.get(mac) || '' }));
     return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
       enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
       canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(), sharing: sharingReport(), coverage: coverageReport(devices),
+      autoRules: [...autoPolicies].map(([mac, domains]) => ({ mac, domains: domains.size, name: names.get(mac) || '',
+        applied: Boolean(listener) && (queriers.get(mac) || 0) > Date.now() - 600000 })),
       rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
         const address = devices.find(row => row.mac === rule.mac)?.address;
         const last = dnsSeen.get(rule.mac);
@@ -474,7 +499,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     } else if (local && !listener) await activate();
   }
 
-  return { report, configure, refresh, clientMac, async close() {
+  return { report, configure, refresh, clientMac, setAutoPolicies, async close() {
     closed = true;
     await stop();
     await pendingStart;

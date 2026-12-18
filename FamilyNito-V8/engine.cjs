@@ -509,15 +509,15 @@ class Engine {
         }).map(({ id, mac, assignmentVersion }) => ({ id, mac, assignmentVersion }));
     }
 
-    contentPlan(now = Date.now(), { state = this.read(), observedAt = now, permitApproval = true, deviceId } = {}) {
-        if (!state.gatewayOnline) return [];
+    contentPlan(now = Date.now(), { state = this.read(), observedAt = now, permitApproval = true, deviceId, requireVerified = true } = {}) {
+        if (requireVerified && !state.gatewayOnline) return [];
         const currentTime = zoneTime(now, state.settings.timezone);
         const modes = activeModes(state, now);
         const essential = state.settings.essentialDomains ?? [];
         const policies = [];
         for (const device of state.devices.filter(row => deviceId === undefined || row.id === deviceId)) {
             const observed = state.observations[device.mac];
-            const verified = confirmedDevice(state, device, observedAt) || (!observed?.connected && observed?.contentVerified);
+            const verified = !requireVerified || confirmedDevice(state, device, observedAt) || (!observed?.connected && observed?.contentVerified);
             if (!verified || !permitsPolicy(state.people.find(person => person.id === device.p))) continue;
 
             const { mode, paused } = devicePolicy(state, device, now, currentTime, modes, permitApproval);
