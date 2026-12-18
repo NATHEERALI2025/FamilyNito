@@ -41,6 +41,7 @@ let mScope = 'all', mTab = 'net';
 let scheduleScope = 'all', dashScope = 'all', manageScope = 'all', filterScope = 'all', mobileScope = 'all';
 let quickScope = 'all';
 let manageView = 'list', scheduleView = 'allow', mobilePage = 'control', mobilePane = 'devices', mobileDevice = 0;
+let addDeviceError = '';
 const inventoryTabs = { connected: 'متصلة الآن', offline: 'غير متصلة', recent: 'آخر ظهور' };
 const inventoryHash = '#router-devices-';
 let inventoryView = 'connected';
@@ -881,7 +882,7 @@ function manageDevicesView() {
     if (manageView === 'add') {
       const identify = state.canIdentifyThisDevice ? btn('تعرّف على هذا الجهاز', 'router-identify-device') : '';
       const tools = `<div class="tools search-tools"><label>بحث في كل الأجهزة <input id="router-inventory-search" type="search" maxlength="100" autocomplete="off" placeholder="اسم الجهاز أو النوع أو عنوان MAC" value="${esc(inventorySearch)}"></label>${btn('تحديث القائمة', 'network-refresh')}${btn('فحص أنواع الأجهزة', 'router-detect-types')}${identify}</div>`;
-      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
+      return html + card(`<h3>إضافة جهاز</h3><input id="dn" placeholder="اسم الجهاز" maxlength="80"><input id="dm" dir="ltr" placeholder="عنوان MAC"><select id="dt" aria-label="نوع الجهاز">${options(types,'أخرى')}</select><select id="dp" aria-label="فرد العائلة">${option('', 'اختر الفرد','')}${people().map((p) => option(p.id,p.n,manageScope === 'p' + p.id ? p.id : '')).join('')}</select>${btn('إضافة','device-add','','primary')}${addDeviceError ? `<p class="warn">${esc(addDeviceError)}</p>` : people().length ? '' : '<p class="warn">لا يوجد أفراد بعد: أضف فردًا من زر «إضافة ابن / فرد» ثم أضف الجهاز.</p>'}<h3>أجهزة الراوتر</h3>${tools}${fingSetupView()}${fingerbankSetupView()}${routerDeviceReviewPanel()}${routerDeviceLabelForm()}${routerDeviceReviewForm()}<div id="router-device-results">${routerDeviceResults()}</div>`);
     }
   }
   return html + card(filterBar() + `<div class="scroll"><table><tr><th>الجهاز</th><th>النوع</th><th>الفرد</th><th>الإسناد</th><th>الثقة</th></tr>${filtered().filter((d) => scope(manageScope).includes(d)).map((d) => `<tr><td>${esc(d.n)}<br><small dir="ltr">${esc(d.mac)}</small></td><td>${esc(d.type)}</td><td>${esc(pname(d.p))}</td><td>${isOwner() ? `<select data-reassign="${esc(d.id)}" aria-label="إسناد الجهاز">${option('', 'اختر الفرد', d.p ?? '')}${people().map((p) => option(p.id,p.n,d.p)).join('')}</select>` : '—'}</td><td>${d.trusted || d.verified ? 'موثّق' : 'بانتظار التحقق'}${isOwner() && d.p && (d.trusted || d.verified) ? btn('اقتران الجهاز','child-pair',d.id) : ''}</td></tr>`).join('')}</table></div>`);
@@ -2990,7 +2991,15 @@ function handleAction(action, selected) {
       if (!confirm(`حذف ${member.n} ومحادثته العائلية؟${move} سيبقى سجل طلبات السماح.`)) return;
       return perform('person.remove', { id, reassignTo });
     }
-    case 'device-add': return perform('device.add', { n: value('dn').trim(), type: value('dt'), p: numerical('dp'), mac: value('dm').trim() }, () => { manageView = 'list'; });
+    case 'device-add': {
+      addDeviceError = '';
+      if (!people().length) addDeviceError = 'أضف فردًا من العائلة أولًا من زر «إضافة ابن / فرد» ثم ارجع لإضافة الجهاز.';
+      else if (!value('dn').trim()) addDeviceError = 'اكتب اسم الجهاز.';
+      else if (!/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(value('dm').trim())) addDeviceError = 'عنوان MAC غير صحيح؛ صيغته مثل 26:8c:87:f0:2a:9e.';
+      else if (!value('dp')) addDeviceError = 'اختر فرد العائلة الذي يملك هذا الجهاز.';
+      if (addDeviceError) { render(); $('dp')?.focus(); return; }
+      return perform('device.add', { n: value('dn').trim(), type: value('dt'), p: numerical('dp'), mac: value('dm').trim() }, () => { manageView = 'list'; addDeviceError = ''; });
+    }
     case 'show-detected-devices':
       if (!isOwner() || !state.network?.ready) return;
       openRouterInventory();
