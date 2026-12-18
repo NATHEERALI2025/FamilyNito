@@ -1028,3 +1028,10 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 .guide-steps>li>b{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#cfd8e2;color:#1d2b38}
 .guide-steps>li>b.gs-ok{background:#1fa36b;color:#fff}
 .guide-steps>li>div{flex:1;display:grid;gap:6px}
+
+/* المساعد الذكي */
+.help-pill{border-radius:999px;font-weight:700}
+.assistant-answer{margin-top:14px;padding:14px;border-radius:12px;background:#eef8f5;border:1px solid #bfe3d8;display:grid;gap:6px}
+.assistant-answer h4{margin:0}
+#assistant-question{width:100%;min-height:84px}
+.assistant-answer p{margin:2px 0}

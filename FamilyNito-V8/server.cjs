@@ -21,6 +21,7 @@ const { configureWindowsPhone } = require('./phone-setup.cjs');
 const { catalogEntries, identifyRouter, matchRouterName } = require('./router-catalog.cjs');
 const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
 const { diagnoseRouter } = require('./router-diagnose.cjs');
+const { createAssistant } = require('./assistant.cjs');
 const { recognizeBrand, notRouter } = require('./router-knowledge.cjs');
 const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
@@ -225,6 +226,8 @@ function start(options) {
   const access = new Access(db, password, storageKey);
   const communication = new FamilyCommunication(db, storageKey);
   const backup = new FamilyBackup(db, engine, communication);
+  const assistant = createAssistant({ db, version: require('./package.json').version,
+    ...(options.assistantConfig ? { config: options.assistantConfig } : {}), ...(options.assistantFetch ? { fetchImpl: options.assistantFetch } : {}) });
   const presence = new WifiPresence(db, options.presenceOptions);
   const windowsFilter = createWindowsDnsFilter(db, { ...(options.windowsFilter || { available: false }),
     onVpnAttempt: (mac) => {
@@ -1045,6 +1048,7 @@ function start(options) {
       dhcpWatch: ownerView ? { status: dhcpWatcher ? dhcpWatcher.status() : 'unavailable', known: dhcpKnown.size } : null,
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
         dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null,
+        assistant: ownerView ? assistant.status() : null,
         approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null,
         systemHealth: ownerView ? systemHealth : null,
         portal: ownerView ? { ...portalSettings(), active: portalActive(), running: Boolean(portalServer), waiting: portalMacs.size,
@@ -1224,7 +1228,18 @@ function start(options) {
     const requester = requestWebsite === tailnet ? `ts:${req.headers['tailscale-user-login']}` : req.socket.remoteAddress;
     const backupRoute = name === '/api/backup/save' || name === '/api/backup/restore';
     if (backupRoute && access.session(token, engine.state())?.role !== 'owner') throw failure(403, 'إدارة النسخ الاحتياطية متاحة للمالك.');
-    const fields = await readInput(req, name === '/api/backup/restore' ? Math.ceil(MAX_BACKUP * 4 / 3) + 8192 : undefined);
+    const assistantRoute = name === '/api/assistant';
+    if (assistantRoute && access.session(token, engine.state())?.role !== 'owner') throw failure(403, 'المساعد الذكي متاح للمالك.');
+    const fields = await readInput(req, name === '/api/backup/restore' ? Math.ceil(MAX_BACKUP * 4 / 3) + 8192
+      : assistantRoute ? 2_200_000 : undefined);
+    if (assistantRoute) {
+      checkRate(`assistant:${requester}`);
+      try {
+        return send(res, 200, { ok: true, data: await assistant.ask(fields) });
+      } catch (error) {
+        throw failure(error.status || 502, error.message || 'المساعد لم يرد الآن.');
+      }
+    }
     if (name === '/api/login' || name === '/api/join' || name === '/api/recover' || name === '/api/delegate/login') {
       if (!access.hasOwner()) throw failure(409, 'أنشئ كلمة مرور المالك من صفحة FamilyNito على الكمبيوتر.');
       checkRate(requester);

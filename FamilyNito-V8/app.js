@@ -1334,6 +1334,74 @@ function runRouterDiagnosis() {
   });
 }
 
+// المساعد الذكي 🆘: سؤال بكلام المالك + تقرير فحص بلا كلمات مرور + صورة اختيارية، والجواب بإجراءات آمنة يضغطها بنفسه.
+let assistantState = { busy: false, answer: null, actions: [], question: '', error: '' };
+function assistantCard() {
+  const info = state.network?.assistant;
+  if (!isOwner() || !info) return card('<p>المساعد متاح لمالك البرنامج.</p>');
+  if (!info.configured) {
+    return card('<h3>🆘 المساعد الذكي</h3><p class="warn">المساعد الذكي غير مفعّل في هذه النسخة بعد. استخدم «🩺 فحص وإصلاح الربط» في صفحة الراوتر.</p>');
+  }
+  const answer = assistantState.answer ? `<div class="assistant-answer" role="status"><h4>جواب المساعد</h4>
+      ${assistantState.answer.split(/\n+/).map((line) => `<p>${esc(line)}</p>`).join('')}
+      ${assistantState.actions.length ? `<p><b>خطوات يقترحها المساعد — لا يُنفَّذ شيء إلا إذا ضغطت:</b></p><div class="tools">${assistantState.actions
+        .map((item) => item.id === 'health-open' ? btn(item.label, 'status-open', 'sec-health') : btn(item.label, item.id)).join('')}</div>` : ''}
+      <small>المساعد ذكاء اصطناعي وقد يخطئ. تأكد قبل أي تغيير مهم.</small></div>` : '';
+  return card(`<h3>🆘 المساعد الذكي</h3>
+    <p>اكتب مشكلتك بكلامك، وأرفق صورة للشاشة إن أردت. يقرأ المساعد تقرير الفحص ويجيبك بخطوات.</p>
+    <form id="assistant-form" autocomplete="off">
+      <label>ما المشكلة؟ <textarea id="assistant-question" maxlength="1000" rows="3" required placeholder="مثال: الراوتر مكتوب غير متصل من أمس">${esc(assistantState.question)}</textarea></label>
+      <label class="check"><input type="checkbox" id="assistant-report" checked> أرفق تقرير الفحص (لا يحتوي أي كلمة مرور)</label>
+      <label>صورة للشاشة (اختياري) <input type="file" id="assistant-image" accept="image/png,image/jpeg,image/webp"></label>
+      <div class="tools"><button type="submit" class="primary" ${assistantState.busy ? 'disabled' : ''}>${assistantState.busy ? 'جارٍ سؤال المساعد…' : 'إرسال للمساعد'}</button></div>
+    </form>
+    <small>يُرسل سؤالك والتقرير والصورة إلى خادم المساعد عبر الإنترنت للحصول على الجواب فقط.</small>
+    ${answer}`);
+}
+
+function readImageFile(file) {
+  if (!file) return Promise.resolve(null);
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_500_000) {
+    return Promise.reject(new Error('الصورة يجب أن تكون PNG أو JPEG أو WEBP وأصغر من 1.5 ميجابايت.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ type: file.type, data: String(reader.result).split(',')[1] || '' });
+    reader.onerror = () => reject(new Error('تعذرت قراءة الصورة.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function askAssistant() {
+  if (assistantState.busy) return;
+  const question = (value('assistant-question') || '').trim();
+  if (question.length < 3) return setNotice('اكتب مشكلتك في جملة واحدة على الأقل.');
+  const withReport = Boolean($('assistant-report')?.checked);
+  const file = $('assistant-image')?.files?.[0];
+  assistantState = { ...assistantState, busy: true, question, error: '' };
+  render();
+  try {
+    const image = await readImageFile(file);
+    let report = '';
+    if (withReport) {
+      if (state.network?.canInspect) {
+        const result = await api('/api/action', { action: 'network.diagnose' }).catch(() => null);
+        if (result?.diagnosis) routerDiagnosis = result.diagnosis;
+      }
+      report = [routerDiagnosis?.report || '', `حالة الراوتر: ${state.network?.status || ''}`,
+        `فلترة DNS: ${state.network?.windowsFilter?.status || 'غير متاحة'}`].filter(Boolean).join('\n');
+    }
+    const result = await api('/api/assistant', { question, report, image, page: statusPanel || `tab-${tab}` });
+    if (!result) return;
+    const data = result.data || {};
+    assistantState = { busy: false, question, answer: data.answer || '', actions: data.actions || [], error: '' };
+  } catch (error) {
+    assistantState = { ...assistantState, busy: false };
+    setNotice(error.message || 'تعذر سؤال المساعد.');
+  }
+  render();
+}
+
 function routerLoginCard(link) {
   if (!isOwner() || !link.canInspect) return '';
   const canLogin = link.canConnectRouter || link.canVerifyRouter;
@@ -1896,7 +1964,7 @@ const FING_REASONS = {
 
 // نافذة «حالة الربط»: كل مؤشر في الأعلى يفتح تفاصيله وأزراره في مكان واحد ثابت.
 let statusPanel = null;
-const STATUS_ITEMS = [['sec-router', 'الراوتر'], ['fing-setup', 'Fing'], ['fingerbank-setup', 'Fingerbank'], ['sec-dns', 'فلترة DNS'], ['sec-health', 'التشغيل الدائم']];
+const STATUS_ITEMS = [['assistant', '🆘 المساعد الذكي'], ['sec-router', 'الراوتر'], ['fing-setup', 'Fing'], ['fingerbank-setup', 'Fingerbank'], ['sec-dns', 'فلترة DNS'], ['sec-health', 'التشغيل الدائم']];
 function forceOpen(html) {
   return html.replace(/<details class="sharepanel" id="(fing-setup|fingerbank-setup)"(?: open)?>/, '<details class="sharepanel" id="$1" open>');
 }
@@ -1912,7 +1980,8 @@ function routerStatusView() {
 function statusCenterView() {
   const views = { 'sec-router': routerStatusView, 'fing-setup': () => card(forceOpen(fingSetupView()) || '<p>إعداد Fing متاح من كمبيوتر البيت.</p>'),
     'fingerbank-setup': () => card(forceOpen(fingerbankSetupView()) || '<p>إعداد Fingerbank متاح من كمبيوتر البيت.</p>'),
-    'sec-dns': () => hotspotFilterView(state.network?.windowsFilter), 'sec-health': () => healthCard() || card('<p>الفحص متاح من كمبيوتر البيت.</p>') };
+    'sec-dns': () => hotspotFilterView(state.network?.windowsFilter), 'sec-health': () => healthCard() || card('<p>الفحص متاح من كمبيوتر البيت.</p>'),
+    assistant: assistantCard };
   const body = (views[statusPanel] || views['sec-router'])();
   const name = STATUS_ITEMS.find(([id]) => id === statusPanel)?.[1] || 'الراوتر';
   return `<div class="status-center"><div class="status-center-head"><h3>${esc(name)}</h3>${btn('✕ إغلاق', 'status-close')}</div>${body}</div>`;
@@ -1931,7 +2000,7 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn('🆘 مساعدة', 'status-open', 'assistant', 'help-pill') : ''}</div>`;
 }
 
 function filterPill() {
@@ -2628,6 +2697,7 @@ function handleAction(action, selected) {
       break;
     case 'rw-detect': if (routerWizard.step === 'unsupported') routerWizard.step = 1; return routerWizardDetect();
     case 'router-diagnose': return runRouterDiagnosis();
+    case 'assistant-ask': return askAssistant();
     case 'dns-guide-step':
       if (!['reserve', 'router'].includes(selected)) return;
       dnsGuideDone[selected] = !dnsGuideDone[selected];
@@ -2990,7 +3060,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('submit', (event) => {
   const actions = { 'router-inspect-form': 'network-inspect', 'router-verify-form': 'network-verify',
-    'router-wizard-1': 'rw-next1', 'router-wizard-2': 'rw-next2',
+    'router-wizard-1': 'rw-next1', 'router-wizard-2': 'rw-next2', 'assistant-form': 'assistant-ask',
     'fing-setup-form': 'fing-save', 'fingerbank-setup-form': 'fingerbank-save', 'wifi-settings-form': 'wifi-save', 'router-device-review-form': 'router-device-review-save',
     'hotspot-rule-form': 'hotspot-rule-save' };
   if (!Object.hasOwn(actions, event.target.id)) return;
