@@ -36,9 +36,9 @@ try {
 
 # 4) جدار الحماية: السماح لأجهزة البيت بالوصول إلى خادم DNS الخاص بالبرنامج (منفذ 53) وإزالة أي حظر سابق لـ FamilyNito
 try {
-    foreach ($rule in @(Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue)) {
-        $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
-        if ($app -and [string]$app.Program -match 'FamilyNito') { Remove-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue }
+    foreach ($filter in @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { [string]$_.Program -match 'FamilyNito' })) {
+        $rule = $filter | Get-NetFirewallRule -ErrorAction SilentlyContinue
+        if ($rule -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Block') { Remove-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue }
     }
     $scope = @{ Direction = 'Inbound'; Action = 'Allow'; Profile = 'Any'; LocalPort = 53; RemoteAddress = 'LocalSubnet'; Enabled = 'True' }
     foreach ($proto in 'UDP', 'TCP') {

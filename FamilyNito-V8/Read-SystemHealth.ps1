@@ -40,19 +40,29 @@ if ($sleep) {
 }
 
 # 7) جدار الحماية: هل يسمح لأجهزة البيت بالوصول إلى خادم DNS (منفذ 53) على هذا الكمبيوتر؟
-try {
-    $rules = @(Get-NetFirewallRule -Direction Inbound -Enabled True -ErrorAction Stop)
+#    نقرأ المرشّحات مرة واحدة بدل المرور على كل قاعدة (المرور على مئات القواعد كان يستغرق دقائق).
+$firewallJob = Start-Job -ScriptBlock {
     $allow = $false; $block = $false
-    foreach ($rule in $rules) {
-        $port = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
+    $dnsRules = @(Get-NetFirewallPortFilter -Protocol UDP -ErrorAction SilentlyContinue |
+        Where-Object { @($_.LocalPort) -contains '53' } | Get-NetFirewallRule -ErrorAction SilentlyContinue |
+        Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' })
+    foreach ($rule in $dnsRules) {
+        if ($rule.Name -eq 'FamilyNitoDns') { $allow = $true; break }
         $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
-        $onDns = ($port -and $port.Protocol -eq 'UDP' -and (@($port.LocalPort) -contains '53' -or @($port.LocalPort) -contains 'Any'))
-        $onNito = ($app -and [string]$app.Program -match 'FamilyNito')
-        if ($rule.Action -eq 'Allow' -and $onDns -and ($onNito -or $rule.Name -eq 'FamilyNitoDns')) { $allow = $true }
-        if ($rule.Action -eq 'Block' -and $onNito) { $block = $true }
+        if ($app -and ([string]$app.Program -match 'FamilyNito' -or [string]$app.Program -eq 'Any')) { $allow = $true; break }
     }
-    $result.dnsFirewall = if ($block) { 'blocked' } elseif ($allow) { 'allowed' } else { 'missing' }
-} catch {}
+    $nitoApps = @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { [string]$_.Program -match 'FamilyNito' })
+    foreach ($filter in $nitoApps) {
+        $rule = $filter | Get-NetFirewallRule -ErrorAction SilentlyContinue
+        if ($rule -and $rule.Enabled -eq 'True' -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Block') { $block = $true }
+    }
+    if ($block) { 'blocked' } elseif ($allow) { 'allowed' } else { 'missing' }
+}
+if (Wait-Job $firewallJob -Timeout 25) {
+    $firewall = Receive-Job $firewallJob
+    if ($firewall) { $result.dnsFirewall = [string]$firewall }
+}
+Remove-Job $firewallJob -Force
 
 # 6) التشغيل مع ويندوز
 $startup = [Environment]::GetFolderPath('Startup')
