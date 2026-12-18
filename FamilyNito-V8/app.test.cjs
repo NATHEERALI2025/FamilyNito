@@ -919,7 +919,7 @@ test('the update banner and card read the server state and offer «تحديث ا
   const page = browser({ ...owner, network: { ...owner.network,
     update: { current: '8.0.36', latest: '8.0.37', available: true, notes: 'إصلاحات', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
   const banner = page.run('updateBanner()');
-  assert.match(banner, /يتوفر إصدار جديد 8\.0\.37/);
+  assert.match(banner, /يتوفر تحديث جديد: الإصدار 8\.0\.37/);
   assert.match(banner, /data-act="update-apply"/);
   const card = page.run('updateCard()');
   assert.match(card, /فحص التحديثات الآن/);
@@ -944,4 +944,16 @@ test('a rule on «الجميع» shows as inherited on a device instead of «م�
   assert.doesNotMatch(row, /rule-state open/);
   const view = page.run('rulesView()');
   assert.match(view, /قاعدة موروثة/);
+});
+
+test('«ما الجديد» opens the settings section with the release notes visible', () => {
+  const page = browser({ ...owner, network: { ...owner.network,
+    update: { current: '8.0.40', latest: '8.0.41', available: true, notes: '# الجديد\n- شريط تقدم', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
+  assert.doesNotMatch(page.run('updateBanner()'), /شريط تقدم/);
+  page.run("handleAction('update-notes', '')");
+  assert.match(page.run('updateBanner()'), /شريط تقدم/, 'the notes open right under the green banner');
+  assert.match(page.run('updateBanner()'), /إخفاء ما الجديد/);
+  page.run("handleAction('status-open', 'sec-update')");
+  assert.equal(page.run('tab'), 9);
+  assert.match(page.run('views[9]()'), /شريط تقدم/);
 });

@@ -1851,6 +1851,7 @@ function wifiAlertsView() {
 
 // التحديث التلقائي: شريط أعلى الصفحة عند توفر إصدار أحدث، وبطاقة في الإعدادات لفحص التحديثات وتثبيتها.
 let updateWatch = null;
+let updateNotesOpen = false;
 function announceCompletedUpdate() {
   try {
     const expected = localStorage.getItem('fn-updated-to');
@@ -1872,8 +1873,9 @@ function updateBanner() {
     return `<div class="update-banner busy" role="status"><b>⏳ ${esc(u.message || 'جارٍ التحديث…')}</b>${updateProgress(u)}<small>لا تغلق البرنامج. سيُعاد تشغيله تلقائيًا وتُحدَّث هذه الصفحة.</small></div>`;
   }
   if (!u.available) return '';
-  return `<div class="update-banner" role="status"><b>🆕 يتوفر إصدار جديد ${esc(u.latest)}</b> (لديك ${esc(u.current)})
-    <div class="tools">${u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : '<small>التحديث يُثبَّت من كمبيوتر البيت.</small>'}${btn('ما الجديد', 'status-open', 'sec-update')}</div></div>`;
+  const notes = updateNotesOpen ? `<pre class="update-notes" dir="auto">${esc(u.notes || 'لا توجد ملاحظات مرفقة بهذا الإصدار.')}</pre>` : '';
+  return `<div class="update-banner${updateNotesOpen ? ' open' : ''}" role="alert"><b>🟢 يتوفر تحديث جديد: الإصدار ${esc(u.latest)}</b> (لديك ${esc(u.current)})
+    <div class="tools">${u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : '<small>التحديث يُثبَّت من كمبيوتر البيت.</small>'}${btn(updateNotesOpen ? 'إخفاء ما الجديد' : 'ما الجديد', 'update-notes')}</div>${notes}</div>`;
 }
 function updateCard() {
   const u = state.network?.update;
@@ -2999,6 +3001,7 @@ function handleAction(action, selected) {
       setNotice('أُخفي المعالج. تجده دائمًا في «الإعدادات والحماية».');
       break;
     case 'mobile-sections': mobileSectionsOpen = !mobileSectionsOpen; break;
+    case 'update-notes': updateNotesOpen = !updateNotesOpen; break;
     case 'status-open':
       if (!isOwner()) return;
       if (selected === 'sec-update') { statusPanel = null; tab = 9; globalThis.scrollTo?.(0, 0); break; }
