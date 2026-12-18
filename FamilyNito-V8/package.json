@@ -1,6 +1,6 @@
 {
   "name": "familynito-v8",
-  "version": "8.0.36",
+  "version": "8.0.37",
   "private": true,
   "engines": { "node": ">=24" },
   "dependencies": { "qrcode-generator": "2.0.4", "web-push": "4.0.0" }

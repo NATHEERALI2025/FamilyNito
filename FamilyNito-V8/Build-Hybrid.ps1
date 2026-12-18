@@ -55,6 +55,11 @@ try {
     } catch {
         Write-Host "UPDATE SIGN SKIPPED: $($_.Exception.Message)"
     }
+    if (Test-Path -LiteralPath (Join-Path $release 'NO-INSTALL')) {
+        Write-Host 'INSTALL SKIPPED: وُجد ملف NO-INSTALL في مجلد release (بناء للنشر فقط).'
+        Stop-Transcript | Out-Null
+        exit 0
+    }
     Write-Host '4) إيقاف النسخة التجريبية...'
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
         $_.CommandLine -like '*server.cjs*' -and $_.CommandLine -notlike '*--managed*'
