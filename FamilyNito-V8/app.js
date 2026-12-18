@@ -2343,10 +2343,16 @@ async function api(path, fields, signal) {
   return result;
 }
 
+// حقول تتغير كل بضع ثوانٍ دون أثر مرئي (أوقات الفحص والقراءة): لا تستدعي إعادة رسم الصفحة.
+const VOLATILE_KEYS = new Set(['clock', 'checkedAt', 'observedAt', 'inventoryCapturedAt', 'capturedAt', 'updatedAt', 'at']);
+function stableSerialize(value) {
+  return JSON.stringify(value, (key, item) => (VOLATILE_KEYS.has(key) ? undefined : item));
+}
+
 function updateState(next) {
   if (!next?.actor?.role) throw new Error('لم تصل بيانات الجلسة.');
-  const serialized = JSON.stringify(next);
-  if (lastState === serialized) return false;
+  const serialized = stableSerialize(next);
+  if (lastState === serialized) { state = next; return false; }
   if (!state && (phoneEntry() || phoneViewport() || next.actor.role === 'child')) {
     tab = phoneViewport() && next.actor.role === 'owner' && ownerMobileView === 'detail' ? 0 : 10;
   }

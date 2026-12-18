@@ -1071,3 +1071,7 @@ body.mobile-layout #nav .mobile-nav-grid button[data-act="tab"].active { backgro
 body.mobile-layout #nav button.mobile-sections-toggle, body.mobile-layout #nav button.mobile-sections-toggle:hover { background: var(--mobile-rail, #fff); color: var(--fn-ink, #17394e); border-color: var(--mobile-border, #d5e3e8); }
 body.mobile-layout #nav button.mobile-sections-toggle.open { border-color: var(--fn-accent, #087f80); }
 body.mobile-layout[data-mode] #nav button.mobile-sections-toggle b { color: var(--fn-accent, #087f80); }
+
+/* شريط التمرير يحجز مكانه دائمًا حتى لا يتغير عرض الصفحة عند إعادة الرسم */
+html { scrollbar-gutter: stable; }
+body:not(.mobile-layout) article { min-height: 100vh; }
