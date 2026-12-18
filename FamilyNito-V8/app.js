@@ -670,6 +670,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
   };
   const statuses = { connected: 'متصل', offline: 'غير متصل', unknown: 'الحالة غير مؤكدة' };
   const actions = new Set(discovered.filter((device) => device.canControl).map((device) => device.mac));
+  const controlNotes = new Map(discovered.filter((device) => device.controlNote).map((device) => [device.mac, device.controlNote]));
   const query = inventorySearch.trim().toLowerCase().replace(/أونر|اونر|هونر/g, 'honor');
   const macQuery = /^[a-f0-9:-]+$/.test(query) ? query.replace(/[:-]/g, '') : '';
   const results = query ? devices.filter((device) => (
@@ -684,7 +685,7 @@ function routerInventoryResults(inventory, assigned, discovered) {
     const name = device.alias || memberDevice?.n || device.name || 'جهاز بلا اسم';
     const action = assigned.has(device.mac) ? '<p>مضاف إلى العائلة</p>'
       : device.presence === 'connected' ? (actions.has(device.mac) ? btn('اختيار الجهاز', 'discovered-add', device.mac)
-        : '<p>التحكم غير متاح لهذا الجهاز</p>') : '';
+        : `<p class="warn">التحكم غير متاح لهذا الجهاز${controlNotes.has(device.mac) ? `: ${esc(controlNotes.get(device.mac))}` : ''}</p>`) : '';
     const lastSeen = device.lastSeenAt == null ? 'وقت آخر ظهور غير متاح' : `آخر ظهور ${timeLabel(device.lastSeenAt)}`;
     const origin = routerChosenType(device, memberDevice) ? 'اختيارك' : { model: 'موديل الجهاز', router: 'فئة الراوتر', system: 'نظام الجهاز',
       network: 'النوع المعلن على الشبكة', browser: 'متصفح الجهاز', name: 'اسم الجهاز', fing: 'Fing', dhcp: 'بصمة الاتصال (DHCP)', fingerbank: 'Fingerbank' }[device.typeSource];
@@ -850,7 +851,7 @@ function routerDeviceResults() {
     const memberDevice = assigned.get(d.mac);
     const sourceName = { fing: 'Fing', dhcp: 'DHCP', fingerbank: 'Fingerbank' }[d.typeSource];
     const source = sourceName && !routerChosenType(d, memberDevice) ? ` <small>${sourceName}</small>` : '';
-    return `<div class="device"><strong>${esc(memberDevice?.n || d.name || 'جهاز بلا اسم')}</strong><small dir="ltr">${esc(d.mac)}</small><p>${esc(routerDeviceType(d, memberDevice))}${source}</p>${memberDevice ? '<p>مضاف إلى العائلة</p>' : d.canControl ? btn('اختيار الجهاز','discovered-add',d.mac) : '<p>التحكم غير متاح لهذا الجهاز</p>'}</div>`;
+    return `<div class="device"><strong>${esc(memberDevice?.n || d.name || 'جهاز بلا اسم')}</strong><small dir="ltr">${esc(d.mac)}</small><p>${esc(routerDeviceType(d, memberDevice))}${source}</p>${memberDevice ? '<p>مضاف إلى العائلة</p>' : d.canControl ? btn('اختيار الجهاز','discovered-add',d.mac) : `<p class="warn">التحكم غير متاح لهذا الجهاز${d.controlNote ? `: ${esc(d.controlNote)}` : ''}</p>`}</div>`;
   }).join('');
   return `${summary}<h3>الأجهزة المكتشفة من الراوتر (${esc(discovered.length)})</h3>${cards ? `<div class="grid">${cards}</div>` : empty(query ? 'لا أجهزة تطابق البحث.' : 'لا أجهزة في قراءة الراوتر الحالية.')}`;
 }
@@ -2997,14 +2998,19 @@ function handleAction(action, selected) {
     case 'discovered-add': {
       const discovered = (state.discovered || []).find((d) => d.mac === selected);
       if (!discovered?.canControl || devices().some((device) => device.mac === selected)) return setNotice('هذا الجهاز غير متاح للإضافة من نتائج الراوتر.');
+      // نموذج الإضافة يعيش في «إدارة الأجهزة والأبناء»: ننتقل إليه من أي صفحة (مثل «الأجهزة المتصلة»).
       manageView = 'add';
+      tab = 2;
+      statusPanel = null;
       render();
       const reported = state.deviceInventory?.devices.find((device) => device.mac === selected);
-      $('dn').value = reported?.alias || discovered.name || '';
-      $('dm').value = discovered.mac;
+      if ($('dn')) $('dn').value = reported?.alias || discovered.name || '';
+      if ($('dm')) $('dm').value = discovered.mac;
       const suggested = reported?.userType || reported?.type || discovered.type;
-      $('dt').value = types.includes(suggested) ? suggested : 'أخرى';
-      $('dp').focus();
+      if ($('dt')) $('dt').value = types.includes(suggested) ? suggested : 'أخرى';
+      $('dp')?.focus();
+      globalThis.scrollTo?.(0, 0);
+      setNotice(`اكتمل تعبئة بيانات «${discovered.name || discovered.mac}». اختر فرد العائلة ثم اضغط «إضافة».`);
       return;
     }
     case 'allow': return setDevicePolicy(selected, 0);

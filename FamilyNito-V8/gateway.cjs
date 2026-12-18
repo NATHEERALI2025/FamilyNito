@@ -286,6 +286,7 @@ function observedState(payload, options) {
                 osHints: row.osHints.slice(0, 4).filter((value) => typeof value === 'string').map((value) => value.slice(0, 80)),
             } : {}),
             ...(addresses.length === 1 ? { inventoryAddress: addresses[0] } : {}),
+            ...(typeof row.controlNote === 'string' && row.controlNote ? { controlNote: row.controlNote.slice(0, 200) } : {}),
             canControl: payload.ready && listed && options.canWrite && row.canControl === true && !options.protectedMacs.has(mac),
         });
     }

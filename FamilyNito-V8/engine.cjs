@@ -378,8 +378,8 @@ class Engine {
         state.discovered = state.gatewayOnline
             ? Object.values(state.observations)
                 .filter(device => device.connected && now - device.observedAt < 45_000)
-                .map(({ mac, name, canControl, type, typeSource }) => ({ mac, name, canControl,
-                    ...(type ? { type, typeSource } : {}) })) : [];
+                .map(({ mac, name, canControl, type, typeSource, controlNote }) => ({ mac, name, canControl,
+                    ...(type ? { type, typeSource } : {}), ...(controlNote ? { controlNote } : {}) })) : [];
         const inventory = state.routerInventory;
         if (inventory) {
             const current = state.gatewayOnline && now - inventory.capturedAt < INVENTORY_FRESHNESS;
@@ -449,6 +449,7 @@ class Engine {
                     mac, name: typeof row.name === "string" ? row.name.slice(0, 100) : "",
                     ...detectedType(row),
                     canControl: row.canControl === true, connected: row.connected !== false,
+                    ...(typeof row.controlNote === "string" && row.controlNote ? { controlNote: row.controlNote.slice(0, 200) } : {}),
                     paused: typeof row.paused === "boolean" ? row.paused : null, observedAt: now,
                     explicitPaused: typeof row.explicitPaused === "boolean" ? row.explicitPaused : null,
                     managed: previous?.managed === true,
