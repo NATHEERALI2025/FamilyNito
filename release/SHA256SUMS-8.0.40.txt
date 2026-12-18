@@ -1,2 +1,0 @@
-efc3b7126979e4466a8817a1ba802522b0da9aa646e5facf12e32c77eac74939  FamilyNito-V8-Setup-8.0.40.exe
-b5a0bdad0d9488846437cf568ec97bf8271ce99b2b023f6fcb70847530f1a08a  FamilyNito-V8-8.0.40.fnupdate
