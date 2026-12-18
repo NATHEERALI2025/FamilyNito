@@ -124,9 +124,15 @@ function readSystemHealth() {
   const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return new Promise((resolve, reject) => {
     execFile(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
-      { windowsHide: true, timeout: 25_000, maxBuffer: 65_536 }, (error, stdout) => {
-        if (error) return reject(error);
-        try { resolve(JSON.parse(String(stdout).trim() || '{}')); } catch (parse) { reject(parse); }
+      { windowsHide: true, timeout: 60_000, maxBuffer: 262_144 }, (error, stdout) => {
+        if (error) {
+          error.healthReason = error.killed || error.signal ? 'timeout' : `exit:${error.code ?? '?'}`;
+          return reject(error);
+        }
+        // نأخذ آخر سطر JSON فقط؛ قد تسبقه تحذيرات من ويندوز.
+        const lines = String(stdout).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        const json = [...lines].reverse().find((line) => line.startsWith('{') && line.endsWith('}')) || '{}';
+        try { resolve(JSON.parse(json)); } catch (parse) { parse.healthReason = 'parse'; reject(parse); }
       });
   });
 }
@@ -462,7 +468,13 @@ function start(options) {
       try {
         const items = healthItems(await reader());
         systemHealth = { items, ready: items.filter((item) => item.critical).every((item) => item.ok), checkedAt: Date.now() };
-      } catch { systemHealth = { items: [], ready: false, error: 'تعذر فحص إعدادات ويندوز.', checkedAt: Date.now() }; }
+      } catch (error) {
+        const reason = error?.healthReason === 'timeout' ? 'استغرق الفحص وقتًا أطول من المعتاد.' : error?.healthReason === 'parse' ? 'أعاد ويندوز نتيجة غير مفهومة.' : 'لم تعمل أداة الفحص.';
+        // نحتفظ بآخر نتيجة ناجحة حتى لا تختفي العلامات الخضراء بسبب فشل مؤقت.
+        systemHealth = systemHealth?.items?.length
+          ? { ...systemHealth, stale: true, error: `تعذر تحديث الفحص الآن (${reason}) — النتيجة المعروضة من آخر فحص ناجح.`, checkedAt: Date.now() }
+          : { items: [], ready: false, error: `تعذر فحص إعدادات ويندوز: ${reason} اضغط «فحص من جديد».`, checkedAt: Date.now() };
+      }
       return systemHealth;
     })().finally(() => { healthPending = null; });
     return healthPending;
@@ -1407,6 +1419,8 @@ function start(options) {
             takeoverMessage = '';
           }
         } catch (error) {
+          // يبقى السبب ظاهرًا في بطاقة «الفلترة على كل البيت» لا في شريط علوي يختفي.
+          takeoverMessage = `آخر محاولة لم تنجح: ${error.message || 'تعذر تغيير إعداد DNS في الراوتر.'}`;
           if (error.status) throw error;
           throw failure(502, error.message || 'تعذر تغيير إعداد DNS في الراوتر.', 'dnsRejected');
         } finally { takeoverBusy = false; }
