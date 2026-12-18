@@ -1151,7 +1151,7 @@ function routerSetupWizard(link) {
   if (link.ready && link.router?.host && routerWizard.step !== 'again') {
     const inventory = state.deviceInventory;
     const count = inventory?.current ? inventory.devices.filter((device) => device.presence === 'connected').length : (state.discovered || []).length;
-    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(4)}<p class="on" role="status"><b>✓ الراوتر مربوط:</b> <bdi>${esc(link.router.model || link.name || '')}</bdi> على <bdi>${esc(link.router.host)}</bdi> — الأجهزة (${esc(count)}).</p>
+    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(4)}<p class="on" role="status"><b>✓ الراوتر مربوط:</b> <bdi>${esc(models.find((m) => m.model === link.router.model)?.name || link.router.model || link.name || '')}</bdi> على <bdi>${esc(link.router.host)}</bdi> — الأجهزة (${esc(count)}).</p>
       <p>بيانات الدخول محفوظة مشفّرة على هذا الكمبيوتر، ويدخل البرنامج للراوتر تلقائيًا عند كل تشغيل.</p>
       <div class="tools">${btn('عرض الأجهزة', 'show-detected-devices', '', 'primary')}${btn('ربط راوتر آخر', 'rw-restart')}</div>`);
   }
@@ -1165,7 +1165,7 @@ function routerSetupWizard(link) {
     }
     const list = `<option value="">— اختر نوع الراوتر —</option>${models.map((m) => option(m.model, m.name, routerWizard.model)).join('')}`;
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
-      ${routerWizard.detected ? `<p class="on" role="status">${esc(routerWizard.detected)}</p>` : ''}
+      ${routerWizard.detected ? `<p class="${routerWizard.detected.startsWith('✓') ? 'on' : 'warn'}" role="status">${esc(routerWizard.detected)}</p>` : ''}
       <form id="router-wizard-1" autocomplete="off">
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
