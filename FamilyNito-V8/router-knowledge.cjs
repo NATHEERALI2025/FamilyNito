@@ -64,6 +64,8 @@ const BRANDS = [
   { id: 'cudy', name: 'كودي (Cudy)', vendor: /cudy/i, page: /cudy/i, addresses: ['192.168.10.1'], support: 'guide' },
   { id: 'totolink', name: 'توتو لينك (TOTOLINK)', vendor: /zioncom|totolink/i, page: /totolink/i, addresses: ['192.168.0.1'], support: 'guide' },
   { id: 'openwrt', name: 'أوبن دبليو آر تي (OpenWrt)', vendor: null, page: /luci|openwrt/i, addresses: ['192.168.1.1'], support: 'connector' },
+  { id: 'gemtek', name: 'جيمتك (Gemtek) — راوتر موبايلي Connect 4G', vendor: /gemtek/i, page: /gemtek|connect[ _-]?4g|wl-?tfq/i,
+    addresses: ['192.168.1.1', '192.168.2.1'], support: 'guide', families: 'راوترات موبايلي Connect 4G القديمة (WLTFQ…).' },
   { id: 'cisco', name: 'سيسكو (Cisco)', vendor: /cisco/i, page: /cisco/i, addresses: ['192.168.1.1'], support: 'guide' },
   { id: 'sercomm', name: 'سيركوم (Sercomm)', vendor: /sercomm/i, page: /sercomm/i, addresses: ['192.168.1.1'], support: 'guide' },
   { id: 'arcadyan', name: 'أركادين (Arcadyan)', vendor: /arcadyan/i, page: /arcadyan/i, addresses: ['192.168.1.1'], support: 'guide' },
@@ -89,6 +91,19 @@ function brandView(brand) {
 }
 
 // يجمع الأدلة: نص صفحة الإدارة أولًا، ثم شركة MAC البوابة.
+// أجهزة شبكة ليست راوترات (لا توزّع عناوين ولا يمكن التحكم بالإنترنت منها).
+const NOT_ROUTERS = [
+  { pattern: /\bDES-?\d{4}|\bDGS-?\d{4}|\bTL-S[GF]\d|\bGS\d{3}|\bswitch\b|سويتش|موزع/i, kind: 'switch',
+    message: 'هذا سويتش (موزّع كابلات) وليس راوترًا: يوصل الأجهزة بالكابل فقط، ولا يوزّع الإنترنت ولا يمكن التحكم به. اربط البرنامج بالراوتر الذي يأتي منه الإنترنت.' },
+  { pattern: /\brepeater\b|extender|\bRE\d{3}\b|مقوي|مقوّي/i, kind: 'extender',
+    message: 'هذا مقوّي إشارة وليس الراوتر الرئيسي. اربط البرنامج بالراوتر الذي يأتي منه الإنترنت.' },
+];
+function notRouter(text) {
+  const value = String(text || '').slice(0, 120);
+  const match = NOT_ROUTERS.find((entry) => entry.pattern.test(value));
+  return match ? { kind: match.kind, message: match.message } : null;
+}
+
 function recognizeBrand({ pageText = '', mac = '' } = {}) {
   const text = String(pageText).slice(0, 64 * 1024);
   const evidence = [];
@@ -107,4 +122,4 @@ function recognizeBrand({ pageText = '', mac = '' } = {}) {
   };
 }
 
-module.exports = { recognizeBrand, vendorOf, BRANDS: BRANDS.map(brandView), GENERIC_DNS_PATH };
+module.exports = { recognizeBrand, vendorOf, notRouter, BRANDS: BRANDS.map(brandView), GENERIC_DNS_PATH };

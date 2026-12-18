@@ -1178,6 +1178,11 @@ function routerSetupWizard(link) {
   if (step === 'unsupported') {
     const typed = routerWizard.typed || {};
     const brand = typed.brand || routerInspection?.brand;
+    if (typed.notRouter) {
+      return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
+        <p class="warn" role="status"><b>الجهاز: <bdi>${esc(typed.name || '')}</bdi></b><br>${esc(typed.notRouter.message)}</p>
+        <div class="tools">${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect', '', 'primary')}${btn('→ رجوع', 'rw-back')}</div>`);
+    }
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
       <p class="warn" role="status"><b>راوترك: <bdi>${esc(typed.name || '')}</bdi>${brand ? ` — الشركة: ${esc(brand.name)}` : ''}</b><br>هذا الراوتر لا يوجد له موصّل تحكم في البرنامج حاليًا.</p>
       <p>تقدر تستخدمه الآن مع <b>الفلترة لأي راوتر</b>، وهي تحجب المواقع والتطبيقات لكل أجهزة البيت بدون موصّل. وتقدر ترسل طلب دعم لهذا الراوتر ليُضاف في تحديث قادم.</p>
@@ -1227,6 +1232,7 @@ function routerWizardTyped(address, other) {
     const inspection = result.inspection || {};
     const typed = inspection.typed || { name: other };
     routerWizard.typed = typed;
+    if (typed.notRouter) { routerWizard.step = 'unsupported'; return; }
     if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
     const model = wizardModelFor({ identity: typed.identity }) || wizardModelFor(inspection);
     if (model) {
@@ -2620,7 +2626,7 @@ function handleAction(action, selected) {
     case 'status-close':
       statusPanel = null;
       break;
-    case 'rw-detect': return routerWizardDetect();
+    case 'rw-detect': if (routerWizard.step === 'unsupported') routerWizard.step = 1; return routerWizardDetect();
     case 'router-diagnose': return runRouterDiagnosis();
     case 'dns-guide-step':
       if (!['reserve', 'router'].includes(selected)) return;

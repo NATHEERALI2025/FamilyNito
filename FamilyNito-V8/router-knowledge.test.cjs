@@ -23,3 +23,13 @@ test('brand recognition combines the admin page and the MAC maker', () => {
   assert.ok(BRANDS.length >= 20);
   assert.ok(BRANDS.every((brand) => brand.id && brand.name && Array.isArray(brand.addresses) && ['connector', 'guide'].includes(brand.support)));
 });
+
+test('Mobily Connect 4G routers are recognised and switches or extenders are not mistaken for routers', () => {
+  const { notRouter } = require('./router-knowledge.cjs');
+  assert.equal(recognizeBrand({ pageText: 'WL-TFQ2-124GN Mobily' }).brand.id, 'gemtek');
+  assert.equal(recognizeBrand({ mac: '00:1A:73:12:34:56' }).brand.id, 'gemtek');
+  assert.equal(notRouter('D-Link DES-1005C').kind, 'switch');
+  assert.equal(notRouter('TP-Link RE450').kind, 'extender');
+  assert.equal(notRouter('Huawei WS7100 V2'), null);
+  assert.equal(notRouter('D-Link DIR-842'), null);
+});

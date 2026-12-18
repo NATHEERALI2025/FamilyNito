@@ -21,7 +21,7 @@ const { configureWindowsPhone } = require('./phone-setup.cjs');
 const { catalogEntries, identifyRouter, matchRouterName } = require('./router-catalog.cjs');
 const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
 const { diagnoseRouter } = require('./router-diagnose.cjs');
-const { recognizeBrand } = require('./router-knowledge.cjs');
+const { recognizeBrand, notRouter } = require('./router-knowledge.cjs');
 const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
 const { DEVICE_TYPES, matchInventoryPeer, onLinkCandidates } = require('./device-identification.cjs');
@@ -1433,7 +1433,7 @@ function start(options) {
             // اسم كتبه المالك لراوتر غير موجود في القائمة: نطابقه مع الدليل وقاعدة الشركات.
             const hint = typeof fields.hint === 'string' ? fields.hint.trim().slice(0, 80) : '';
             if (hint) {
-              inspection.typed = { name: hint, identity: matchRouterName(hint), brand: recognizeBrand({ pageText: hint }).brand };
+              inspection.typed = { name: hint, identity: matchRouterName(hint), brand: recognizeBrand({ pageText: hint }).brand, notRouter: notRouter(hint) };
             }
             result = { inspection };
           } else if (action === 'network.diagnose') {
