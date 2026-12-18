@@ -9,7 +9,6 @@ const mobileTabs = [[0,'لوحة التحكم'],[12,'الأجهزة المتصل
 const phoneMedia = globalThis.matchMedia?.('(max-width: 850px), (hover: none) and (pointer: coarse)');
 const homeScreen = globalThis.FamilyNitoHomeScreen;
 const mobileViewKey = 'familynito.owner-mobile-view';
-const desc = ['تحكم سريع بالإنترنت حسب الفرد أو الجهاز','بطاقات أفراد العائلة وأجهزتهم','إضافة الأجهزة وتعديل الإسناد والثقة','فترات السماح حسب الفرد والجهاز واليوم','حجب دائم أو مجدول دون سجل تصفح','النوم والمذاكرة والترفيه','طلبات التمديد والاستثناءات','حالة الراوتر وقدرات التحكم','سجل الإجراءات الإدارية فقط','الخصوصية والحماية من تجاوز السياسات','واجهة ولي الأمر وبوابة الطلب المحلية','محادثة عائلية وطلب مساعدة عاجلة','الأجهزة الموجودة على شبكة البيت الآن مع أنواعها'];
 const types = ['جوال','لوحي','كمبيوتر','ألعاب','تلفزيون','أخرى','آيباد','طابعة','بلايستيشن','جهاز بث','كاميرا','سماعة','ساعة ذكية','راوتر','لابتوب'];
 const icons = ['📱','▣','🖥','🎮','📺','◇','▣','🖨','🎮','📺','📷','🔊','⌚','◇','💻'];
 const states = ['متاح','حجب جزئي','حجب كامل','حجب زمني'];
@@ -2851,14 +2850,6 @@ function chooseMode(mode) {
   return perform('mode.set', { mode, target, duration });
 }
 
-function speak() {
-  if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) return;
-  speechSynthesis.cancel();
-  const text = new SpeechSynthesisUtterance(desc[tab]);
-  text.lang = 'ar-SA';
-  speechSynthesis.speak(text);
-}
-
 async function copyMobileUrl() {
   const address = mobileAddress();
   if (!address) return;
@@ -3387,7 +3378,6 @@ function handleAction(action, selected) {
         mobilePage = 'share';
       });
     }
-    case 'speak': return speak();
     case 'fullscreen': return document.documentElement.requestFullscreen?.().catch(() => setNotice('ملء الشاشة غير متاح حاليًا.'));
     case 'logout':
       if (busy) return;
@@ -3402,7 +3392,7 @@ function handleAction(action, selected) {
 document.addEventListener('click', (event) => {
   const control = event.target.closest('button[data-act]');
   if (!control || busy || sessionEnded) return;
-  if (!state && !['fullscreen', 'speak', 'logout'].includes(control.dataset.act)) return;
+  if (!state && !['fullscreen', 'logout'].includes(control.dataset.act)) return;
   handleAction(control.dataset.act, control.dataset.value || '');
 });
 

@@ -957,3 +957,9 @@ test('«ما الجديد» opens the settings section with the release notes vi
   assert.equal(page.run('tab'), 9);
   assert.match(page.run('views[9]()'), /شريط تقدم/);
 });
+
+test('the sidebar has no «شرح القسم» speech button', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /شرح القسم|data-act="speak"/);
+  assert.doesNotMatch(clientSource, /SpeechSynthesis|case 'speak'/);
+});
