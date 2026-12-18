@@ -1,11 +1,12 @@
-param(
+﻿param(
     [string]$Installer,
     [string]$Output,
     [string]$KeyFile = (Join-Path $env:LOCALAPPDATA 'FamilyNitoReleaseSigning/ed25519.dpapi')
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
+# حماية المفتاح الخاص بـ DPAPI: الاسم يختلف بين Windows PowerShell 5.1 (System.Security) وPowerShell 7
+try { Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction Stop } catch { Add-Type -AssemblyName System.Security }
 $script = Join-Path $PSScriptRoot 'release-signing.cjs'
 $publicPath = Join-Path $PSScriptRoot 'update-public.pem'
 $scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
