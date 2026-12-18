@@ -1659,7 +1659,7 @@ function hotspotFilterView(filter) {
 function hotspotRuleView(clients, unconfigured) {
   if (!hotspotRuleDraft) return '';
   const { originalMac, mac, services, domains } = hotspotRuleDraft;
-  const clientLabel = (client) => client.name && client.name !== client.mac ? `${client.name} (${client.mac})` : client.mac;
+  const clientLabel = (client) => client.name && client.name !== client.mac ? `${client.name} (${client.mac})` : `جهاز غير مسمّى (${client.mac})`;
   const picker = originalMac
     ? `<p>الجهاز <bdi>${esc(clientLabel(clients.find((item) => item.mac === originalMac) || { mac: originalMac }))}</bdi></p>`
     : `<label>الجهاز <select id="hotspot-rule-device" required>${option('', 'اختر الجهاز', mac)}${unconfigured.map((item) => option(item.mac, clientLabel(item), mac)).join('')}</select></label>`;

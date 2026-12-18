@@ -1089,8 +1089,15 @@ function start(options) {
         .filter((device) => device.lastSeenAt !== null).map((device) => ({ ...device, presence: 'unknown' })),
     } : null;
     const ownerView = actor.role === 'owner';
-    const filterNames = new Map([...(deviceInventory?.devices || []), ...devices]
-      .filter(device => device.mac && (device.n || device.name)).map(device => [device.mac, device.n || device.name]));
+    // اسم الجهاز كما يعرفه المستخدم: الاسم المسجّل في العائلة (+ صاحبه)، وإلا الاسم الذي كتبه في قائمة الراوتر، وإلا اسم الجهاز من الشبكة.
+    const personName = (id) => model.people.find((person) => person.id === id)?.n;
+    const filterNames = new Map([...(deviceInventory?.devices || [])]
+      .filter(device => device.mac && (device.alias || device.name)).map(device => [device.mac, device.alias || device.name]));
+    for (const device of devices) {
+      if (!device.mac || !device.n) continue;
+      const owner = personName(device.p);
+      filterNames.set(device.mac, owner && owner !== device.n ? `${device.n} — ${owner}` : device.n);
+    }
     return { ...model, ...chats, ...channel, devices, deviceInventory, actor, canIdentifyThisDevice: homeIdentity,
       // حالة الربط (بدون المفاتيح) تظهر للمالك على الكمبيوتر والجوال.
       canConfigureFing: localSetup, fingConfigured: ownerView && Boolean(findFingKey.get()),
