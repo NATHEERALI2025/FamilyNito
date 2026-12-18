@@ -757,3 +757,36 @@ test('routers without a connector get the four-step DNS guide with the computer 
   page.run("state.network.dnsTakeover = { wanted: false, applied: null }");
   assert.doesNotMatch(page.run('hotspotFilterView(state.network.windowsFilter)'), /الفلترة لأي راوتر/);
 });
+
+test('a router name typed by the owner continues when known and offers DNS filtering when unsupported', async () => {
+  const { catalogEntries, matchRouterName } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    var typedAnswer = null;
+    api = async (path, fields) => ({ state, inspection: { address: fields.address, reachable: true, detection: 'manual',
+      identity: { id: 'unknown', status: 'unknown' }, typed: { name: fields.hint, ...typedAnswer } } });
+  `);
+  assert.match(page.run('networkView()'), /id="rw-other"/);
+  page.run(`typedAnswer = { identity: ${JSON.stringify(matchRouterName('راوتر هواوي WS7100 V2'))} }`);
+  page.value('rw-model', '');
+  page.value('rw-other', 'راوتر هواوي WS7100 V2');
+  page.value('rw-address', '192.168.3.1');
+  await page.run("handleAction('rw-next1')");
+  assert.equal(page.run('routerWizard.step'), 2);
+  assert.equal(page.run('routerWizard.model'), 'WS7100 V2');
+
+  page.run("routerWizard.step = 1; typedAnswer = { identity: { id: 'unknown' }, brand: { id: 'zte', name: 'زد تي إي (ZTE)', support: 'guide' } }");
+  page.value('rw-model', '');
+  page.value('rw-other', 'ZTE MF289F');
+  page.value('rw-address', '192.168.0.1');
+  await page.run("handleAction('rw-next1')");
+  const view = page.run('networkView()');
+  assert.match(view, /راوترك: <bdi>ZTE MF289F<\/bdi> — الشركة: زد تي إي \(ZTE\)/);
+  assert.match(view, /data-act="dns-guide-open"/);
+  assert.match(view, /نسخ طلب دعم هذا الراوتر/);
+});

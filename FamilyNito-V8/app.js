@@ -1170,9 +1170,18 @@ function routerSetupWizard(link) {
       ${routerWizard.detected ? `<p class="${routerWizard.detected.startsWith('✓') ? 'on' : 'warn'}" role="status">${esc(routerWizard.detected)}</p>` : ''}
       <form id="router-wizard-1" autocomplete="off">
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
+      <label>راوترك غير موجود في القائمة؟ اكتب اسمه أو الموديل من الملصق <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
       <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.brand && routerInspection.brand.support !== 'connector' && !wizardModelFor(routerInspection) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
       <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
+  }
+  if (step === 'unsupported') {
+    const typed = routerWizard.typed || {};
+    const brand = typed.brand || routerInspection?.brand;
+    return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
+      <p class="warn" role="status"><b>راوترك: <bdi>${esc(typed.name || '')}</bdi>${brand ? ` — الشركة: ${esc(brand.name)}` : ''}</b><br>هذا الراوتر لا يوجد له موصّل تحكم في البرنامج حاليًا.</p>
+      <p>تقدر تستخدمه الآن مع <b>الفلترة لأي راوتر</b>، وهي تحجب المواقع والتطبيقات لكل أجهزة البيت بدون موصّل. وتقدر ترسل طلب دعم لهذا الراوتر ليُضاف في تحديث قادم.</p>
+      <div class="tools">${btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open', '', 'primary')}${btn('نسخ طلب دعم هذا الراوتر', 'rw-copy-request')}${btn('→ رجوع', 'rw-back')}</div>`);
   }
   if (step === 2) {
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(2)}
@@ -1211,11 +1220,34 @@ function routerDetectionMessage(inspection) {
   return `وجد البرنامج راوترًا على ${where} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.`;
 }
 
+function routerWizardTyped(address, other) {
+  routerWizard = { ...routerWizard, model: '', address, other, detected: '', typed: null };
+  return perform('network.inspect', { address, model: '', hint: other }, (result) => {
+    routerInspection = result.inspection;
+    const inspection = result.inspection || {};
+    const typed = inspection.typed || { name: other };
+    routerWizard.typed = typed;
+    if (!inspection.reachable) return setTimeout(() => setNotice('لم يرد الراوتر على هذا العنوان. تأكد أن الكمبيوتر متصل بشبكة الراوتر ومن العنوان.'));
+    const model = wizardModelFor({ identity: typed.identity }) || wizardModelFor(inspection);
+    if (model) {
+      routerWizard.model = model;
+      routerWizard.step = 2;
+      return setTimeout(() => setNotice(`تعرّف البرنامج على راوترك: ${wizardModelName(model)}.`));
+    }
+    routerWizard.step = 'unsupported';
+  });
+}
+function wizardModelName(model) {
+  return routerWizardModels(state.network || {}).find((m) => m.model === model)?.name || model;
+}
+
 function routerWizardNext1() {
   const model = value('rw-model');
   const address = value('rw-address').trim();
-  if (!model) return setNotice('اختر نوع الراوتر أولًا.');
+  const other = (value('rw-other') || '').trim().slice(0, 80);
+  if (!model && !other) return setNotice('اختر نوع الراوتر من القائمة، أو اكتب اسمه إذا لم تجده.');
   if (!privateRouterAddress(address)) return setNotice('اكتب عنوان الراوتر مثل 192.168.3.1.');
+  if (!model) return routerWizardTyped(address, other);
   routerWizard = { ...routerWizard, model, address, detected: '' };
   routerInput.method = 'manual';
   routerInput.address = address;
@@ -2616,6 +2648,14 @@ function handleAction(action, selected) {
       routerWizard.password = '';
       routerWizard.step = routerWizard.step === 3 ? 2 : 1;
       break;
+    case 'rw-copy-request': {
+      const typed = routerWizard.typed || {};
+      const text = ['طلب دعم راوتر — فاميلي نيتو', `الاسم كما كتبه المالك: ${typed.name || ''}`,
+        `الشركة: ${(typed.brand || routerInspection?.brand)?.name || 'غير معروفة'}`, `الشركة حسب عنوان MAC: ${routerInspection?.vendor || 'غير معروفة'}`,
+        `عنوان الراوتر: ${routerWizard.address || ''}`, ...(routerInspection?.evidence || []).map((line) => `• ${line}`)].join('\n');
+      return (navigator.clipboard?.writeText(text) || Promise.reject())
+        .then(() => setNotice('نُسخ طلب الدعم (بلا كلمات مرور). أرسله لصاحب البرنامج.'), () => setNotice('تعذر النسخ تلقائيًا.'));
+    }
     case 'rw-restart':
       routerWizard = { step: 'again', model: '', address: '', username: 'admin', password: '', checked: null, detected: '' };
       break;

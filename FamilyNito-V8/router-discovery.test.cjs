@@ -236,3 +236,11 @@ test('an unknown model still reports its brand so the owner gets a clear next st
   assert.equal(result.brand.support, 'guide');
   assert.equal(result.reason, 'unidentified');
 });
+
+test('free-text router names match the catalog by the longest known label', () => {
+  const { matchRouterName } = require('./router-catalog.cjs');
+  assert.equal(matchRouterName('راوتر هواوي AX3 WS7100 V2').id, 'huawei-ws7100-v2');
+  assert.equal(matchRouterName('Huawei H138-380 من STC').id, 'ghtelcom-h138-380');
+  assert.equal(matchRouterName('TP-Link Archer C6').id, 'unknown');
+  assert.equal(matchRouterName('').id, 'unknown');
+});

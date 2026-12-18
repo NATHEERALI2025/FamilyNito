@@ -98,4 +98,23 @@ function identifyRouter(text, { verifiedOpenWrt = false } = {}) {
     return publicEntry(UNKNOWN);
 }
 
-module.exports = { catalogEntries, identifyRouter };
+// يطابق اسمًا يكتبه المستخدم بحرية (مثل «راوتر هواوي AX3 WS7100 V2») مع الدليل: الأطول تطابقًا يفوز.
+function matchRouterName(text) {
+    const key = identityKey(text);
+    if (!key) return publicEntry(UNKNOWN);
+    const exact = identifyRouter(text);
+    if (exact.id !== 'unknown') return exact;
+    const compact = key.replace(/[\s-]/gu, '');
+    let best = null;
+    let bestLength = 0;
+    for (const [label, entry] of IDENTITIES) {
+        const plain = label.replace(/[\s-]/gu, '');
+        if (plain.length >= 4 && compact.includes(plain) && plain.length > bestLength) {
+            best = entry;
+            bestLength = plain.length;
+        }
+    }
+    return publicEntry(best || UNKNOWN);
+}
+
+module.exports = { catalogEntries, identifyRouter, matchRouterName };
