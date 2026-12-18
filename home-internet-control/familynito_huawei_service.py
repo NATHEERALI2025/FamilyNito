@@ -277,6 +277,11 @@ def refresh_until_closed(controller, closed):
 
 
 def close_session(router):
+    close = getattr(router, "close", None)
+    if callable(close):
+        with suppress(Exception):
+            close()
+        return
     for name in ("connection", "session"):
         resource = getattr(router, name, None)
         if resource is not None:

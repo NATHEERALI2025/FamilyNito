@@ -13,8 +13,9 @@ const AX3_STEPS = [
 const ROUTERS = [
     {
         id: 'huawei-ws7100-v2', name: 'Huawei WiFi AX3 — WS7100 V2', model: 'WS7100 V2', manufacturer: 'Huawei',
-        status: 'vendorPage', details: 'تتوفر إدارة هذا الراوتر من صفحة هواوي المحلية. موصل FamilyNito غير متحقق لهذا الإصدار.',
-        steps: AX3_STEPS, defaultAddress: '192.168.3.1', sourceUrl: AX3_GUIDE,
+        status: 'connector', details: 'للموديل موصل تجريبي للقطع والإرجاع عبر «التحكم بالوصول إلى الواي فاي» (قائمة الحظر). يُستخدم اسم المستخدم admin وكلمة مرور صفحة الراوتر. الجاهزية تتأكد بعد التحقق وقراءة الأجهزة على الراوتر الفعلي.',
+        steps: ['اتصل بشبكة الراوتر من كمبيوتر البيت.', 'العنوان المعتاد ‎192.168.3.1‎.', 'اضغط «التحقق من دخول الراوتر» وأدخل كلمة مرور صفحة هواوي بنفسك. عند الفشل يظهر «تقرير الموصّل» بلا كلمات مرور.', 'بعد نجاح التحقق اربط الراوتر وجرّب قطع جهاز واحد وإرجاعه.'],
+        defaultAddress: '192.168.3.1', sourceUrl: AX3_GUIDE,
         labels: ['WS7100 V2', 'WS7100-V2', 'WS7100V2', 'Huawei WS7100 V2', 'Huawei WS7100-V2',
             'Huawei WiFi AX3 WS7100 V2', 'Huawei WiFi AX3 (WS7100 V2)'],
     },

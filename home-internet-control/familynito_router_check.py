@@ -6,10 +6,11 @@ import json
 import logging
 import sys
 
+from huawei_ax3 import HuaweiAX3Router
 from huawei_b315 import H138Router, HuaweiB315, RouterIdentityError, RouterLoginError
 
 
-ADAPTERS = {"B315s-936": HuaweiB315, "H138-380": H138Router}
+ADAPTERS = {"B315s-936": HuaweiB315, "H138-380": H138Router, HuaweiAX3Router.model_id: HuaweiAX3Router}
 LOCAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 FIELDS = {"address", "model", "localAddress", "username", "password"}
 MAX_INPUT = 4096
@@ -42,19 +43,30 @@ def verify(payload, adapters=None):
     adapter_type = (ADAPTERS if adapters is None else adapters)[selected]
     # This worker only reads a snapshot, so it does not target any physical device.
     router = adapter_type(address, user, password, "02:00:00:00:00:01", local_address=local)
+    def result(data):
+        report = getattr(router, "report", None)
+        if callable(report):
+            with suppress(Exception):
+                data["steps"] = report()[:24]
+        return data
+
     try:
         devices = router.snapshot()
         if not isinstance(devices, dict) or len(devices) > 4096:
-            return {"ok": False, "code": "unavailable"}
-        return {"ok": True, "model": selected, "deviceCount": len(devices)}
+            return result({"ok": False, "code": "unavailable"})
+        return result({"ok": True, "model": selected, "deviceCount": len(devices)})
     except RouterIdentityError:
-        return {"ok": False, "code": "identityMismatch"}
+        return result({"ok": False, "code": "identityMismatch"})
     except RouterLoginError as error:
         code = "loginFailed" if error.router_code in {108001, 108002, 108006} else "unavailable"
-        return {"ok": False, "code": code}
+        return result({"ok": False, "code": code})
     except Exception:
-        return {"ok": False, "code": "unavailable"}
+        return result({"ok": False, "code": "unavailable"})
     finally:
+        close = getattr(router, "close", None)
+        if callable(close):
+            with suppress(Exception):
+                close()
         connection = getattr(router, "connection", None)
         session = getattr(router, "session", None)
         if connection:

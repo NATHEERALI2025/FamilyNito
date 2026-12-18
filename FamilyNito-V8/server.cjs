@@ -20,7 +20,7 @@ const { WifiPresence } = require('./presence.cjs');
 const { configureWindowsPhone } = require('./phone-setup.cjs');
 const { catalogEntries, identifyRouter } = require('./router-catalog.cjs');
 const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
-const { createRouterVerifier } = require('./router-auth.cjs');
+const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
 const { DEVICE_TYPES, matchInventoryPeer, onLinkCandidates } = require('./device-identification.cjs');
 const { detectAdvertisedTypes } = require('./device-dns-sd.cjs');
@@ -1434,7 +1434,7 @@ function start(options) {
             if (binding ? !routerService : !verifyRouter) throw failure(503, 'أداة ربط الراوتر غير متاحة في هذا التشغيل.');
             const target = routerAuthTarget(fields);
             if (!target) {
-              throw failure(400, 'اختر B315s-936 أو H138-380 وأدخل عنوانه على نفس شبكة الكمبيوتر.', 'invalidRouterTarget');
+              throw failure(400, 'اختر B315s-936 أو H138-380 أو WS7100 V2 وأدخل عنوانه على نفس شبكة الكمبيوتر.', 'invalidRouterTarget');
             }
             const { username, password } = fields;
             if (typeof username !== 'string' || !username.trim() || username.trim().length > 64
@@ -1469,10 +1469,12 @@ function start(options) {
                 || checked.deviceCount < 0 || checked.deviceCount > 4096) {
                 const code = ROUTER_LOGIN_FAILURES.has(checked?.code) ? checked.code : 'unavailable';
                 const [status, message] = ROUTER_LOGIN_FAILURES.get(code);
-                throw failure(status, message, code);
+                const steps = safeSteps(checked?.steps);
+                throw failure(status, steps.length ? `${message} تقرير الموصّل: ${steps.join(' · ')}` : message, code);
               }
               result = { verification: { address: target.address, model: target.model,
-                name: identifyRouter(target.model).name, deviceCount: checked.deviceCount } };
+                name: identifyRouter(target.model).name, deviceCount: checked.deviceCount,
+                ...(safeSteps(checked.steps).length ? { steps: safeSteps(checked.steps) } : {}) } };
             }
           }
           const current = engine.state();

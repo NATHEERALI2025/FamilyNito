@@ -48,7 +48,9 @@ test('auth targets accept exact supported models on an attached IPv4 network wit
 
 test('auth targets reject unknown models, missing targets, non-host addresses, and supplied ports', () => {
   const { deps, calls } = fixture();
-  for (const model of ['Huawei', 'WS7100 V2', 'H138-381', 'B315s-936 extra', 'OpenWrt', undefined]) {
+  assert.deepEqual(validateRouterAuthTarget({ address: '192.168.3.1', model: 'Huawei WS7100 V2' }, deps),
+    { address: '192.168.3.1', model: 'WS7100 V2', localAddress: '192.168.3.45' });
+  for (const model of ['Huawei', 'WiFi AX3', 'WS7100', 'H138-381', 'B315s-936 extra', 'OpenWrt', undefined]) {
     assert.equal(validateRouterAuthTarget({ address: '192.168.3.1', model }, deps), null, model);
   }
   for (const address of [
@@ -72,7 +74,7 @@ test('reports the exact hardware reported by the attached gateway despite confli
   assert.equal(result.detection, 'conflict');
   assert.equal(result.reason, 'conflict');
   assert.equal(result.identity.model, 'WS7100 V2');
-  assert.equal(result.identity.status, 'vendorPage');
+  assert.equal(result.identity.status, 'connector');
   assert.equal(result.managementUrl, root);
   assert.deepEqual(calls, [root, new URL('/api/device/basic_information', root).href]
     .map((url) => ({ url, localAddress: wifi.address })));
@@ -100,7 +102,7 @@ test('provides independently labeled manual information even offline or without 
   assert.equal(offline.detection, 'manual');
   assert.equal(offline.reason, 'unreachable');
   assert.equal(offline.managementUrl, 'http://192.168.3.1/');
-  assert.equal(offline.identity.status, 'vendorPage');
+  assert.equal(offline.identity.status, 'connector');
   assert.deepEqual(calls.map(({ url }) => url), ['http://192.168.3.1/', 'https://192.168.3.1/']);
   const noGateway = await inspectRouter({ model: 'ZX5000' }, deps);
   assert.equal(noGateway.address, null);
@@ -200,4 +202,11 @@ test('ignores a generic network name and HTML from the public information endpoi
   assert.equal(result.reachable, true);
   assert.equal(result.detection, 'none');
   assert.equal(result.identity.model, null);
+});
+
+test('connector report keeps only short status markers', () => {
+  const { safeSteps } = require('./router-auth.cjs');
+  assert.deepEqual(safeSteps(['index:200', 'proof-err:9002:user_pass_err', 'password=abc$', { x: 1 }, 'x'.repeat(61)]),
+    ['index:200', 'proof-err:9002:user_pass_err']);
+  assert.deepEqual(safeSteps('login:ok'), []);
 });
