@@ -997,3 +997,13 @@ body[data-mode="نوم"]:not(.mobile-layout) .header-actions button { background
 .wizard-steps .tools { margin-top: 8px; }
 .wizard-steps .optional { display: inline; padding: 1px 8px; border-radius: 999px; background: #eef3f8; color: #52627a; font-weight: 600; }
 a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 12px; border: 1px solid #d5dde8; background: #fff; color: #10354f; text-decoration: none; font-weight: 700; }
+
+/* معالج ربط الراوتر */
+.rw-steps{display:flex;gap:8px;list-style:none;padding:0;margin:8px 0 16px;flex-wrap:wrap}
+.rw-steps li{flex:1;min-width:140px;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#eef2f6);color:var(--muted,#5b6b7a);font-size:.9rem}
+.rw-steps li b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#cfd8e2;color:#1d2b38;font-size:.85rem}
+.rw-steps li.now{background:#e3f5f1;color:#0f6e5f;font-weight:700;outline:2px solid #12917f}
+.rw-steps li.now b{background:#12917f;color:#fff}
+.rw-steps li.done b{background:#1fa36b;color:#fff}
+.rw-advanced{margin:12px 0}
+.rw-advanced>summary{cursor:pointer;padding:10px 4px;color:var(--muted,#5b6b7a)}

@@ -662,3 +662,49 @@ test('browser push enrollment is opt-in and transmits the subscription for the c
   assert.equal(page.run('pushAction.action'), 'push.unsubscribe');
   assert.equal(removed, 1);
 });
+
+test('router wizard links in three steps: type and address, credentials, then approval', async () => {
+  const { catalogEntries } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    var calls = [];
+    api = async (path, fields) => {
+      calls.push(fields);
+      if (fields.action === 'network.inspect') {
+        return { state, inspection: { address: fields.address, detection: 'manual', reachable: true,
+          identity: state.network.catalog.find(({ id }) => id === 'huawei-ws7100-v2') } };
+      }
+      if (fields.action === 'network.verifyRouter') return { state, verification: { address: fields.address, model: fields.model, deviceCount: 5 } };
+      return { state: { ...state, network: { ...state.network, configured: true, ready: true, router: { host: fields.address, model: fields.model } } },
+        verification: { address: fields.address, model: fields.model, deviceCount: 5 } };
+    };
+  `);
+  let view = page.run('networkView()');
+  assert.match(view, /نوع الراوتر والعنوان/);
+  assert.match(view, /<option value="WS7100 V2">Huawei WiFi AX3/);
+  page.value('rw-model', 'WS7100 V2');
+  page.value('rw-address', '192.168.3.1');
+  await page.run("handleAction('rw-next1')");
+  view = page.run('networkView()');
+  assert.match(view, /id="rw-pass"/);
+  assert.match(view, /id="rw-user"[^>]*value="admin"/);
+  page.value('rw-user', 'admin');
+  page.value('rw-pass', 'secret-router');
+  await page.run("handleAction('rw-next2')");
+  assert.equal(page.run("value('rw-pass')"), '');
+  view = page.run('networkView()');
+  assert.match(view, /اعتماد الربط/);
+  assert.match(view, /قرأ البرنامج 5 جهاز/);
+  assert.doesNotMatch(view, /secret-router/);
+  await page.run("handleAction('rw-connect')");
+  const sent = JSON.parse(page.run('JSON.stringify(calls)'));
+  assert.deepEqual(sent.map((c) => c.action), ['network.inspect', 'network.verifyRouter', 'network.connectRouter']);
+  assert.deepEqual(sent[2], { action: 'network.connectRouter', address: '192.168.3.1', model: 'WS7100 V2', username: 'admin', password: 'secret-router' });
+  assert.equal(page.run('routerWizard.password'), '');
+  assert.match(page.run('networkView()'), /✓ الراوتر مربوط/);
+});
