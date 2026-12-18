@@ -26,7 +26,7 @@ test('a per-device DNS rule survives restart without following its prior IP to a
     servers: ['192.168.1.1'], devices: defaultRows };
   let wire;
   let stops = 0;
-  const options = { available: true, readNetwork: async () => snapshot,
+  const options = { available: true, autoEnable: false, readNetwork: async () => snapshot,
     interfaces: () => ({ WiFi: [{ address: home, netmask: '255.255.255.0', internal: false }] }),
     openListener: async config => { wire = config; return { async close() { stops++; } }; } };
   const controller = createWindowsDnsFilter(db, options);
@@ -210,6 +210,19 @@ test('rules from the apps page reach the DNS filter automatically and merge with
   const report = filter.report(true);
   assert.deepEqual(report.autoRules.map((r) => [r.mac, r.domains]), [[FIRST, 2]]);
   assert.equal(report.rules.length, 0, 'auto rules are not persisted as manual rules');
+  await filter.close();
+  db.close();
+});
+
+test('on Windows the DNS filter is enabled automatically on first run', async () => {
+  const db = new DatabaseSync(':memory:');
+  const filter = createWindowsDnsFilter(db, { available: true,
+    interfaces: () => ({ WiFi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address: '192.168.1.2', gateway: '192.168.1.1', prefixLength: 24, devices: [] }),
+    openListener: async () => ({ async close() {} }) });
+  assert.equal(filter.report(true).enabled, true);
+  await filter.refresh();
+  assert.equal(filter.report(true).status, 'ready');
   await filter.close();
   db.close();
 });

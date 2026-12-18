@@ -370,7 +370,22 @@ function start(options) {
   }
   // مراقبة: إذا توقف محرك الفلترة دقيقة ونصف نُرجع الراوتر حتى لا ينقطع الإنترنت، ونعيد التحويل عند عودته.
   async function watchTakeover() {
-    const row = readTakeover.get();
+    let row = readTakeover.get();
+    // لم يُضبط «الفلترة على كل البيت» من قبل: نفعّله تلقائيًا أول مرة تتوفر فيها الشروط (راوتر مربوط يدعمه + محرك فلترة جاهز).
+    if (!row && !takeoverBusy && !closing && network.ready && typeof gateway.setDhcpDns === 'function' && engine.state().settings.autoDnsFilter !== false) {
+      const filter = windowsFilter.report(false);
+      if (filter.enabled && filter.status === 'ready' && filter.address) {
+        takeoverBusy = true;
+        try {
+          await applyTakeover(filter.address);
+          dispatch('owner', 'dns', 'فُعّلت فلترة DNS على كل أجهزة البيت تلقائيًا. تنتقل الأجهزة إليها عند اتصالها القادم.');
+        } catch (error) {
+          writeTakeover.run(0, null, null, Date.now()); // لا نعيد المحاولة تلقائيًا؛ السبب يظهر في البطاقة
+          takeoverMessage = `آخر محاولة تلقائية لم تنجح: ${error.message || 'تعذر تغيير إعداد DNS في الراوتر.'}`;
+        } finally { takeoverBusy = false; }
+        return;
+      }
+    }
     if (!row?.wanted || takeoverBusy || closing || !network.ready || typeof gateway.setDhcpDns !== 'function') return;
     const filter = windowsFilter.report(false);
     const ready = filter.status === 'ready' && filter.address;
@@ -1812,6 +1827,8 @@ function start(options) {
       const restored = action === 'network.refresh' && await restoreRouter();
       const enforcement = restored ? { confirmed: 0, failed: 0, connected: true }
         : needsNetwork ? await reconcile() : undefined;
+      // بعد ربط الراوتر أو تحديثه: الفلترة على كل البيت تُفعَّل تلقائيًا إن كانت شروطها متوفرة.
+      if (action === 'network.refresh' || action === 'network.refreshWindowsFilter') await watchTakeover().catch(() => {});
       return send(res, 200, { ...result, enforcement, state: presentState(actor) });
     };
     // Session checks and chat are local and do not change the router policy or device assignment.

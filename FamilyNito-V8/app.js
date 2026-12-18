@@ -1872,6 +1872,7 @@ function updateCard() {
   const notes = u.available && u.notes ? `<details open><summary>ما الجديد في ${esc(u.latest)}</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : '';
   return card(`<h3>تحديث البرنامج</h3><p>الإصدار الحالي <b>${esc(u.current)}</b> • ${esc(checked)}</p>${status}${notes}
     <label><input type="checkbox" data-setting="autoUpdate"${state.settings?.autoUpdate === false ? '' : ' checked'}> تثبيت التحديثات تلقائيًا (يُعاد تشغيل البرنامج ثوانيَ ثم يعمل كالمعتاد)</label>
+    <label><input type="checkbox" data-setting="autoDnsFilter"${state.settings?.autoDnsFilter === false ? '' : ' checked'}> تشغيل فلترة DNS و«الفلترة على كل البيت» تلقائيًا عند ربط الراوتر (بدون زر تفعيل)</label>
     <label>متى؟ <select data-setting-value="autoUpdateWhen"${state.settings?.autoUpdate === false ? ' disabled' : ''}><option value="anytime"${state.settings?.autoUpdateWhen === 'night' ? '' : ' selected'}>فور توفر التحديث (خلال ساعة من نشره)</option><option value="night"${state.settings?.autoUpdateWhen === 'night' ? ' selected' : ''}>ليلًا فقط (بين 3 و5 فجرًا)</option></select></label>
     <p><small>يفحص البرنامج التحديثات كل يوم من موقع FamilyNito على GitHub، ولا يُثبَّت أي تحديث إلا بعد التحقق من بصمته وتوقيعه. مع التثبيت التلقائي لا تحتاج أن تفعل شيئًا؛ وبدونه يظهر لك زر «تحديث الآن». إعداداتك وأفراد عائلتك لا يتأثرون.</small></p>
     <div class="tools">${btn('فحص التحديثات الآن', 'update-check')}${u.available && u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : ''}</div>`);
@@ -3457,7 +3458,7 @@ document.addEventListener('change', (event) => {
   }
   if (setting) {
     const checked = control.checked;
-    control.checked = setting === 'autoUpdate' ? state.settings?.autoUpdate !== false : Boolean(state.settings?.[setting]);
+    control.checked = ['autoUpdate', 'autoDnsFilter'].includes(setting) ? state.settings?.[setting] !== false : Boolean(state.settings?.[setting]);
     return perform('settings.update', { key: setting, value: checked });
   }
   if (chatPicker !== undefined) { chatPerson = Number(control.value); return render(); }

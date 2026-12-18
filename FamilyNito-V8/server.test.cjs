@@ -32,7 +32,7 @@ test('LAN DNS configuration is private to the owner and available beside router 
     dhcpDns = change.automatic ? { ...dhcpDns, manual: false } : { ...dhcpDns, manual: true, ...change };
     return dhcpDns;
   };
-  const f = await localServer(t, 0, { gateway, portalHost: '127.0.0.1', portalPort: 0, windowsFilter: { available: true,
+  const f = await localServer(t, 0, { gateway, portalHost: '127.0.0.1', portalPort: 0, windowsFilter: { available: true, autoEnable: false,
     interfaces: () => ({ WiFi: [{ address, netmask: '255.255.255.0', internal: false }] }),
     readNetwork: async () => ({ status: 'available', address, gateway: '192.168.1.1', prefixLength: 24,
       devices: [{ mac: MAC_A, address: '192.168.1.11' }, { mac: MAC_B, address: '192.168.1.12' }] }),
@@ -1489,4 +1489,26 @@ test('nightly auto-update is a saved setting the owner can switch off', async (t
   await f.success(f.query('/api/action', { action: 'settings.update', key: 'autoUpdate', value: false }, f.owner));
   const after = (await f.query('/api/state', undefined, f.owner)).data.state;
   assert.equal(after.settings.autoUpdate, false);
+});
+
+test('with a linked Huawei router the home-wide DNS takeover switches on by itself the first time', async t => {
+  const address = '192.168.1.10';
+  const gateway = testGateway();
+  let dhcpDns = { manual: false, primary: '', secondary: '', routerAddress: '192.168.1.1' };
+  const dnsChanges = [];
+  gateway.readDhcpDns = async () => dhcpDns;
+  gateway.setDhcpDns = async (change) => { dnsChanges.push(change); dhcpDns = change.automatic ? { ...dhcpDns, manual: false } : { ...dhcpDns, manual: true, ...change }; return dhcpDns; };
+  const f = await localServer(t, 0, { gateway, portalHost: '127.0.0.1', portalPort: 0, windowsFilter: { available: true,
+    interfaces: () => ({ WiFi: [{ address, netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address, gateway: '192.168.1.1', prefixLength: 24, devices: [] }),
+    openListener: async () => ({ async close() {} }),
+  } });
+  const state = (await f.success(f.action('network.refreshWindowsFilter'))).data.state;
+  assert.equal(state.network.windowsFilter.enabled, true, 'the engine is on without pressing «تفعيل»');
+  assert.equal(state.network.windowsFilter.status, 'ready');
+  await f.success(f.action('network.refresh'));
+  await until(() => dnsChanges.length > 0);
+  assert.deepEqual(dnsChanges[0], { primary: address, secondary: '192.168.1.1' });
+  const after = (await f.query('/api/state', undefined, f.owner)).data.state;
+  assert.equal(after.network.dnsTakeover.applied, address);
 });

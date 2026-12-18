@@ -232,15 +232,22 @@ const sameHomeNetwork = (binding, snapshot) => typeof binding === 'string'
 
 function createWindowsDnsFilter(db, { readNetwork = discover, openListener = openDnsFilter, resolve = resolveUpstream,
   interfaces = os.networkInterfaces, available = process.platform === 'win32', onVpnAttempt = () => {},
-  onSharing = () => {}, osOf = () => null, portalFor = () => false } = {}) {
+  onSharing = () => {}, osOf = () => null, portalFor = () => false, autoEnable = true } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS local_dns_filter (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)');
   const read = db.prepare('SELECT settings FROM local_dns_filter WHERE id=1');
   const save = db.prepare('INSERT INTO local_dns_filter VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings');
   let settings = SETTINGS;
+  let firstRun = false;
   try {
     const saved = JSON.parse(read.get()?.settings || 'null');
     if (saved) settings = { enabled: saved.enabled === true, rules: sanitizeRules(saved.rules), binding: saved.binding };
+    else firstRun = true;
   } catch { /* Only valid persisted rules can take effect. */ }
+  // أول تشغيل على ويندوز: الفلترة تعمل تلقائيًا دون زر «تفعيل» (المالك يستطيع إيقافها متى شاء).
+  if (firstRun && available && autoEnable) {
+    settings = { enabled: true, rules: [], binding: undefined };
+    try { save.run(JSON.stringify(settings)); } catch { /* يُعاد الحفظ عند أول ضبط */ }
+  }
   let snapshot;
   let listener;
   let pendingRefresh;
@@ -470,7 +477,8 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
         if (!listener) message = 'فلترة DNS متوقفة.';
       } else if (!listener && (status === 'waiting' || status === 'error')) {
         // تشغيل تلقائي دائم: بعد خطأ أو انقطاع أو تغيّر عنوان الكمبيوتر على نفس شبكة البيت.
-        if (networkBinding(snapshot) !== settings.binding && sameHomeNetwork(settings.binding, snapshot)) {
+        // التشغيل التلقائي الأول: لم تُربط الفلترة بشبكة بعد، فنعتمد شبكة البيت الحالية.
+        if (!settings.binding || (networkBinding(snapshot) !== settings.binding && sameHomeNetwork(settings.binding, snapshot))) {
           settings = { ...settings, binding: networkBinding(snapshot) };
           save.run(JSON.stringify(settings));
         }
