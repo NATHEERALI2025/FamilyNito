@@ -2759,9 +2759,14 @@ function saveSchedule(phone) {
   return perform('schedule.save', { target, day, from, to, kind: 'allow' });
 }
 
-function removeRule(target, category) {
+// بعد الحفظ أو الإلغاء تُطوى بطاقة التطبيق حتى تبقى القائمة مرتبة.
+function closeRuleEditor(index) {
+  document.querySelectorAll?.(`details[data-keep="rule-${index}"]`).forEach((node) => { node.open = false; });
+}
+
+function removeRule(target, category, onSuccess) {
   const rule = (state.rules || []).find((r) => r.t === target && r.c === category);
-  if (rule) return perform('rule.remove', { id: rule.id });
+  if (rule) return perform('rule.remove', { id: rule.id }, onSuccess);
   setNotice('لا توجد قاعدة محفوظة لهذا الاختيار.');
 }
 
@@ -3206,8 +3211,8 @@ function handleAction(action, selected) {
       return perform('device.block', { target: scheduleScope, minutes: daysToBlock * 1440 });
     }
     case 'cancel-block': return perform('device.unblock', { id });
-    case 'rule-save': return perform('rule.save', { target: filterScope, category: cats[id], mode: value('rk' + id), from: value('rf' + id), to: value('rt' + id), day: value('rd' + id) });
-    case 'rule-remove': return removeRule(filterScope, cats[id]);
+    case 'rule-save': return perform('rule.save', { target: filterScope, category: cats[id], mode: value('rk' + id), from: value('rf' + id), to: value('rt' + id), day: value('rd' + id) }, () => closeRuleEditor(id));
+    case 'rule-remove': return removeRule(filterScope, cats[id], () => closeRuleEditor(id));
     case 'domain-save': return perform('rule.save', { target: filterScope, category: value('domain').trim().toLowerCase(), mode: value('domain-kind'), from: value('domain-f0'), to: value('domain-t0'), day: value('domain-d0') });
     case 'domain-remove': return perform('rule.remove', { id });
     case 'mobile-rule': {
