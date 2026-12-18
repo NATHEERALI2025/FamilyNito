@@ -7,3 +7,9 @@
 الأسرار في Supabase → Edge Functions → Secrets:
 - `ANTHROPIC_API_KEY` (يضعه المالك بنفسه)
 - اختياري: `ASSISTANT_MODEL`، `ASSISTANT_DAILY_LIMIT`، `ASSISTANT_GLOBAL_DAILY_LIMIT`
+
+## ملف معرفة الراوترات (تحديث تلقائي)
+- جدول `router_knowledge` للقراءة العامة فقط. البرامج تقرأ أحدث إصدار أسبوعيًا.
+- لإصدار جديد: انسخ `knowledge/v1.json` إلى `vN.json`، عدّل، ثم أضف صفًا جديدًا برقم إصدار أكبر:
+  `insert into router_knowledge (version, data) values (N, '<محتوى الملف>'::jsonb);`
+- كلمات بحث نصية فقط (بدون تعابير نمطية)، ويتحقق البرنامج من كل حقل قبل استخدامه.

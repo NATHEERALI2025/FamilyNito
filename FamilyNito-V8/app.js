@@ -1314,7 +1314,7 @@ function diagnosisCard() {
   if (!isOwner() || !state.network?.canInspect) return '';
   const start = btn(routerDiagnosis ? '🩺 إعادة الفحص' : '🩺 فحص وإصلاح الربط', 'router-diagnose', '', routerDiagnosis ? '' : 'primary');
   if (!routerDiagnosis) {
-    return card(`<h3>🩺 فحص وإصلاح الربط</h3><p>إذا واجهت مشكلة في ربط الراوتر أو انقطع الاتصال، اضغط الزر ليفحص البرنامج كل خطوة ويخبرك بالحل.</p>${start}`);
+    return card(`<h3>🩺 فحص وإصلاح الربط</h3><p>إذا واجهت مشكلة في ربط الراوتر أو انقطع الاتصال، اضغط الزر ليفحص البرنامج كل خطوة ويخبرك بالحل.</p>${start}${knowledgeLine()}`);
   }
   const marks = { ok: '✓', fail: '✗', warn: '!', skip: '—' };
   const fixLabels = { 'rw-open': 'فتح معالج الربط', 'network-refresh': 'إعادة الاتصال الآن', 'dns-guide-open': 'فتح دليل الفلترة لأي راوتر' };
@@ -1324,7 +1324,16 @@ function diagnosisCard() {
   return card(`<h3>🩺 فحص وإصلاح الربط</h3><p class="${routerDiagnosis.ok ? 'on' : 'warn'}" role="status"><b>${esc(routerDiagnosis.summary)}</b></p>
     <ol class="diag-list">${rows}</ol>
     <div class="tools">${start}${btn('نسخ التقرير', 'router-diagnose-copy')}</div>
-    <small>التقرير لا يحتوي أي كلمة مرور، ويمكنك إرساله لمن يساعدك.</small>`);
+    <small>التقرير لا يحتوي أي كلمة مرور، ويمكنك إرساله لمن يساعدك.</small>${knowledgeLine()}`);
+}
+
+function knowledgeLine() {
+  const info = state.network?.knowledge;
+  if (!info) return '';
+  const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('ar-SA-u-ca-gregory') : '';
+  const text = info.version ? `قاعدة معرفة الراوترات: الإصدار ${info.version}${date ? ` بتاريخ ${date}` : ''} — ${info.builtIn + info.extraBrands} شركة.`
+    : `قاعدة معرفة الراوترات: المدمجة (${info.builtIn} شركة)، وتتحدث تلقائيًا كل أسبوع.`;
+  return `<p class="knowledge-line"><small>${esc(text)}</small> ${info.available ? btn('تحديث الآن', 'knowledge-update') : ''}</p>${info.error ? `<p class="warn"><small>${esc(info.error)}</small></p>` : ''}`;
 }
 
 function runRouterDiagnosis() {
@@ -2217,6 +2226,7 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'network.knowledge.update') return `قاعدة الراوترات محدّثة (الإصدار ${result?.knowledge?.version || 0}).`;
   if (action === 'network.fingerbank.save') return 'حُفظ مفتاح Fingerbank. اضغط «فحص أنواع الأجهزة» لاستخدامه.';
   if (action === 'network.fingerbank.remove') return 'أُزيل مفتاح Fingerbank.';
   if (action === 'network.fing.stabilize') return 'ظهرت رسالة ويندوز على الكمبيوتر: اضغط «نعم»، وستظهر رسالة «تم» عند الانتهاء.';
@@ -2698,6 +2708,7 @@ function handleAction(action, selected) {
     case 'rw-detect': if (routerWizard.step === 'unsupported') routerWizard.step = 1; return routerWizardDetect();
     case 'router-diagnose': return runRouterDiagnosis();
     case 'assistant-ask': return askAssistant();
+    case 'knowledge-update': return perform('network.knowledge.update');
     case 'dns-guide-step':
       if (!['reserve', 'router'].includes(selected)) return;
       dnsGuideDone[selected] = !dnsGuideDone[selected];

@@ -90,6 +90,24 @@ function brandView(brand) {
   return { ...view, dnsPath: DNS_PATHS[brand.id] || GENERIC_DNS_PATH };
 }
 
+// معرفة إضافية تُحمَّل من خادم البرنامج (knowledge-update.cjs): كلمات بحث نصية فقط، بدون تعابير نمطية،
+// حتى لا يستطيع ملف بعيد تعطيل البرنامج أو إبطاءه.
+let extra = { version: 0, updatedAt: null, brands: [], notRouters: [] };
+function setExtraKnowledge(knowledge) {
+  extra = knowledge && Array.isArray(knowledge.brands) ? knowledge : { version: 0, updatedAt: null, brands: [], notRouters: [] };
+}
+function knowledgeInfo() {
+  return { version: extra.version || 0, updatedAt: extra.updatedAt || null, extraBrands: extra.brands.length, builtIn: BRANDS.length };
+}
+const hasWord = (text, words) => Boolean(text) && (words || []).some((word) => text.includes(word));
+function extraView(entry) {
+  const base = BRANDS.find((brand) => brand.id === entry.id);
+  const view = base ? brandView(base) : { id: entry.id, name: entry.name, addresses: [], support: 'guide', dnsPath: GENERIC_DNS_PATH };
+  return { ...view, ...(entry.name ? { name: entry.name } : {}), ...(entry.addresses?.length ? { addresses: entry.addresses } : {}),
+    ...(entry.support ? { support: entry.support } : {}), ...(entry.dnsPath ? { dnsPath: entry.dnsPath } : {}),
+    ...(entry.families ? { families: entry.families } : {}) };
+}
+
 // يجمع الأدلة: نص صفحة الإدارة أولًا، ثم شركة MAC البوابة.
 // أجهزة شبكة ليست راوترات (لا توزّع عناوين ولا يمكن التحكم بالإنترنت منها).
 const NOT_ROUTERS = [
@@ -101,7 +119,10 @@ const NOT_ROUTERS = [
 function notRouter(text) {
   const value = String(text || '').slice(0, 120);
   const match = NOT_ROUTERS.find((entry) => entry.pattern.test(value));
-  return match ? { kind: match.kind, message: match.message } : null;
+  if (match) return { kind: match.kind, message: match.message };
+  const lower = value.toLowerCase();
+  const remote = extra.notRouters.find((entry) => hasWord(lower, entry.words));
+  return remote ? { kind: remote.kind, message: remote.message } : null;
 }
 
 function recognizeBrand({ pageText = '', mac = '' } = {}) {
@@ -109,12 +130,18 @@ function recognizeBrand({ pageText = '', mac = '' } = {}) {
   const evidence = [];
   const vendor = vendorOf(mac);
   if (vendor?.name) evidence.push(`الشركة المصنّعة حسب عنوان MAC: ${vendor.name}`);
-  const fromPage = text ? BRANDS.find((brand) => brand.page.test(text)) : null;
+  const lower = text.toLowerCase();
+  const vendorLower = (vendor?.name || '').toLowerCase();
+  const builtPage = text ? BRANDS.find((brand) => brand.page.test(text)) : null;
+  const extraPage = !builtPage && lower ? extra.brands.find((entry) => hasWord(lower, entry.pageWords)) : null;
+  const fromPage = builtPage || extraPage;
   if (fromPage) evidence.push(`صفحة الإدارة تحمل علامة ${fromPage.name}`);
-  const fromVendor = vendor?.name ? BRANDS.find((brand) => brand.vendor?.test(vendor.name)) : null;
+  const builtVendor = vendor?.name ? BRANDS.find((brand) => brand.vendor?.test(vendor.name)) : null;
+  const fromVendor = builtVendor || (vendorLower ? extra.brands.find((entry) => hasWord(vendorLower, entry.vendorWords)) : null);
   const brand = fromPage || fromVendor;
+  const update = brand && extra.brands.find((entry) => entry.id === brand.id);
   return {
-    brand: brandView(brand),
+    brand: update ? extraView(update) : brandView(brand),
     vendor: vendor?.name || null,
     randomizedMac: Boolean(vendor?.randomized),
     confidence: fromPage && fromVendor && fromPage.id === fromVendor.id ? 'high' : brand ? 'medium' : 'none',
@@ -122,4 +149,4 @@ function recognizeBrand({ pageText = '', mac = '' } = {}) {
   };
 }
 
-module.exports = { recognizeBrand, vendorOf, notRouter, BRANDS: BRANDS.map(brandView), GENERIC_DNS_PATH };
+module.exports = { recognizeBrand, vendorOf, notRouter, setExtraKnowledge, knowledgeInfo, BRANDS: BRANDS.map(brandView), GENERIC_DNS_PATH };

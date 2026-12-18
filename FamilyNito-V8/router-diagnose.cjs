@@ -15,7 +15,7 @@ function check(id, label, state, detail, fix = null, action = null) {
   return { id, label, state, detail: String(detail || '').slice(0, 200), fix, action };
 }
 
-async function diagnoseRouter({ interfaces = {}, inspect, network = {}, deviceCount = 0, internet, now = Date.now() } = {}) {
+async function diagnoseRouter({ interfaces = {}, inspect, network = {}, deviceCount = 0, internet, now = Date.now(), knowledge = null } = {}) {
   const checks = [];
   const local = Object.values(interfaces || {}).flat()
     .filter((entry) => entry && (entry.family === 'IPv4' || entry.family === 4) && !entry.internal && privateAddress(entry.address));
@@ -86,6 +86,7 @@ async function diagnoseRouter({ interfaces = {}, inspect, network = {}, deviceCo
   const marks = { ok: '✓', fail: '✗', warn: '!', skip: '—' };
   const report = ['تقرير فحص ربط الراوتر — فاميلي نيتو', new Date(now).toISOString(),
     ...(inspection?.evidence || []).slice(0, 4).map((line) => `• ${line}`),
+    ...(knowledge ? [`• قاعدة معرفة الراوترات: الإصدار ${knowledge.version || 'المدمج'}`] : []),
     ...checks.map((item) => `${marks[item.state]} ${item.label}${item.detail ? `: ${item.detail}` : ''}`)].join('\n');
   return { at: now, summary, ok: !failed.length, checks, report };
 }

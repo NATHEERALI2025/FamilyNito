@@ -1430,3 +1430,16 @@ test('the assistant route is owner-only, accepts screenshots and returns only sa
   const state = (await f.query('/api/state', undefined, f.owner)).data.state;
   assert.equal(state.network.assistant.configured, true);
 });
+
+test('router knowledge updates on demand for the owner and appears in the state', async (t) => {
+  const f = await localServer(t, 0, {
+    knowledgeConfig: { url: 'https://abc123.supabase.co/functions/v1/nito-assistant', key: 'anon' },
+    knowledgeFetch: async () => ({ ok: true, status: 200, json: async () => [{ version: 7, updated_at: '2026-12-18T10:00:00Z',
+      data: { brands: [{ id: 'keenetic', name: 'كينيتك (Keenetic)', vendorWords: ['keenetic'] }] } }] }),
+  });
+  t.after(() => require('./router-knowledge.cjs').setExtraKnowledge(null));
+  const result = await f.success(f.query('/api/action', { action: 'network.knowledge.update' }, f.owner));
+  assert.equal(result.data.knowledge.version, 7);
+  assert.equal(result.data.state.network.knowledge.extraBrands, 1);
+  assert.equal((await f.query('/api/action', { action: 'network.knowledge.update' })).status, 401);
+});
