@@ -2221,7 +2221,15 @@ function render() {
     : `${updateBanner()}<div class="section-head"><div><h2>${esc(statusPanel && !mobile && isOwner() ? 'حالة الربط' : tabs[tab])}</h2></div>${connectionStrip()}${!(statusPanel && !mobile && isOwner()) && (tab === 0 || isChild()) && !(tab === 10 && (mobile || isChild())) ? `<div class="family-mode"><span>وضع العائلة</span>${modeBar()}</div>` : ''}</div>${loginId}${consent}${statusPanel && !mobile && isOwner() ? statusCenterView() : views[tab]()}`;
   const kept = Array.from(target.querySelectorAll?.('details[data-keep][open]') || []).map((d) =>
     [d.dataset.keep, Array.from(d.querySelectorAll('input[id], select[id]')).map((x) => [x.id, x.value])]);
+  // إعادة الرسم الدورية لا تحرّك الصفحة: نحفظ موضع التمرير (للنافذة وللقوائم القابلة للتمرير) ونعيده.
+  const scrollY = globalThis.scrollY || 0;
+  const scrolled = Array.from(target.querySelectorAll?.('.scroll, .mobile-nav-tabs') || []).map((node, index) => [index, node.scrollTop, node.scrollLeft]);
   target.innerHTML = mobile ? `${mobileSaveNotice(saving)}${status}${content}` : `${content}${status}`;
+  if (!pendingJump && globalThis.scrollTo && Math.abs((globalThis.scrollY || 0) - scrollY) > 2) globalThis.scrollTo(0, scrollY);
+  if (scrolled.length) {
+    const nodes = target.querySelectorAll('.scroll, .mobile-nav-tabs');
+    for (const [index, top, left] of scrolled) { if (nodes[index]) { nodes[index].scrollTop = top; nodes[index].scrollLeft = left; } }
+  }
   for (const [key, values] of kept) {
     const open = target.querySelector?.(`details[data-keep="${CSS.escape(key)}"]`);
     if (!open) continue;
