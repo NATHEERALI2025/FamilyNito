@@ -249,6 +249,8 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
   let status = settings.enabled ? 'waiting' : 'off';
   let message = settings.enabled ? 'بانتظار اتصال كمبيوتر البيت بالشبكة.' : 'فلترة DNS متوقفة.';
   const dnsSeen = new Map();
+  // كل جهاز يسأل خادم DNS في الكمبيوتر (لمعرفة هل وصلت الفلترة لأجهزة البيت فعلًا).
+  const queriers = new Map();
   let policyByMac = new Map();
 
   function compileRules() {
@@ -261,7 +263,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     const devices = [...(snapshot?.clients || [])].map(([address, mac]) => ({ address, mac, name: names.get(mac) || '' }));
     return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
       enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
-      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(), sharing: sharingReport(),
+      canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(), sharing: sharingReport(), coverage: coverageReport(devices),
       rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
         const address = devices.find(row => row.mac === rule.mac)?.address;
         const last = dnsSeen.get(rule.mac);
@@ -310,6 +312,12 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     seen.set(service, row);
   }
 
+  function coverageReport(devices) {
+    const recent = Date.now() - 600000;
+    const using = devices.filter((device) => (queriers.get(device.mac) || 0) > recent).length;
+    return { using, total: devices.length, listening: Boolean(listener) };
+  }
+
   function usageReport() {
     const cutoff = Date.now() - USAGE_WINDOW;
     const result = {};
@@ -346,6 +354,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
   function decide(address, domain) {
     if (!snapshot || Date.now() - snapshot.capturedAt > 15000) return false;
     const mac = snapshot.clients.get(address);
+    if (mac && (queriers.size < 2048 || queriers.has(mac))) queriers.set(mac, Date.now());
     const domains = policyByMac.get(mac);
     if (!domains) return false;
     dnsSeen.set(mac, { address, at: Date.now() });
@@ -372,6 +381,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     const previous = listener;
     listener = undefined;
     dnsSeen.clear();
+    queriers.clear();
     await previous?.close();
   }
 

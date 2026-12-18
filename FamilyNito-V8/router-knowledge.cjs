@@ -69,10 +69,23 @@ const BRANDS = [
   { id: 'arcadyan', name: 'أركادين (Arcadyan)', vendor: /arcadyan/i, page: /arcadyan/i, addresses: ['192.168.1.1'], support: 'guide' },
 ];
 
+// مكان إعداد DNS للأجهزة (خادم DHCP) في صفحة الراوتر. الأسماء تقريبية وقد تختلف حسب الإصدار.
+const DNS_PATHS = {
+  huawei: 'راوترات 4G/5G: الإعدادات المتقدمة ← الشبكة المحلية (LAN/DHCP) ← DNS. راوترات الواي فاي AX: المزيد من الوظائف ← إعدادات الشبكة ← LAN.',
+  zte: 'Local Network ← LAN ← DHCP Server ← DNS.',
+  nokia: 'Network ← LAN ← DHCP ← DNS.',
+  tplink: 'Advanced ← Network ← DHCP Server ← Primary/Secondary DNS.',
+  mercusys: 'Advanced ← Network ← DHCP Server ← DNS.',
+  asus: 'LAN ← DHCP Server ← DNS Server.',
+  mikrotik: 'IP ← DHCP Server ← Networks ← DNS Servers.',
+  openwrt: 'Network ← Interfaces ← LAN ← DHCP Server ← Advanced ← DHCP-Options (6,عنوان الكمبيوتر).',
+};
+const GENERIC_DNS_PATH = 'ابحث في الإعدادات عن «LAN» أو «DHCP» أو «الشبكة المحلية»، وفيها خانة «DNS».';
+
 function brandView(brand) {
   if (!brand) return null;
   const { vendor, page, ...view } = brand;
-  return view;
+  return { ...view, dnsPath: DNS_PATHS[brand.id] || GENERIC_DNS_PATH };
 }
 
 // يجمع الأدلة: نص صفحة الإدارة أولًا، ثم شركة MAC البوابة.
@@ -94,4 +107,4 @@ function recognizeBrand({ pageText = '', mac = '' } = {}) {
   };
 }
 
-module.exports = { recognizeBrand, vendorOf, BRANDS: BRANDS.map(brandView) };
+module.exports = { recognizeBrand, vendorOf, BRANDS: BRANDS.map(brandView), GENERIC_DNS_PATH };

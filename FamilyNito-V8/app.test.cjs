@@ -735,3 +735,25 @@ test('router diagnosis shows each step with its fix and the wizard explains unsu
   await page.run("handleAction('rw-detect')");
   assert.match(page.run('networkView()'), /راوتر تي بي لينك \(TP-Link\) على 192\.168\.0\.1\. لا يوجد موصّل تحكم/);
 });
+
+test('routers without a connector get the four-step DNS guide with the computer address and live coverage', async () => {
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, dnsTakeover: null,
+      windowsFilter: { status: 'ready', enabled: true, canConfigure: true, address: '192.168.0.50', devices: [], rules: [],
+        coverage: { using: 3, total: 5, listening: true } } },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`routerInspection = { address: '192.168.0.1', reachable: true, identity: { id: 'unknown' },
+    brand: { id: 'tplink', name: 'تي بي لينك (TP-Link)', support: 'guide', dnsPath: 'Advanced ← Network ← DHCP Server ← Primary/Secondary DNS.' } };`);
+  let view = page.run('hotspotFilterView(state.network.windowsFilter)');
+  assert.match(view, /الفلترة لأي راوتر/);
+  assert.match(view, /Advanced ← Network ← DHCP Server/);
+  assert.match(view, /<bdi>192\.168\.0\.50<\/bdi>/);
+  assert.match(view, /3 من 5 جهاز يمر على الفلترة الآن ✓/);
+  assert.match(view, /href="http:\/\/192\.168\.0\.1\/"/);
+  await page.run("handleAction('dns-guide-step', 'router')");
+  view = page.run('hotspotFilterView(state.network.windowsFilter)');
+  assert.match(view, /data-act="dns-guide-step" data-value="router"[^>]*>تراجع/);
+  page.run("state.network.dnsTakeover = { wanted: false, applied: null }");
+  assert.doesNotMatch(page.run('hotspotFilterView(state.network.windowsFilter)'), /الفلترة لأي راوتر/);
+});

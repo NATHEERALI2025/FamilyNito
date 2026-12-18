@@ -55,7 +55,7 @@ async function diagnoseRouter({ interfaces = {}, inspect, network = {}, deviceCo
   checks.push(!inspection?.reachable && !linked ? check('connector', 'موصّل تحكم لهذا الراوتر', 'skip', '')
     : supported ? check('connector', 'موصّل تحكم لهذا الراوتر', 'ok', 'متوفر')
       : check('connector', 'موصّل تحكم لهذا الراوتر', 'warn', name ? `لا يوجد موصّل لـ ${name} بعد` : 'غير متوفر لهذا النوع بعد',
-        'يمكنك استخدام فلترة DNS من الكمبيوتر مع هذا الراوتر، وستتوفر موصّلات لأنواع أكثر في التحديثات.'));
+        'يمكنك استخدام فلترة DNS من الكمبيوتر مع هذا الراوتر، وستتوفر موصّلات لأنواع أكثر في التحديثات.', 'dns-guide-open'));
 
   checks.push(linked ? check('linked', 'ربط الراوتر بالبرنامج', 'ok', 'بيانات الدخول محفوظة')
     : check('linked', 'ربط الراوتر بالبرنامج', supported ? 'fail' : 'skip', supported ? 'لم يُربط بعد' : '',
