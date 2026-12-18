@@ -39,30 +39,24 @@ if ($sleep) {
     try { $result.sleepAcSeconds = [Convert]::ToInt32($hex, 16) } catch {}
 }
 
-# 7) جدار الحماية: هل يسمح لأجهزة البيت بالوصول إلى خادم DNS (منفذ 53) على هذا الكمبيوتر؟
-#    نقرأ المرشّحات مرة واحدة بدل المرور على كل قاعدة (المرور على مئات القواعد كان يستغرق دقائق).
-$firewallJob = Start-Job -ScriptBlock {
+# 7) جدار الحماية: هل يسمح لأجهزة البيت بالوصول إلى خادم DNS (منفذ 53)؟ نستخدم netsh لأنه فوري (أوامر CIM تستغرق دقائق).
+try {
     $allow = $false; $block = $false
-    $dnsRules = @(Get-NetFirewallPortFilter -Protocol UDP -ErrorAction SilentlyContinue |
-        Where-Object { @($_.LocalPort) -contains '53' } | Get-NetFirewallRule -ErrorAction SilentlyContinue |
-        Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' })
-    foreach ($rule in $dnsRules) {
-        if ($rule.Name -eq 'FamilyNitoDns') { $allow = $true; break }
-        $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
-        if ($app -and ([string]$app.Program -match 'FamilyNito' -or [string]$app.Program -eq 'Any')) { $allow = $true; break }
+    $own = & netsh advfirewall firewall show rule name=FamilyNitoDns 2>$null
+    if ($own -and ($own -join "`n") -match '(?m)^\s*(Enabled|ممكّن|مفعّل)\s*:\s*(Yes|نعم)') { $allow = $true }
+    $all = & netsh advfirewall firewall show rule name=all dir=in verbose 2>$null
+    if ($all) {
+        $text = $all -join "`n"
+        # كل قاعدة تبدأ بسطر Rule Name؛ نبحث في القواعد التي تخص برنامج FamilyNito
+        foreach ($chunk in ($text -split '(?m)^\s*(?:Rule Name|اسم القاعدة)\s*:')) {
+            if ($chunk -match 'FamilyNito' -and $chunk -match '(?m)^\s*(Program|البرنامج)\s*:.*FamilyNito') {
+                if ($chunk -match '(?m)^\s*(Action|الإجراء)\s*:\s*(Block|حظر)') { $block = $true }
+                elseif ($chunk -match '(?m)^\s*(Action|الإجراء)\s*:\s*(Allow|السماح)' -and $chunk -match '(?m)^\s*(Enabled|ممكّن)\s*:\s*(Yes|نعم)' -and ($chunk -match '(?m)^\s*(LocalPort|المنفذ المحلي)\s*:\s*(53|Any|أي)')) { $allow = $true }
+            }
+        }
     }
-    $nitoApps = @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { [string]$_.Program -match 'FamilyNito' })
-    foreach ($filter in $nitoApps) {
-        $rule = $filter | Get-NetFirewallRule -ErrorAction SilentlyContinue
-        if ($rule -and $rule.Enabled -eq 'True' -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Block') { $block = $true }
-    }
-    if ($block) { 'blocked' } elseif ($allow) { 'allowed' } else { 'missing' }
-}
-if (Wait-Job $firewallJob -Timeout 25) {
-    $firewall = Receive-Job $firewallJob
-    if ($firewall) { $result.dnsFirewall = [string]$firewall }
-}
-Remove-Job $firewallJob -Force
+    $result.dnsFirewall = if ($block) { 'blocked' } elseif ($allow) { 'allowed' } else { 'missing' }
+} catch {}
 
 # 6) التشغيل مع ويندوز
 $startup = [Environment]::GetFolderPath('Startup')

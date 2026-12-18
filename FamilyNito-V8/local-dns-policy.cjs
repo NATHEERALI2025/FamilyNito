@@ -287,6 +287,7 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     return { status: available ? status : 'unavailable', message: available ? message : 'يحتاج محرك DNS إلى كمبيوتر ويندوز.',
       enabled: settings.enabled, canStart: Boolean(local && available && snapshot && !listener && !pendingStart && !closed),
       canConfigure: Boolean(available && (local || settings.enabled)), address: snapshot?.address, devices, usage: usageReport(), sharing: sharingReport(), coverage: coverageReport(devices),
+      relay: { recent: relayedAt > Date.now() - 600000, count: relayedCount },
       autoRules: [...autoPolicies].map(([mac, domains]) => ({ mac, domains: domains.size, name: names.get(mac) || '',
         applied: Boolean(listener) && (queriers.get(mac) || 0) > Date.now() - 600000 })),
       rulesVersion: rulesVersion(settings.rules), rules: settings.rules.map(rule => {
@@ -376,8 +377,12 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
     return blocked;
   }
 
+  // طلبات تأتي من عنوان الراوتر نفسه = الراوتر يمرر DNS باسمه (DNS relay) فلا يمكن تمييز الجهاز الذي سأل.
+  let relayedAt = 0;
+  let relayedCount = 0;
   function decide(address, domain) {
     if (!snapshot || Date.now() - snapshot.capturedAt > 15000) return false;
+    if (address === snapshot.gateway) { relayedAt = Date.now(); relayedCount++; }
     const mac = snapshot.clients.get(address);
     if (mac && (queriers.size < 2048 || queriers.has(mac))) queriers.set(mac, Date.now());
     const domains = policyByMac.get(mac);

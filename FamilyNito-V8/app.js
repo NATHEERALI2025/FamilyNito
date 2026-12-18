@@ -1612,6 +1612,7 @@ function hotspotFilterView(filter) {
   const stop = filter.enabled && filter.canConfigure ? btn('إيقاف الفلترة', 'hotspot-filter-toggle', 'off') : '';
   const add = filter.canConfigure && !hotspotRuleDraft && unconfigured.length ? btn('إضافة حجب لجهاز', 'hotspot-rule-edit', '', 'primary') : '';
   const auto = filter.autoRules || [];
+  const relayNote = filter.relay?.recent ? `<p class="warn">⚠ الراوتر يرسل طلبات DNS باسمه هو (${filter.relay.count} طلبًا) بدل أن تأتي من الأجهزة مباشرة، فلا يستطيع البرنامج معرفة أي جهاز سأل ولا تطبيق قواعد كل جهاز. الحل: في صفحة الراوتر ← إعدادات DHCP ← اجعل «DNS» يُعطى للأجهزة مباشرة (عنوان الكمبيوتر) وأوقف «DNS Relay/Proxy» إن وُجد، أو اضبط DNS يدويًا في واي فاي الجوال على ${esc(filter.address || 'عنوان الكمبيوتر')}.</p>` : '';
   const autoNote = auto.length ? `<p class="on">قواعد «حجب التطبيقات والمواقع» تصل تلقائيًا إلى ${auto.length === 1 ? 'جهاز واحد' : `${auto.length} أجهزة`}: ${auto.map((r) => `<bdi>${esc(r.name || r.mac)}</bdi>${r.applied ? ' ✓' : ' (لم يمر بالفلترة بعد)'}`).join('، ')}</p>` : '';
   const rows = rules.map((rule) => {
     const client = clients.find((item) => item.mac === rule.mac);
@@ -1651,7 +1652,7 @@ function hotspotFilterView(filter) {
     <p class="${filter.status === 'ready' ? 'on' : 'warn'}" role="status">${esc(filter.message || status[filter.status] || 'حالة المحرك غير مؤكدة')}</p>
     ${start || filter.status === 'off' ? '<p>شغّل المحرك من كمبيوتر البيت. إذا ظهر طلب جدار حماية ويندوز، اسمح بالوصول على الشبكات الخاصة.</p>' : ''}
     <div class="tools">${start}${stop}${btn('تحديث حالة الفلترة والأجهزة', 'hotspot-filter-refresh')}${add}</div>
-    ${autoNote}${rows ? `<div class="grid">${rows}</div>` : autoNote ? '' : '<p>لا توجد قواعد حجب يدوية هنا؛ القواعد تُضبط من صفحة «حجب التطبيقات والمواقع» وتصل إلى هنا تلقائيًا.</p>'}
+    ${relayNote}${autoNote}${rows ? `<div class="grid">${rows}</div>` : autoNote ? '' : '<p>لا توجد قواعد حجب يدوية هنا؛ القواعد تُضبط من صفحة «حجب التطبيقات والمواقع» وتصل إلى هنا تلقائيًا.</p>'}
     ${filter.canConfigure && !clients.length ? '<p>بعد توصيل الجهاز بواي فاي المودم، افتح موقعًا عليه ثم حدّث القائمة.</p>' : ''}
     ${filter.canConfigure ? hotspotRuleView(clients, unconfigured) : ''}`) + (state.network?.dnsTakeover ? '' : anyRouterDnsGuide(filter));
 }
