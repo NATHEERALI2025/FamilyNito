@@ -103,7 +103,7 @@ const LINK_FAILURE_STATUS = {
 // يشغّل سكربت بصلاحية المسؤول؛ يظهر لصاحب الكمبيوتر طلب موافقة ويندوز.
 function runElevated(name, missing) {
   const script = path.join(__dirname, name);
-  if (!fs.existsSync(script)) return Promise.reject(Object.assign(new Error(missing), { status: 500 }));
+  if (!fs.existsSync(script)) return Promise.reject(Object.assign(new Error(missing), { status: 409 }));
   const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const command = `Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${script.replace(/'/g, "''")}"'`;
   return new Promise((resolve, reject) => {
@@ -1016,11 +1016,23 @@ function start(options) {
     if (!['owner', 'child', 'delegate'].includes(actor.role)) throw failure(403, 'أكمل تسجيل المصادقة لحساب التفويض.');
     const chats = communication.state(actor, undefined, model.settings.timezone, model.people);
     const channel = { mobileUrl, pushPublicKey: notifications.publicKey(actor) };
+    const dnsFilter = windowsFilter.report(false);
+    const dnsActive = dnsFilter.enabled && dnsFilter.status === 'ready';
+    const dnsUsing = new Set(dnsFilter.coverage?.usingMacs || []);
+    const dnsEverywhere = Boolean(readTakeover.get()?.applied);
     const devices = model.devices.map((device) => {
       const applied = knownProfile(device);
-      const contentStatus = waitingForContent(device) ? (contentUnconfirmed ? 'failed' : 'pending')
+      let contentStatus = waitingForContent(device) ? (contentUnconfirmed ? 'failed' : 'pending')
         : applied ? 'applied' : network.capabilities.contentPolicy ? undefined : 'unsupported';
-      return { ...device, state: deviceState(device), contentStatus };
+      let contentMessage;
+      // الراوتر لا يفلتر المواقع، لكن فلترة DNS من هذا الكمبيوتر تقوم بالمهمة إن مرّ الجهاز بها.
+      if (contentStatus === 'unsupported' && dnsActive) {
+        if (dnsUsing.has(device.mac)) { contentStatus = 'applied'; contentMessage = 'حجب المواقع والتطبيقات يعمل على هذا الجهاز عبر فلترة DNS.'; }
+        else contentMessage = dnsEverywhere
+          ? 'فلترة DNS مفعّلة لكل البيت، لكن هذا الجهاز لم يمر بها بعد — أعد اتصاله بالواي فاي.'
+          : 'حجب المواقع يحتاج تفعيل «الفلترة على كل البيت» من صفحة الربط والشبكات.';
+      }
+      return { ...device, state: deviceState(device), contentStatus, ...(contentMessage ? { contentMessage } : {}) };
     });
     const eligibleConsent = model.people.some((p) => p.id === actor.personId && p.adult && !p.consentedAt);
     if (actor.role === 'child') {

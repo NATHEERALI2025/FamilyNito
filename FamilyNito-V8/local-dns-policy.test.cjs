@@ -185,8 +185,8 @@ test('coverage counts the home devices whose DNS questions reach the computer', 
     openListener: async (options) => { listener = options; return { async close() {} }; } });
   await filter.refresh();
   await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [] }, true);
-  assert.deepEqual(filter.report(true).coverage, { using: 0, total: 2, listening: true });
+  assert.deepEqual(filter.report(true).coverage, { using: 0, usingMacs: [], total: 2, listening: true });
   listener.shouldBlock('192.168.1.11', 'example.com');
-  assert.deepEqual(filter.report(true).coverage, { using: 1, total: 2, listening: true });
+  assert.deepEqual(filter.report(true).coverage, { using: 1, usingMacs: [FIRST], total: 2, listening: true });
   await filter.close();
 });
