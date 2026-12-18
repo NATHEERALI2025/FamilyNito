@@ -41,13 +41,13 @@ try {
         $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLower()
         $size = (Get-Item -LiteralPath $bundle).Length
         $notesFile = Join-Path $release "README-$version.md"
-        $notes = if (Test-Path -LiteralPath $notesFile) { (Get-Content -Raw -LiteralPath $notesFile) } else { "الإصدار $version" }
+        [string]$notes = if (Test-Path -LiteralPath $notesFile) { [IO.File]::ReadAllText($notesFile, [Text.Encoding]::UTF8) } else { "الإصدار $version" }
         $manifest = [ordered]@{
-            version = $version
+            version = [string]$version
             file = "https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/FamilyNito-V8-$version.fnupdate"
             sha256 = $hash
             size = $size
-            notes = $notes
+            notes = [string]$notes
             publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         }
         [IO.File]::WriteAllText((Join-Path $release 'latest.json'), ($manifest | ConvertTo-Json -Depth 3), [Text.UTF8Encoding]::new($false))
