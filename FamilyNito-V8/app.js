@@ -1798,7 +1798,7 @@ function wifiAlertsView() {
 // التحديث التلقائي: شريط أعلى الصفحة عند توفر إصدار أحدث، وبطاقة في الإعدادات لفحص التحديثات وتثبيتها.
 let updateWatch = null;
 function updateBanner() {
-  const u = state.update;
+  const u = state.network?.update;
   if (!isOwner() || !u) return '';
   if (['downloading', 'verifying', 'installing'].includes(u.status)) {
     return `<div class="update-banner busy" role="status"><b>⏳ ${esc(u.message || 'جارٍ التحديث…')}</b><small>لا تغلق البرنامج. سيُعاد تشغيله تلقائيًا وتُحدَّث هذه الصفحة.</small></div>`;
@@ -1808,7 +1808,7 @@ function updateBanner() {
     <div class="tools">${u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : '<small>التحديث يُثبَّت من كمبيوتر البيت.</small>'}${btn('ما الجديد', 'status-open', 'sec-update')}</div></div>`;
 }
 function updateCard() {
-  const u = state.update;
+  const u = state.network?.update;
   if (!isOwner() || !u) return '';
   const checked = u.checkedAt ? `آخر فحص ${timeLabel(u.checkedAt)}` : 'لم يُفحص بعد';
   const status = u.error ? `<p class="warn">تعذر آخر فحص: ${esc(u.error)}</p>`
@@ -1822,14 +1822,14 @@ function updateCard() {
 }
 function watchUpdateInstall() {
   if (updateWatch) return;
-  const startedVersion = state.update?.current;
+  const startedVersion = state.network?.update?.current;
   const startedAt = Date.now();
   updateWatch = setInterval(async () => {
     try {
       const result = await api('/api/state').catch(() => null);
-      const version = result?.state?.update?.current;
+      const version = result?.state?.network?.update?.current;
       if (version && startedVersion && version !== startedVersion) { clearInterval(updateWatch); updateWatch = null; location.reload(); return; }
-      if (result && result.state?.update?.status === 'failed') { clearInterval(updateWatch); updateWatch = null; updateState(result.state); render(); }
+      if (result && result.state?.network?.update?.status === "failed") { clearInterval(updateWatch); updateWatch = null; updateState(result.state); render(); }
     } catch { /* الخادم يُعاد تشغيله */ }
     if (Date.now() - startedAt > 6 * 60 * 1000) { clearInterval(updateWatch); updateWatch = null; }
   }, 4000);
@@ -3106,7 +3106,7 @@ function handleAction(action, selected) {
     case 'person-add': return perform('person.add', { n: value('pn').trim(), sex: value('ps'), adult: $('adult').checked }, () => { manageView = 'list'; });
     case 'update-check': return perform('system.update.check');
     case 'update-apply': {
-      const u = state.update;
+      const u = state.network?.update;
       if (!u?.available) return setNotice('لا يوجد تحديث متاح الآن.');
       if (!confirm(`تثبيت الإصدار ${u.latest} الآن؟\nسيُعاد تشغيل البرنامج خلال دقيقة تقريبًا، وتبقى إعداداتك كما هي.`)) return;
       return perform('system.update.apply', {}, () => watchUpdateInstall());

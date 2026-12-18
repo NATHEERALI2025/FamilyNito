@@ -914,3 +914,18 @@ test('the model info button shows catalog data and a typed exact model beats the
   assert.equal(page.run('routerWizard.step'), 2);
   assert.deepEqual(JSON.parse(page.run('JSON.stringify(sentModels)')), ['', 'B315s-936']);
 });
+
+test('the update banner and card read the server state and offer «تحديث الآن» only when an update exists', () => {
+  const page = browser({ ...owner, network: { ...owner.network,
+    update: { current: '8.0.36', latest: '8.0.37', available: true, notes: 'إصلاحات', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
+  const banner = page.run('updateBanner()');
+  assert.match(banner, /يتوفر إصدار جديد 8\.0\.37/);
+  assert.match(banner, /data-act="update-apply"/);
+  const card = page.run('updateCard()');
+  assert.match(card, /فحص التحديثات الآن/);
+  assert.match(card, /إصلاحات/);
+  const current = browser({ ...owner, network: { ...owner.network,
+    update: { current: '8.0.37', latest: '8.0.37', available: false, notes: '', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
+  assert.equal(current.run('updateBanner()'), '');
+  assert.match(current.run('updateCard()'), /لديك أحدث إصدار/);
+});
