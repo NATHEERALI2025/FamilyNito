@@ -1446,6 +1446,13 @@ function start(options) {
           const change = {};
           if (typeof fields.hidden === 'boolean') change.hidden = fields.hidden;
           if (typeof fields.security === 'string' && fields.security) change.security = fields.security;
+          if (typeof fields.ssid === 'string' && fields.ssid) {
+            const ssid = fields.ssid.trim();
+            if (!/^[\x20-\x7e]{1,32}$/.test(ssid)) {
+              throw failure(400, 'اسم الشبكة من 1 إلى 32 حرفًا إنجليزيًا أو رقمًا أو رمزًا (بدون حروف عربية).', 'invalidWifiSsid');
+            }
+            change.ssid = ssid;
+          }
           if (typeof fields.password === 'string' && fields.password) {
             if (!/^[\x20-\x7e]{8,63}$/.test(fields.password)) {
               throw failure(400, 'كلمة مرور الواي فاي من 8 إلى 63 حرفًا إنجليزيًا أو رقمًا أو رمزًا.', 'invalidWifiPassword');

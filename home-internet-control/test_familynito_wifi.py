@@ -77,8 +77,18 @@ class WifiTests(unittest.TestCase):
             validate({"password": "short"}, ["wpa2"])
         with self.assertRaises(ValueError):
             validate({"security": "wpa3"}, ["wpa2"])
-        with self.assertRaises(ValueError):
-            validate({"ssid": "x"}, ["wpa2"])
+        for bad in ("", " Home", "x" * 33, "بيتنا"):
+            with self.assertRaises(ValueError):
+                validate({"ssid": bad}, ["wpa2"])
+        validate({"ssid": "Bait-Nito 2026"}, ["wpa2"])
+
+    def test_ssid_change_renames_family_networks_only(self):
+        rows = [row("0", "Home"), row("1", "Home-5G"), row("2", "Guest", guest="1")]
+        out = changed_rows(rows, {"ssid": "FamilyNito"})
+        self.assertEqual([r["WifiSsid"] for r in out], ["FamilyNito", "FamilyNito", "Guest"])
+        wlan = FakeWlan(rows)
+        result = WifiSettings(FakeRouter(wlan), sleep=lambda s: None).apply({"ssid": "FamilyNito"})
+        self.assertEqual(result["networks"][0]["ssid"], "FamilyNito")
 
     def test_apply_verifies_read_back(self):
         wlan = FakeWlan([row("0", "Home")])

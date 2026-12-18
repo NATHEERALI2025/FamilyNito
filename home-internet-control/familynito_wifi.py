@@ -16,6 +16,8 @@ SECURITY = {
     "wpa3": ("WPA3-SAE", "AES"),
 }
 PASSWORD = re.compile(r"[\x20-\x7e]{8,63}")
+# اسم الشبكة: 1–32 حرفًا مطبوعًا (الراوتر يقبل الأحرف اللاتينية والأرقام والرموز الشائعة)
+SSID = re.compile(r"[\x20-\x7e]{1,32}")
 MASKED = re.compile(r"^[*•]+$")
 GUEST_FIELDS = ("wifiisguestnetwork", "WifiIsGuestNetwork")
 
@@ -95,7 +97,10 @@ def guest_summary(rows):
 
 
 def validate(change, modes):
-    if not isinstance(change, dict) or not change or set(change) - {"hidden", "security", "password", "guest"}:
+    if not isinstance(change, dict) or not change or set(change) - {"hidden", "security", "password", "guest", "ssid"}:
+        raise ValueError("Invalid Wi-Fi change")
+    if "ssid" in change and (not isinstance(change["ssid"], str) or not SSID.fullmatch(change["ssid"])
+                             or change["ssid"] != change["ssid"].strip()):
         raise ValueError("Invalid Wi-Fi change")
     if "guest" in change:
         guest = change["guest"]
@@ -132,6 +137,8 @@ def changed_rows(rows, change):
                 new["WifiAuthmode"], new["WifiWpaencryptionmodes"] = SECURITY[change["security"]]
             if "password" in change:
                 new["WifiWpapsk"] = change["password"]
+            if "ssid" in change:
+                new["WifiSsid"] = change["ssid"]
         updated.append(new)
     return updated
 
@@ -145,6 +152,8 @@ def applied(rows, change):
         if "hidden" in change and hidden_of(row) is not change["hidden"]:
             return False
         if "security" in change and security_of(row) != change["security"]:
+            return False
+        if "ssid" in change and str(row.get("WifiSsid", "")) != change["ssid"]:
             return False
         if "password" in change:
             stored = row.get("WifiWpapsk")
