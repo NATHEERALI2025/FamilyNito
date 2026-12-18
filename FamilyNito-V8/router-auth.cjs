@@ -5,6 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const CHECK_ERRORS = new Set(['identityMismatch', 'loginFailed', 'unavailable', 'invalidInput']);
+const STEP = /^[A-Za-z0-9:._ -]{1,60}$/;
+
+// Only short status/count markers from the connector are kept, so the report can be shown or photographed safely.
+function safeSteps(steps) {
+  return Array.isArray(steps) ? steps.filter((step) => typeof step === 'string' && STEP.test(step)).slice(0, 24) : [];
+}
 
 function createRouterVerifier(root = path.join(__dirname, 'router-auth', 'python')) {
   const python = path.join(root, 'python.exe');
@@ -20,9 +26,11 @@ function createRouterVerifier(root = path.join(__dirname, 'router-auth', 'python
         const result = JSON.parse(output);
         if (result?.ok === true && result.model === model && Number.isInteger(result.deviceCount)
           && result.deviceCount >= 0 && result.deviceCount <= 4096) {
-          return resolve({ ok: true, model, deviceCount: result.deviceCount });
+          return resolve({ ok: true, model, deviceCount: result.deviceCount, steps: safeSteps(result.steps) });
         }
-        if (result?.ok === false && CHECK_ERRORS.has(result.code)) return resolve({ ok: false, code: result.code });
+        if (result?.ok === false && CHECK_ERRORS.has(result.code)) {
+          return resolve({ ok: false, code: result.code, steps: safeSteps(result.steps) });
+        }
       } catch { /* A partial or invalid worker response cannot confirm the router. */ }
       resolve({ ok: false, code: 'unavailable' });
     });
@@ -33,4 +41,4 @@ function createRouterVerifier(root = path.join(__dirname, 'router-auth', 'python
   });
 }
 
-module.exports = { createRouterVerifier };
+module.exports = { createRouterVerifier, safeSteps };

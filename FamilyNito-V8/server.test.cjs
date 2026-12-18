@@ -332,7 +332,7 @@ test('router inspection and bundled setup tools are local-owner only and read-on
   const result = await f.success(f.query('/api/action', inspect, f.owner));
   assert.equal(result.data.inspection.identity.status, 'vendorPage');
   assert.equal(result.data.state.network.canInspect, true);
-  assert.ok(result.data.state.network.catalog.some(router => router.model === 'WS7100 V2' && router.status === 'vendorPage'));
+  assert.ok(result.data.state.network.catalog.some(router => router.model === 'WS7100 V2' && router.status === 'connector'));
   assert.deepEqual(inspected, [{ address: '192.168.3.1', model: 'WS7100 V2' }]);
   assert.deepEqual(f.gateway.changed, []);
   assert.equal((await f.query('/api/state', undefined, f.owner, phone)).data.state.network.canInspect, false);

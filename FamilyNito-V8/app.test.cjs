@@ -370,7 +370,7 @@ test('local router login uses a supported inspected model and clears its passwor
   page.run("routerInspection.detection = 'conflict'");
   await page.run("handleAction('network-verify')");
   assert.doesNotMatch(page.run('networkView()'), /router-verify-form/);
-  page.run("routerInspection.detection = 'reported'; routerInspection.reachable = true; routerInspection.identity = state.network.catalog[0]");
+  page.run("routerInspection.detection = 'reported'; routerInspection.reachable = true; routerInspection.identity = state.network.catalog.find(({ id }) => id === 'huawei-ax3-family')");
   await page.run("handleAction('network-verify')");
   assert.doesNotMatch(page.run('networkView()'), /router-verify-form/);
   page.run("routerInspection.identity = state.network.catalog.find(({ id }) => id === 'ghtelcom-h138-380'); state.network.canVerifyRouter = false");
