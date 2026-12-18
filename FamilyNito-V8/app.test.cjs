@@ -929,3 +929,13 @@ test('the update banner and card read the server state and offer «تحديث ا
   assert.equal(current.run('updateBanner()'), '');
   assert.match(current.run('updateCard()'), /لديك أحدث إصدار/);
 });
+
+test('a rule on «الجميع» shows as inherited on a device instead of «مسموح»', () => {
+  const page = browser({ ...owner, rules: [{ id: 5, t: 'all', c: 'YouTube', kind: 'دائم' }] });
+  page.run("filterScope = 'd11'");
+  const row = page.run("ruleRow('YouTube', state.rules)");
+  assert.match(row, /من قاعدة «جميع الأجهزة»|من قاعدة «/);
+  assert.doesNotMatch(row, /rule-state open/);
+  const view = page.run('rulesView()');
+  assert.match(view, /قاعدة موروثة/);
+});

@@ -980,12 +980,31 @@ const ruleGroups = [
 
 const ruleBadges = { 'المواقع الإباحية': '18+', 'القمار': '♠', 'الاحتيال': '!', 'VPN': '⇄' };
 
+// القواعد الموروثة: قاعدة على «الجميع» أو على الفرد تنطبق على أجهزته أيضًا، فنُظهرها بدل «مسموح» المضلِّلة.
+function parentScopes(target) {
+  if (target === 'all') return [];
+  if (target.startsWith('p')) return ['all'];
+  const d = device(target.slice(1));
+  return d?.p ? [`p${d.p}`, 'all'] : ['all'];
+}
+function inheritedRule(category, rules) {
+  for (const parent of parentScopes(filterScope)) {
+    const rule = rules.find((row) => row.t === parent && row.c === category);
+    if (rule) return rule;
+  }
+  return null;
+}
+
 function ruleRow(category, rules) {
   const i = cats.indexOf(category);
   const r = rules.find((rule) => rule.t === filterScope && rule.c === category);
-  const status = r ? `<span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>` : '<span class="rule-state open">مسموح</span>';
-  return `<li class="rule-row${r ? ' is-blocked' : ''}"><details data-keep="rule-${i}"><summary><span class="rule-badge" aria-hidden="true">${esc(ruleBadges[category] || String(category).slice(0, 1))}</span><span class="rule-name"><bdi>${esc(category)}</bdi></span>${status}<span class="rule-edit-label">${r ? 'تعديل' : 'حجب'}</span></summary>
-    <div class="rule-edit"><label>نوع الحجب <select id="rk${i}" aria-label="نوع الحجب">${options(['دائم','زمني'],r?.kind)}</select></label><div class="time-fields">${ruleFields('r',i,r)}</div>
+  const inherited = r ? null : inheritedRule(category, rules);
+  const status = r ? `<span class="rule-state ${r.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(r))}</span>`
+    : inherited ? `<span class="rule-state ${inherited.kind === 'زمني' ? 'timed' : 'blocked'}">${esc(ruleSummary(inherited))} • من قاعدة «${esc(scopeName(inherited.t))}»</span>`
+    : '<span class="rule-state open">مسموح</span>';
+  const inheritedNote = inherited ? `<p class="warn">هذا التطبيق محجوب هنا بقاعدة على «${esc(scopeName(inherited.t))}». لإلغاء الحجب عن الكل انتقل إلى تلك القاعدة: ${btn(`فتح قواعد «${esc(scopeName(inherited.t))}»`, 'scope', `filter:${inherited.t}`)}</p>` : '';
+  return `<li class="rule-row${r || inherited ? ' is-blocked' : ''}"><details data-keep="rule-${i}"><summary><span class="rule-badge" aria-hidden="true">${esc(ruleBadges[category] || String(category).slice(0, 1))}</span><span class="rule-name"><bdi>${esc(category)}</bdi></span>${status}<span class="rule-edit-label">${r ? 'تعديل' : 'حجب'}</span></summary>
+    <div class="rule-edit">${inheritedNote}<label>نوع الحجب <select id="rk${i}" aria-label="نوع الحجب">${options(['دائم','زمني'],r?.kind)}</select></label><div class="time-fields">${ruleFields('r',i,r)}</div>
     <div class="rule-actions">${btn(r ? 'حفظ التعديل' : 'حجب','rule-save',i,'primary')}${r ? btn('إلغاء الحجب','rule-remove',i) : ''}</div></div></details></li>`;
 }
 
@@ -993,10 +1012,11 @@ function rulesView() {
   const rules = state.rules || [];
   const mine = rules.filter((r) => r.t === filterScope);
   const custom = mine.filter((r) => !cats.includes(r.c));
+  const inheritedCount = rules.filter((r) => parentScopes(filterScope).includes(r.t) && !mine.some((own) => own.c === r.c)).length;
   const deviceChips = scope(filterScope).map((d) => btn(d.n,'scope','filter:d' + d.id,filterScope === 'd' + d.id ? 'active' : '')).join('');
   const target = `<section class="card rule-target"><div class="rule-step"><span>١</span><div><h3>لمن تطبّق القواعد؟</h3><small>اختر فردًا أو جهازًا محددًا. القاعدة على جهاز تتقدّم على قاعدة الفرد.</small></div></div>
     ${peopleNavigation('filter',filterScope)}${deviceChips ? `<div class="device-chips"><small>أو جهاز محدد:</small>${deviceChips}</div>` : ''}
-    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p>
+    <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب خاص به'}${inheritedCount ? ` + ${inheritedCount} ${inheritedCount === 1 ? 'قاعدة موروثة' : 'قواعد موروثة'} من ${parentScopes(filterScope).map((t) => `«${esc(scopeName(t))}»`).join(' و')}` : ''}</p>
     <div class="tools">${btn('→ رجوع إلى لوحة التحكم', 'tab', 0)}${btn('قطع كلي بدل الجزئي', 'pause', filterScope, 'danger')}</div></section>`;
   const grouped = new Set(ruleGroups.flatMap((g) => g[2]));
   const others = cats.filter((c) => !grouped.has(c));
