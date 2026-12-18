@@ -7,23 +7,23 @@ $log = Join-Path $app 'build-log.txt'
 $version = (Get-Content -Raw -LiteralPath (Join-Path $app 'package.json') | ConvertFrom-Json).version
 Start-Transcript -LiteralPath $log -Force | Out-Null
 try {
-    Write-Host '1) تجهيز أدوات الراوتر...'
+    Write-Host '[1/5] Preparing router tools...'
     foreach ($tool in 'MawaeedAlNet-Setup-1.7.1.exe', 'FamilyNito-V8-OpenWrt-8.0.31.zip') {
         $target = Join-Path $src $tool
         if (!(Test-Path -LiteralPath $target)) { Copy-Item -LiteralPath (Join-Path $release $tool) -Destination $target }
     }
-    Write-Host '2) تنزيل Node.js الرسمي (مرة واحدة)...'
+    Write-Host '[2/5] Downloading official Node.js (one time only)...'
     $node = Join-Path ([IO.Path]::GetTempPath()) 'FamilyNito-node-v24.23.0-win-x64.zip'
     if (!(Test-Path -LiteralPath $node) -or (Get-FileHash -LiteralPath $node).Hash -ne '7F8CB5585B380E593928948C25F94DEDEA987F5F5A8D51FBBF3B2A1511CC8772') {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip' -OutFile $node
     }
-    Write-Host '3) بناء ملف التثبيت...'
+    Write-Host '[3/5] Building the installer...'
     $output = Join-Path $release "FamilyNito-V8-Setup-$version.exe"
     & (Join-Path $app 'Build-Installer.ps1') -RuntimeArchive $node -Output $output
-    if (!(Test-Path -LiteralPath $output)) { throw 'لم يُنشأ ملف التثبيت.' }
+    if (!(Test-Path -LiteralPath $output)) { throw 'The installer file was not created.' }
     Write-Host "BUILD OK: $output"
-    Write-Host '3ب) توقيع ملف التحديث التلقائي وكتابة latest.json...'
+    Write-Host '[4/5] Signing the update package and writing latest.json...'
     try {
         $nodeDir = $null
         if (Get-Command node -ErrorAction SilentlyContinue) { $nodeDir = Split-Path -Parent (Get-Command node).Source }
@@ -32,12 +32,12 @@ try {
                 ForEach-Object { Join-Path $_.FullName 'node.exe' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
             if ($installedNode) { $nodeDir = Split-Path -Parent $installedNode }
         }
-        if (-not $nodeDir) { throw 'node.exe غير موجود لتوقيع التحديث.' }
+        if (-not $nodeDir) { throw 'node.exe not found for signing the update.' }
         $env:Path = "$nodeDir;$env:Path"
         $bundle = Join-Path $release "FamilyNito-V8-$version.fnupdate"
         if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Force }
         & (Join-Path $app 'Publish-Signed-Update.ps1') -Installer $output -Output $bundle | Out-Null
-        if (!(Test-Path -LiteralPath $bundle)) { throw 'لم يُنشأ ملف التحديث الموقّع.' }
+        if (!(Test-Path -LiteralPath $bundle)) { throw 'The signed update file was not created.' }
         $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLower()
         $size = (Get-Item -LiteralPath $bundle).Length
         $notesFile = Join-Path $release "README-$version.md"
@@ -57,16 +57,16 @@ try {
     }
     $noInstall = Join-Path $release 'NO-INSTALL'
     if ((Test-Path -LiteralPath $noInstall) -and ((Get-Content -Raw -LiteralPath $noInstall) -match 'publish only')) {
-        Write-Host 'INSTALL SKIPPED: وُجد ملف NO-INSTALL في مجلد release (بناء للنشر فقط).'
+        Write-Host 'INSTALL SKIPPED: release\NO-INSTALL file found (publish-only build). All done - you can close this window and tell Claude: done.'
         Stop-Transcript | Out-Null
         exit 0
     }
-    Write-Host '4) إيقاف النسخة التجريبية...'
+    Write-Host '[5/5] Stopping the running copy...'
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
         $_.CommandLine -like '*server.cjs*' -and $_.CommandLine -notlike '*--managed*'
     } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Start-Sleep -Seconds 2
-    Write-Host '5) التثبيت...'
+    Write-Host '[5/5] Installing...'
     Start-Process -FilePath $output
     Start-Sleep -Seconds 8
     $desktop = [Environment]::GetFolderPath('Desktop')
