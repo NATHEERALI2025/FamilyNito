@@ -314,8 +314,8 @@ function createWindowsDnsFilter(db, { readNetwork = discover, openListener = ope
 
   function coverageReport(devices) {
     const recent = Date.now() - 600000;
-    const using = devices.filter((device) => (queriers.get(device.mac) || 0) > recent).length;
-    return { using, total: devices.length, listening: Boolean(listener) };
+    const usingMacs = devices.filter((device) => (queriers.get(device.mac) || 0) > recent).map((device) => device.mac);
+    return { using: usingMacs.length, usingMacs, total: devices.length, listening: Boolean(listener) };
   }
 
   function usageReport() {
