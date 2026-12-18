@@ -143,17 +143,59 @@ class HuaweiB315:
         self.rows = []
         self.login_retry_at = 0.0
 
-    def check_model(self, session):
-        url = f"http://{self.host}/api/device/basic_information"
+    @staticmethod
+    def reported_model(session, host):
+        """يقرأ الموديل المعلن قبل الدخول؛ بعض الإصدارات لا تعلنه إلا بعد تسجيل الدخول فتعود فارغة."""
+        url = f"http://{host}/api/device/basic_information"
         with session.get(url, timeout=4) as response:
             response.raise_for_status()
             body = response.text[:8192]
-        model = next((
+        return next((
             match[1] for field in ("modelname", "device_model", "devicemodel", "modelnumber", "model", "devicename")
             if (match := re.search(rf"<{field}>\s*([a-z0-9-]{{4,40}})\s*</{field}>", body, re.IGNORECASE))
         ), "")
-        if model.lower() != self.model_id.lower():
-            raise RouterIdentityError(f"العنوان الحالي لا يعرّف نفسه كموديل {self.model}.")
+
+    @staticmethod
+    def family_of(model):
+        match = re.match(r"^([a-z]+\d{3,4})", model or "", re.IGNORECASE)
+        return match[1].lower() if match else ""
+
+    def check_model(self, session):
+        model = self.reported_model(session, self.host)
+        if not model:
+            # لم يعلن الراوتر موديله قبل الدخول؛ نتحقق منه بعد الدخول في verify_model_after_login.
+            self.pending_model_check = True
+            return
+        self.pending_model_check = False
+        self.accept_model(model)
+
+    def accept_model(self, model):
+        """نفس الموديل، أو موديل من نفس العائلة (B315s-22 مع B315s-936) لأنهما يستخدمان الواجهة نفسها."""
+        if model.lower() == self.model_id.lower():
+            return
+        if self.family_of(model) and self.family_of(model) == self.family_of(self.model_id):
+            self.model = f"Huawei {model}"
+            return
+        raise RouterIdentityError(f"العنوان الحالي لا يعرّف نفسه كموديل {self.model} (أعلن: {model}).")
+
+    def verify_model_after_login(self):
+        if not getattr(self, "pending_model_check", False) or not self.client:
+            return
+        try:
+            info = self.client.device.information()
+        except Exception as error:
+            raise RouterIdentityError("تعذرت قراءة موديل الراوتر بعد الدخول.") from error
+        model = ""
+        if isinstance(info, dict):
+            for field in ("DeviceName", "devicename", "ProductFamily", "ModelName"):
+                value = info.get(field)
+                if isinstance(value, str) and re.fullmatch(r"[a-z0-9-]{4,40}", value, re.IGNORECASE):
+                    model = value
+                    break
+        if not model:
+            raise RouterIdentityError("الراوتر لم يعلن موديله حتى بعد الدخول.")
+        self.pending_model_check = False
+        self.accept_model(model)
 
     def connection_type(self):
         from huawei_lte_api.Connection import Connection
@@ -196,6 +238,7 @@ class HuaweiB315:
                                          timeout=4, requests_session=session)
             self.client = Client(self.connection)
             self.session = session
+            self.verify_model_after_login()
             self.login_retry_at = 0.0
             return self.client.wlan
         except HuaweiError:
@@ -300,7 +343,9 @@ class HuaweiB315:
             raise HuaweiError("تعذر تحديد ترتيب شبكات الواي فاي بأمان.")
         try:
             if self.session:
+                # إعادة التحقق قبل الكتابة: إذا كان الموديل لا يُعلن قبل الدخول نكتفي بالتحقق الذي تم بعد الدخول.
                 self.check_model(self.session)
+                self.verify_model_after_login()
             self.wlan().set_multi_macfilter_settings(write_rows)
         except Exception as error:
             raise HuaweiError("الراوتر لم يؤكد طلب تعديل قائمة الحظر.") from error
@@ -431,14 +476,14 @@ class HuaweiLteRouter(HuaweiB315):
     FAMILY = re.compile(r"^(?:b[0-9]{3}|e5[0-9]{3}|h1[0-9]{2}|ws[0-9]{3,4}|k5[0-9]{3})", re.IGNORECASE)
 
     def check_model(self, session):
-        url = f"http://{self.host}/api/device/basic_information"
-        with session.get(url, timeout=4) as response:
-            response.raise_for_status()
-            body = response.text[:8192]
-        model = next((
-            match[1] for field in ("modelname", "device_model", "devicemodel", "modelnumber", "model", "devicename")
-            if (match := re.search(rf"<{field}>\s*([a-z0-9-]{{4,40}})\s*</{field}>", body, re.IGNORECASE))
-        ), "")
-        if not model or not self.FAMILY.match(model):
-            raise RouterIdentityError("العنوان الحالي لا يعرّف نفسه كراوتر هواوي من عائلة LTE/5G.")
+        model = self.reported_model(session, self.host)
+        if not model:
+            self.pending_model_check = True
+            return
+        self.pending_model_check = False
+        self.accept_model(model)
+
+    def accept_model(self, model):
+        if not self.FAMILY.match(model or ""):
+            raise RouterIdentityError(f"العنوان الحالي لا يعرّف نفسه كراوتر هواوي من عائلة LTE/5G (أعلن: {model}).")
         self.model = f"Huawei {model}"

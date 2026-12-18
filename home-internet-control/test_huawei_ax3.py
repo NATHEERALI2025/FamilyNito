@@ -229,3 +229,40 @@ class HuaweiLteFamilyTest(unittest.TestCase):
         with self.assertRaises(RouterIdentityError):
             router.check_model(Session("<response><devicename>Archer</devicename></response>"))
         self.assertIn("HUAWEI-LTE", familynito_router_check.ADAPTERS)
+
+
+class HuaweiModelCheckTest(unittest.TestCase):
+    class Response:
+        def __init__(self, text):
+            self.text = text
+        def raise_for_status(self):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    def session(self, text):
+        response = self.Response(text)
+        return type("S", (), {"get": lambda _self, url, timeout=0: response})()
+
+    def test_same_family_model_is_accepted_and_recorded(self):
+        from huawei_b315 import HuaweiB315
+        router = HuaweiB315("192.168.9.1", "admin", "pw", OWN)
+        router.check_model(self.session("<response><devicename>B315s-22</devicename></response>"))
+        self.assertEqual(router.model, "Huawei B315s-22")
+        with self.assertRaises(RouterIdentityError):
+            router.check_model(self.session("<response><devicename>B535-932a</devicename></response>"))
+
+    def test_hidden_model_is_verified_after_login(self):
+        from huawei_b315 import HuaweiB315
+        router = HuaweiB315("192.168.9.1", "admin", "pw", OWN)
+        router.check_model(self.session("<response><error>100002</error></response>"))
+        self.assertTrue(router.pending_model_check)
+        router.client = type("C", (), {"device": type("D", (), {"information": staticmethod(lambda: {"DeviceName": "B315s-936"})})()})()
+        router.verify_model_after_login()
+        self.assertFalse(router.pending_model_check)
+        router.pending_model_check = True
+        router.client.device.information = staticmethod(lambda: {"DeviceName": "Archer-C6"})
+        with self.assertRaises(RouterIdentityError):
+            router.verify_model_after_login()
