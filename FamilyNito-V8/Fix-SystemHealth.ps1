@@ -1,4 +1,4 @@
-﻿param([switch]$Elevated)
+﻿param([switch]$Elevated, [switch]$Quiet)
 $ErrorActionPreference = 'Continue'
 
 # يحتاج صلاحية المدير؛ يطلبها مرة واحدة عبر نافذة ويندوز.
@@ -11,6 +11,16 @@ if (-not $admin) {
 }
 
 $done = @()
+# 0) مهمة صيانة مرفوعة الصلاحية: بعد موافقة ويندوز هذه المرة، يستطيع البرنامج تشغيل الإصلاح لاحقًا بلا نافذة.
+try {
+    $taskName = 'FamilyNito Maintenance'
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -Elevated -Quiet')
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName $taskName -Action $action -Settings $settings -Principal $principal -Force | Out-Null
+    $done += 'مهمة الصيانة التلقائية مسجّلة (لن يُطلب إذن ويندوز في المرات القادمة)'
+} catch {}
 # 1) ساعات النشاط: من 6 صباحًا حتى 12 منتصف الليل (أقصى مدة يسمح بها ويندوز 18 ساعة)
 try {
     $key = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
@@ -49,5 +59,7 @@ try {
     $done += 'جدار الحماية يسمح لأجهزة البيت بالوصول إلى فلترة DNS'
 } catch {}
 
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.MessageBox]::Show(("تم ضبط الكمبيوتر للتشغيل الدائم:`n- " + ($done -join "`n- ")), 'FamilyNito') | Out-Null
+if (-not $Quiet) {
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show(("تم ضبط الكمبيوتر للتشغيل الدائم:`n- " + ($done -join "`n- ")), 'FamilyNito') | Out-Null
+}

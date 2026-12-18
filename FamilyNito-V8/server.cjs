@@ -115,6 +115,15 @@ function runElevated(name, missing) {
   });
 }
 
+// إصلاح صامت عبر مهمة الصيانة المسجّلة (بلا نافذة إذن)؛ يفشل إن لم تُسجَّل بعد.
+function runMaintenanceTask() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), ['/Run', '/TN', 'FamilyNito Maintenance'], { windowsHide: true, stdio: 'ignore' });
+    child.once('error', () => reject(new Error('schtasks')));
+    child.once('exit', (code) => (code === 0 ? resolve(true) : reject(Object.assign(new Error('no-task'), { code }))));
+  });
+}
+
 function stabilizeFing() {
   return runElevated('Fing-Stable.ps1', 'أداة تثبيت Fing غير موجودة في هذه النسخة.');
 }
@@ -473,6 +482,7 @@ function start(options) {
   let lastRouterDevices = [];
   let systemHealth = null;
   let healthPending = null;
+  let lastAutoFix = 0;
   async function checkHealth(force = false) {
     if (healthPending) return healthPending;
     if (!force && systemHealth && Date.now() - systemHealth.checkedAt < 10 * 60_000) return systemHealth;
@@ -480,7 +490,13 @@ function start(options) {
     if (!reader) return null;
     healthPending = (async () => {
       try {
-        const items = healthItems(await reader());
+        let items = healthItems(await reader());
+        // إصلاح تلقائي صامت: إن وُجد بند حرج غير مضبوط ومهمة الصيانة مسجّلة، نشغّلها ونعيد الفحص (مرة كل ساعة).
+        if (process.platform === 'win32' && !options.readSystemHealth && items.some((item) => item.critical && item.ok === false)
+            && Date.now() - lastAutoFix > 60 * 60_000) {
+          lastAutoFix = Date.now();
+          try { await runMaintenanceTask(); await new Promise((resolve) => setTimeout(resolve, 8000)); items = healthItems(await reader()); } catch { /* تحتاج إذنًا لأول مرة */ }
+        }
         systemHealth = { items, ready: items.filter((item) => item.critical).every((item) => item.ok), checkedAt: Date.now() };
       } catch (error) {
         const reason = error?.healthReason === 'timeout' ? 'استغرق الفحص وقتًا أطول من المعتاد.' : error?.healthReason === 'parse' ? 'أعاد ويندوز نتيجة غير مفهومة.' : 'لم تعمل أداة الفحص.';
@@ -1426,7 +1442,11 @@ function start(options) {
       if (action === 'system.health.check' || action === 'system.health.fix') {
         if (!localSetup) throw failure(403, 'افتح FamilyNito من كمبيوتر البيت لفحص إعداداته.');
         if (action === 'system.health.fix') {
-          await (options.fixSystemHealth || (() => runElevated('Fix-SystemHealth.ps1', 'أداة الإصلاح غير موجودة في هذه النسخة.')))();
+          // أولًا بلا نافذة عبر مهمة الصيانة؛ وإن لم تكن مسجّلة بعد نطلب إذن ويندوز مرة واحدة (وتسجّلها).
+          await (options.fixSystemHealth || (async () => {
+            if (process.platform === 'win32') { try { await runMaintenanceTask(); return; } catch { /* المهمة غير مسجّلة بعد */ } }
+            await runElevated('Fix-SystemHealth.ps1', 'أداة الإصلاح غير موجودة في هذه النسخة.');
+          }))();
           await new Promise((resolve) => setTimeout(resolve, options.healthFixWaitMs ?? 6000));
         }
         await checkHealth(true);

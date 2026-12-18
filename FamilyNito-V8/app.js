@@ -1683,10 +1683,10 @@ function healthCard() {
   const list = items.length ? `<ul class="health-list">${items.map((item) => `<li class="${item.ok === true ? 'ok' : item.ok === false ? 'warn' : 'info'}">
     <span aria-hidden="true">${mark(item.ok)}</span><div><b>${esc(item.title)}</b><small>${esc(item.detail)}</small></div></li>`).join('')}</ul>`
     : `<p>${health?.error ? esc(health.error) : 'لم يُفحص بعد.'}</p>`;
-  const tools = state.canConfigureFing ? `<div class="tools">${btn('إصلاح تلقائي (يطلب إذن ويندوز)', 'health-fix', '', health && !health.ready ? 'primary' : '')}${btn('فحص من جديد', 'health-check')}</div>` : '';
+  const tools = state.canConfigureFing ? `<div class="tools">${btn('إصلاح الآن', 'health-fix', '', health && !health.ready ? 'primary' : '')}${btn('فحص من جديد', 'health-check')}</div>` : '';
   return card(`<h3 id="sec-health">🟢 جاهزية التشغيل 24 ساعة</h3>
     <p class="${health?.ready ? 'on' : 'warn'}"><b>${health ? (health.ready ? 'جاهز: الكمبيوتر مضبوط ليبقى FamilyNito يعمل طوال اليوم.' : 'ناقص: بعض الإعدادات تحتاج ضبطًا.') : 'افحص إعدادات الكمبيوتر.'}</b></p>
-    ${list}${tools}<p><small>«الإصلاح التلقائي» يضبط ساعات النشاط (6 ص – 12 ل)، ويوقف السكون، ويمنع إطفاء بطاقة الشبكة. تسجيل الدخول التلقائي والكيبل وإعداد BIOS تبقى قرارك.</small></p>`);
+    ${list}${tools}<p><small>البرنامج يصلح هذه البنود تلقائيًا كلما وجد خللًا؛ يطلب إذن ويندوز مرة واحدة فقط (أول إصلاح) ثم يعمل بصمت. يضبط ساعات النشاط (6 ص – 12 ل)، ويوقف السكون، ويمنع إطفاء بطاقة الشبكة، ويفتح منفذ DNS في جدار الحماية. تسجيل الدخول التلقائي والكيبل وإعداد BIOS تبقى قرارك.</small></p>`);
 }
 
 function healthPill() {
