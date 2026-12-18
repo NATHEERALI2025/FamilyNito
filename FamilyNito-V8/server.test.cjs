@@ -1407,3 +1407,26 @@ test('24-hour readiness shows green checks, the fix runs once, and wake-on-LAN r
   assert.deepEqual(woken, [['00:11:22:33:44:55', '255.255.255.255']]);
   assert.equal((await f.action('device.wake', { mac: 'nope' })).status, 400);
 });
+
+test('the assistant route is owner-only, accepts screenshots and returns only safe actions', async (t) => {
+  const asked = [];
+  const f = await localServer(t, 0, {
+    assistantConfig: { url: 'https://help.example/functions/v1/nito-assistant' },
+    assistantFetch: async (url, init) => {
+      asked.push(JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({ answer: 'جرّب فحص الربط.', actions: ['router-diagnose', 'unknown'] }) };
+    },
+  });
+  const question = { question: 'الراوتر غير متصل', report: 'تقرير', image: { type: 'image/png', data: 'A'.repeat(200000) } };
+  assert.equal((await f.query('/api/assistant', question)).status, 403);
+  const member = await f.addPerson('فرد المساعد');
+  const deviceId = await f.addDevice('هاتف', member, MAC_A);
+  const child = await f.pair(deviceId, member);
+  assert.equal((await f.query('/api/assistant', question, child)).status, 403);
+  const result = await f.success(f.query('/api/assistant', question, f.owner));
+  assert.deepEqual(result.data.data.actions, [{ id: 'router-diagnose', label: 'تشغيل فحص وإصلاح الربط' }]);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].image.data.length, 200000);
+  const state = (await f.query('/api/state', undefined, f.owner)).data.state;
+  assert.equal(state.network.assistant.configured, true);
+});

@@ -790,3 +790,32 @@ test('a router name typed by the owner continues when known and offers DNS filte
   assert.match(view, /data-act="dns-guide-open"/);
   assert.match(view, /نسخ طلب دعم هذا الراوتر/);
 });
+
+test('the help button opens the assistant, sends the question with a report and shows only clickable safe steps', async () => {
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, canInspect: true, assistant: { configured: true, actions: [] } },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    var sentAssistant = [];
+    api = async (path, fields) => {
+      if (path === '/api/assistant') { sentAssistant.push(fields); return { ok: true, data: { answer: 'السبب الأرجح: تغيّرت كلمة مرور الراوتر.\\nأعد الربط من المعالج.', actions: [{ id: 'rw-open', label: 'فتح معالج ربط الراوتر' }] } }; }
+      return { state, diagnosis: { ok: true, summary: 'كل شيء يعمل ✓', checks: [], report: 'تقرير الفحص' } };
+    };
+  `);
+  assert.match(page.run('connectionStrip()'), /data-act="status-open" data-value="assistant"/);
+  await page.run("handleAction('status-open', 'assistant')");
+  assert.match(page.run('statusCenterView()'), /id="assistant-form"/);
+  page.value('assistant-question', 'الراوتر غير متصل');
+  page.value('assistant-report', 'on');
+  page.run("document.getElementById('assistant-report').checked = true");
+  await page.run("handleAction('assistant-ask')");
+  const sent = JSON.parse(page.run('JSON.stringify(sentAssistant)'));
+  assert.equal(sent[0].question, 'الراوتر غير متصل');
+  assert.match(sent[0].report, /تقرير الفحص/);
+  const view = page.run('statusCenterView()');
+  assert.match(view, /السبب الأرجح: تغيّرت كلمة مرور الراوتر/);
+  assert.match(view, /data-act="rw-open"/);
+  assert.match(view, /لا يُنفَّذ شيء إلا إذا ضغطت/);
+});
