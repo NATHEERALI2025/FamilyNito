@@ -263,13 +263,17 @@ class HuaweiSessionTests(unittest.TestCase):
             fields = {"address": "192.168.8.1", "localAddress": "192.168.8.2", "model": "B315s-936",
                       "username": "test-admin", "password": fixture_pass}
             try:
-                self.assertEqual(verify(fields, adapters), {"ok": True, "model": "B315s-936", "deviceCount": 1})
+                result = verify(fields, adapters)
+                self.assertEqual({k: v for k, v in result.items() if k != "steps"}, {"ok": True, "model": "B315s-936", "deviceCount": 1})
+                self.assertIn("login:ok", result["steps"])
+                self.assertNotIn(fixture_pass, " ".join(result["steps"]))
                 self.assertEqual(state["logout"], 1)
-                self.assertEqual(verify({**fields, "password": "incorrect"}, adapters), {"ok": False, "code": "loginFailed"})
+                failed = verify({**fields, "password": "incorrect"}, adapters)
+                self.assertEqual({k: v for k, v in failed.items() if k != "steps"}, {"ok": False, "code": "loginFailed"})
                 state["model"] = "H138-380"
-                self.assertEqual(verify(fields, adapters), {"ok": False, "code": "identityMismatch"})
+                self.assertEqual({k: v for k, v in verify(fields, adapters).items() if k != "steps"}, {"ok": False, "code": "identityMismatch"})
                 self.assertEqual(state["login"], ["test-admin", "test-admin"])
-                self.assertEqual(verify({**fields, "model": "H138-380"}, adapters),
+                self.assertEqual({k: v for k, v in verify({**fields, "model": "H138-380"}, adapters).items() if k != "steps"},
                                  {"ok": True, "model": "H138-380", "deviceCount": 1})
                 self.assertEqual(state["logout"], 2)
             finally:

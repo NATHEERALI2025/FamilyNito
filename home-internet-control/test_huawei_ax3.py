@@ -266,3 +266,52 @@ class HuaweiModelCheckTest(unittest.TestCase):
         router.client.device.information = staticmethod(lambda: {"DeviceName": "Archer-C6"})
         with self.assertRaises(RouterIdentityError):
             router.verify_model_after_login()
+
+
+class HuaweiRedirectTest(unittest.TestCase):
+    def test_same_host_redirect_is_followed_and_foreign_redirect_rejected(self):
+        import requests
+        from huawei_b315 import HuaweiB315
+        sent = []
+
+        class Fake(HuaweiB315):
+            def connection_type(self):
+                raise RuntimeError("stop-here")
+
+        router = Fake("127.0.0.1", "admin", "pw", OWN)
+        # نلتقط الجلسة المحلية عبر check_model
+        captured = {}
+
+        def check_model(session):
+            captured["session"] = session
+            raise HuaweiError("stop")
+        router.check_model = check_model
+        with self.assertRaises(HuaweiError):
+            router.wlan()
+        session = captured["session"]
+
+        class R:
+            def __init__(self, status, location=None):
+                self.status_code = status
+                self.headers = {"Location": location} if location else {}
+                self.is_redirect = status in (301, 302, 303, 307) and bool(location)
+            def close(self):
+                pass
+
+        def fake_request(method, url, **options):
+            sent.append(url)
+            if url.endswith("/"):
+                return R(302, "/html/quicksetup.html")
+            if url.endswith("/evil"):
+                return R(302, "http://evil.example/")
+            return R(200)
+        original = requests.Session.request
+        requests.Session.request = lambda self, method, url, **options: fake_request(method, url, **options)
+        try:
+            response = session.request("GET", "http://127.0.0.1/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(sent[-1], "http://127.0.0.1/html/quicksetup.html")
+            with self.assertRaises(HuaweiError):
+                session.request("GET", "http://127.0.0.1/evil")
+        finally:
+            requests.Session.request = original

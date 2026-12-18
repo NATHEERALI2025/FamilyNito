@@ -148,6 +148,12 @@ class HuaweiB315:
         if len(self.diagnostics) < 24:
             self.diagnostics.append(re.sub(r"[^A-Za-z0-9:._ -]", "", str(step))[:60])
 
+    @staticmethod
+    def _error_tag(error):
+        text = str(error)
+        tags = {"التوجيه": "redirect", "الموديل": "model", "تسجيل الدخول": "login", "قائمة": "list", "صيغة": "format"}
+        return next((tag for word, tag in tags.items() if word in text), "other")
+
     def report(self):
         """خطوات التشخيص الآمنة (أسماء خطوات ورموز فقط، بلا كلمات مرور)."""
         return list(self.diagnostics)
@@ -224,12 +230,26 @@ class HuaweiB315:
         import requests
         from huawei_lte_api.Client import Client
 
+        from urllib.parse import urlsplit
+
+        router_host = self.host
+
         class LocalSession(requests.Session):
             def request(self, method, url, **options):
+                # التوجيه داخل الراوتر نفسه مقبول (مثل صفحة الإعداد الأولي quicksetup)؛ التوجيه إلى مضيف آخر مرفوض.
                 options["allow_redirects"] = False
                 response = super().request(method, url, **options)
+                hops = 0
+                while response.is_redirect and hops < 3:
+                    target = urlsplit(response.headers.get("Location", ""))
+                    if target.scheme not in ("", "http") or (target.hostname and target.hostname != router_host):
+                        raise HuaweiError("صفحة الراوتر أعادت التوجيه إلى عنوان آخر. تحقق من عنوان الإدارة.")
+                    next_url = target.geturl() if target.netloc else f"http://{router_host}{target.path or '/'}" + (f"?{target.query}" if target.query else "")
+                    response.close()
+                    response = super().request("GET", next_url, **{**options, "data": None, "json": None})
+                    hops += 1
                 if response.is_redirect:
-                    raise HuaweiError("صفحة الراوتر أعادت التوجيه. تحقق من عنوان الإدارة.")
+                    raise HuaweiError("صفحة الراوتر تعيد التوجيه باستمرار. تحقق من عنوان الإدارة.")
                 return response
 
         session = LocalSession()
@@ -255,7 +275,7 @@ class HuaweiB315:
             self.login_retry_at = 0.0
             return self.client.wlan
         except HuaweiError as error:
-            self._note(f"stop:{type(error).__name__}")
+            self._note(f"stop:{type(error).__name__}:{self._error_tag(error)}")
             session.close()
             raise
         except Exception as error:
