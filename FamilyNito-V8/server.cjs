@@ -1515,7 +1515,9 @@ function start(options) {
                 const code = ROUTER_LOGIN_FAILURES.has(checked?.code) ? checked.code : 'unavailable';
                 const [status, message] = ROUTER_LOGIN_FAILURES.get(code);
                 const steps = safeSteps(checked?.steps);
-                throw failure(status, steps.length ? `${message} تقرير الموصّل: ${steps.join(' · ')}` : message, code);
+                const hint = steps.some((step) => /:108003$/.test(step)) ? ' السبب: توجد جلسة إدارة مفتوحة للراوتر (مثل صفحة الراوتر في المتصفح). اضغط Log Out في صفحة الراوتر أو أغلقها، ثم أعد المحاولة.'
+                  : steps.some((step) => /:(?:108007|108010)$/.test(step)) ? ' السبب: الراوتر يحدّ مؤقتًا من محاولات الدخول. انتظر بضع دقائق ثم أعد المحاولة.' : '';
+                throw failure(status, `${message}${hint}${steps.length ? ` تقرير الموصّل: ${steps.join(' · ')}` : ''}`, code);
               }
               result = { verification: { address: target.address, model: target.model,
                 name: identifyRouter(target.model).name, deviceCount: checked.deviceCount,
