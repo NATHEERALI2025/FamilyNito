@@ -776,23 +776,23 @@ class Engine {
             case "policy.setState": {
                 const intent = numeric(data.state, 0, 3, "اختر سياسة صحيحة.");
                 const permitted = scoped(data.target, true);
-                const devices = permitted.filter(device => confirmedDevice(state, device, now));
-                for (const device of devices) device.intent = intent;
-                const count = devices.length;
-                if (!count) {
+                if (!permitted.length) {
                     const all = scopeDevices(state, data.target);
                     if (!all.length) conflict("لا توجد أجهزة مسجلة في هذا الاختيار.", "noControllableDevice");
-                    if (!permitted.length) {
-                        const adults = [...new Set(all.map(device => state.people.find(person => person.id === device.p)?.n).filter(Boolean))];
-                        conflict(`أجهزة هذا الاختيار تخص ${adults.length === 1 ? `«${adults[0]}» وهو مسجل كبالغ` : "أفرادًا بالغين"} ولم تُسجَّل موافقته بعد، فلا تُطبَّق عليها القيود. حوّله إلى ابن أو اطلب موافقته من جهازه.`, "consentRequired");
-                    }
-                    if (!state.gatewayOnline) conflict("موصل الراوتر غير متصل الآن، فلا يمكن تنفيذ القطع.", "noControllableDevice");
-                    const unseen = permitted.filter(device => !state.observations[device.mac]?.connected);
-                    if (unseen.length === permitted.length) conflict("الأجهزة المختارة غير متصلة بالراوتر الآن؛ سيُطبَّق القرار عند اتصالها إذا حفظته من صفحة الجهاز.", "noControllableDevice");
+                    const adults = [...new Set(all.map(device => state.people.find(person => person.id === device.p)?.n).filter(Boolean))];
+                    conflict(`أجهزة هذا الاختيار تخص ${adults.length === 1 ? `«${adults[0]}» وهو مسجل كبالغ` : "أفرادًا بالغين"} ولم تُسجَّل موافقته بعد، فلا تُطبَّق عليها القيود. حوّله إلى ابن أو اطلب موافقته من جهازه.`, "consentRequired");
+                }
+                // القرار يُحفظ لكل الأجهزة المسموح بها؛ ما كان متصلًا يُنفَّذ الآن، وما كان غائبًا يُنفَّذ تلقائيًا عند اتصاله.
+                const protectedMacs = permitted.filter(device => state.observations[device.mac]?.connected && !state.observations[device.mac].canControl);
+                const devices = permitted.filter(device => confirmedDevice(state, device, now));
+                for (const device of permitted) device.intent = intent;
+                const count = devices.length;
+                const waiting = permitted.length - count;
+                if (!count && protectedMacs.length === permitted.length) {
                     conflict("الراوتر لا يسمح بالتحكم في هذه الأجهزة حاليًا (راجع بطاقة الجهاز في «الأجهزة المتصلة» لمعرفة السبب).", "noControllableDevice");
                 }
                 const actionable = intent === 0 || intent === 2;
-                return { queued: actionable ? count : 0, actionable, audit: actionable
+                return { queued: actionable ? count : 0, waiting: actionable ? waiting : 0, offline: !state.gatewayOnline, actionable, audit: actionable
                     ? "تسجيل سياسة جهاز بانتظار تأكيد البوابة" : "حفظ اختيار سياسة يحتاج قاعدة تنفيذ مستقلة" };
             }
             case "schedule.save": {

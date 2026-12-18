@@ -152,6 +152,12 @@ function healthItems(raw = {}) {
     items.push({ id: 'adapterPower', ok: !raw.adapterPowerSaving, critical: true, title: 'بطاقة الشبكة لا تنطفئ لتوفير الطاقة',
       detail: raw.adapterPowerSaving ? 'ويندوز مسموح له بإطفاء بطاقة الشبكة.' : 'مضبوطة.' });
   }
+  if (typeof raw.dnsFirewall === 'string') {
+    items.push({ id: 'dnsFirewall', ok: raw.dnsFirewall === 'allowed', critical: true, title: 'جدار الحماية يسمح لأجهزة البيت بالوصول إلى فلترة DNS',
+      detail: raw.dnsFirewall === 'allowed' ? 'مسموح (منفذ 53).'
+        : raw.dnsFirewall === 'blocked' ? 'ويندوز يحظر FamilyNito في جدار الحماية؛ الأجهزة التي تمر على الفلترة لن تفتح الإنترنت. اضغط «إصلاح».'
+        : 'لا توجد قاعدة سماح لمنفذ 53؛ قد لا تصل طلبات الأجهزة إلى الفلترة. اضغط «إصلاح».' });
+  }
   items.push({ id: 'wired', ok: raw.connection?.wired === true, critical: false, title: 'الكمبيوتر موصول بالراوتر بكيبل',
     detail: raw.connection ? (raw.connection.wired ? 'متصل بكيبل — الأثبت.' : 'متصل بالواي فاي — يُفضّل الكيبل.') : 'تعذر تحديد نوع الاتصال.' });
   items.push({ id: 'autoLogon', ok: raw.autoLogon === true, critical: false, title: 'تسجيل الدخول التلقائي بعد إعادة التشغيل',

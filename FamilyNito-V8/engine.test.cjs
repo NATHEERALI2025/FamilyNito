@@ -510,3 +510,18 @@ test("daily quota counts connected minutes, pauses at the limit, accepts extra t
         db.close();
     }
 });
+
+test("a pause decided while the device is away is kept and applied once the device reconnects", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+        const { engine, deviceId } = fixture(db, false);
+        engine.observe([{ mac: MAC, connected: false, presence: "offline" }, { mac: ADMIN_MAC, canControl: false, paused: false }], START + 100);
+        const result = engine.act("policy.setState", { target: `d${deviceId}`, state: 2 }, OWNER, START + 200);
+        assert.equal(result.queued, 0);
+        assert.equal(result.waiting, 1);
+        assert.deepEqual(engine.desired(START + 300), []);
+        assert.equal(engine.state().devices.find(d => d.id === deviceId).intent, 2);
+        engine.observe([{ mac: MAC, canControl: true, paused: false }, { mac: ADMIN_MAC, canControl: false, paused: false }], START + 400);
+        assert.deepEqual(engine.desired(START + 500), [{ deviceId, mac: MAC, assignmentVersion: 1, paused: true }]);
+    } finally { db.close(); }
+});
