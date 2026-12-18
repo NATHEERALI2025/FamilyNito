@@ -1159,9 +1159,11 @@ function routerSetupWizard(link) {
   const chosen = models.find((m) => m.model === routerWizard.model);
   if (step === 1) {
     if (!routerWizard.address && privateRouterAddress(routerInspection?.address)) routerWizard.address = routerInspection.address;
-    if (!routerWizard.model && routerInspection?.reachable && routerLoginModels.has(routerInspection.identity?.id)) {
-      routerWizard.model = routerLoginModels.get(routerInspection.identity.id);
-      routerWizard.detected = `✓ تعرّف البرنامج على الراوتر: ${routerInspection.identity.name}. اضغط «التالي».`;
+    if (!routerWizard.model && routerInspection?.reachable && wizardModelFor(routerInspection)) {
+      routerWizard.model = wizardModelFor(routerInspection);
+      routerWizard.detected = routerDetectionMessage(routerInspection);
+    } else if (!routerWizard.detected && routerInspection?.address) {
+      routerWizard.detected = routerDetectionMessage(routerInspection);
     }
     const list = `<option value="">— اختر نوع الراوتر —</option>${models.map((m) => option(m.model, m.name, routerWizard.model)).join('')}`;
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(1)}
@@ -1190,6 +1192,25 @@ function routerSetupWizard(link) {
     <div class="tools">${btn('✓ اعتماد الربط', 'rw-connect', '', 'primary')}${btn('→ رجوع', 'rw-back')}</div>`);
 }
 
+// عائلة AX3 تُربط بموصّل WS7100 V2 نفسه، مع تنبيه للتأكد من الملصق.
+function wizardModelFor(inspection) {
+  const id = inspection?.identity?.id;
+  return routerLoginModels.get(id) || (id === 'huawei-ax3-family' ? 'WS7100 V2' : '');
+}
+
+function routerDetectionMessage(inspection) {
+  if (!inspection?.address) return '';
+  const where = inspection.address;
+  if (!inspection.reachable) return `وجد البرنامج عنوان الراوتر ${where} لكنه لا يرد. تأكد من تشغيله ومن اتصال الكمبيوتر به.`;
+  const id = inspection.identity?.id;
+  if (routerLoginModels.has(id)) return `✓ وجد البرنامج الراوتر: ${inspection.identity.name} على ${where}. اضغط «التالي».`;
+  if (id === 'huawei-ax3-family') return `✓ وجد البرنامج راوتر من عائلة Huawei WiFi AX3 على ${where}. تأكد من الموديل على الملصق ثم اضغط «التالي».`;
+  const brand = inspection.brand;
+  if (brand?.support === 'connector') return `وجد البرنامج راوتر ${brand.name} على ${where} لكنه لم يتعرّف على الموديل. اختر الموديل من القائمة.`;
+  if (brand) return `وجد البرنامج راوتر ${brand.name} على ${where}. لا يوجد موصّل تحكم لهذا النوع بعد؛ يمكنك استخدام فلترة DNS من الكمبيوتر.`;
+  return `وجد البرنامج راوترًا على ${where} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.`;
+}
+
 function routerWizardNext1() {
   const model = value('rw-model');
   const address = value('rw-address').trim();
@@ -1216,15 +1237,11 @@ function routerWizardDetect() {
   return perform('network.inspect', { address: '', model: '' }, (result) => {
     routerInspection = result.inspection;
     const inspection = result.inspection || {};
-    const model = routerLoginModels.get(inspection.identity?.id);
     if (privateRouterAddress(inspection.address)) routerWizard.address = inspection.address;
-    if (model && inspection.reachable) {
-      routerWizard.model = model;
-      routerWizard.detected = `✓ وجد البرنامج الراوتر: ${inspection.identity.name} على ${inspection.address}. اضغط «التالي».`;
-    } else {
-      routerWizard.detected = inspection.address ? `وجد البرنامج راوترًا على ${inspection.address} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.` : '';
-      if (!inspection.address) setTimeout(() => setNotice('لم يُعثر على الراوتر تلقائيًا. اكتب النوع والعنوان بنفسك.'));
-    }
+    routerWizard.detected = routerDetectionMessage(inspection);
+    const model = wizardModelFor(inspection);
+    if (model && inspection.reachable) routerWizard.model = model;
+    if (!inspection.address) setTimeout(() => setNotice('لم يُعثر على الراوتر تلقائيًا. اكتب النوع والعنوان بنفسك.'));
   });
 }
 
@@ -1251,6 +1268,32 @@ function routerWizardConnect() {
     routerVerification = result.verification;
     routerWizard = { step: 1, model, address, username, password: '', checked: null, detected: '' };
   }).then(() => { if (!state.network?.ready) { routerWizard.step = 2; render(); } });
+}
+
+// «فحص وإصلاح الربط»: نتيجة كل خطوة مع نصيحة وزر إصلاح آمن.
+let routerDiagnosis = null;
+function diagnosisCard() {
+  if (!isOwner() || !state.network?.canInspect) return '';
+  const start = btn(routerDiagnosis ? '🩺 إعادة الفحص' : '🩺 فحص وإصلاح الربط', 'router-diagnose', '', routerDiagnosis ? '' : 'primary');
+  if (!routerDiagnosis) {
+    return card(`<h3>🩺 فحص وإصلاح الربط</h3><p>إذا واجهت مشكلة في ربط الراوتر أو انقطع الاتصال، اضغط الزر ليفحص البرنامج كل خطوة ويخبرك بالحل.</p>${start}`);
+  }
+  const marks = { ok: '✓', fail: '✗', warn: '!', skip: '—' };
+  const fixLabels = { 'rw-open': 'فتح معالج الربط', 'network-refresh': 'إعادة الاتصال الآن' };
+  const rows = routerDiagnosis.checks.map((item) => `<li class="diag-${esc(item.state)}"><b>${marks[item.state] || '—'}</b><div><span>${esc(item.label)}</span>
+    ${item.detail ? `<small>${esc(item.detail)}</small>` : ''}
+    ${item.fix && item.state !== 'ok' ? `<p class="diag-fix">الحل: ${esc(item.fix)}</p>${item.action && fixLabels[item.action] ? btn(fixLabels[item.action], item.action) : ''}` : ''}</div></li>`).join('');
+  return card(`<h3>🩺 فحص وإصلاح الربط</h3><p class="${routerDiagnosis.ok ? 'on' : 'warn'}" role="status"><b>${esc(routerDiagnosis.summary)}</b></p>
+    <ol class="diag-list">${rows}</ol>
+    <div class="tools">${start}${btn('نسخ التقرير', 'router-diagnose-copy')}</div>
+    <small>التقرير لا يحتوي أي كلمة مرور، ويمكنك إرساله لمن يساعدك.</small>`);
+}
+
+function runRouterDiagnosis() {
+  return perform('network.diagnose', {}, (result) => {
+    routerDiagnosis = result.diagnosis;
+    setTimeout(() => setNotice(result.diagnosis?.summary || 'انتهى الفحص.'));
+  });
 }
 
 function routerLoginCard(link) {
@@ -1413,7 +1456,7 @@ function networkBody() {
     ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
   const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
   const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
-  return routerSetupWizard(link) + (isOwner() && link.canInspect ? `<details class="rw-advanced"><summary>خيارات متقدمة: الفحص اليدوي ودليل الموديلات</summary>${routerLoginCard(link)}${routerDetectionView(link)}</details>` : routerDetectionView(link)) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
+  return routerSetupWizard(link) + diagnosisCard() + (isOwner() && link.canInspect ? `<details class="rw-advanced"><summary>خيارات متقدمة: الفحص اليدوي ودليل الموديلات</summary>${routerLoginCard(link)}${routerDetectionView(link)}</details>` : routerDetectionView(link)) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
 }
 
 let wifiInfo = null;
@@ -1784,10 +1827,10 @@ function routerStatusView() {
   const link = state.network || {};
   const model = link.router?.model || link.name || 'الراوتر';
   const status = link.ready ? 'متصل ويعمل.' : link.configured ? 'غير متصل الآن — يحاول FamilyNito إعادة الاتصال تلقائيًا كل 10 ثوانٍ.' : 'لم يُربط بعد.';
-  return (link.ready ? '' : routerSetupWizard(link)) + card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
+  return (link.ready ? '' : routerSetupWizard(link)) + (link.ready ? '' : diagnosisCard()) + card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
     ${link.status ? `<p><small>${esc(link.status)}</small></p>` : ''}
     <div class="tools">${btn('إعادة الاتصال الآن', 'network-refresh', '', 'primary')}${btn('صفحة الربط الكاملة', 'status-goto', '7')}</div>`)
-    + (link.ready ? routerSetupWizard(link) : '') + wifiSettingsView();
+    + (link.ready ? routerSetupWizard(link) + diagnosisCard() : '') + wifiSettingsView();
 }
 function statusCenterView() {
   const views = { 'sec-router': routerStatusView, 'fing-setup': () => card(forceOpen(fingSetupView()) || '<p>إعداد Fing متاح من كمبيوتر البيت.</p>'),
@@ -2507,6 +2550,17 @@ function handleAction(action, selected) {
       statusPanel = null;
       break;
     case 'rw-detect': return routerWizardDetect();
+    case 'router-diagnose': return runRouterDiagnosis();
+    case 'router-diagnose-copy':
+      if (!routerDiagnosis) return;
+      return (navigator.clipboard?.writeText(routerDiagnosis.report) || Promise.reject())
+        .then(() => setNotice('نُسخ التقرير. يمكنك لصقه في رسالة.'), () => setNotice('تعذر النسخ تلقائيًا.'));
+    case 'rw-open':
+      routerWizard = { ...routerWizard, step: 1, password: '' };
+      if (state.network?.ready) routerWizard.step = 'again';
+      if (!(statusPanel === 'sec-router')) { statusPanel = null; tab = 7; }
+      globalThis.scrollTo?.(0, 0);
+      break;
     case 'rw-next1': return routerWizardNext1();
     case 'rw-next2': return routerWizardNext2();
     case 'rw-connect': return routerWizardConnect();

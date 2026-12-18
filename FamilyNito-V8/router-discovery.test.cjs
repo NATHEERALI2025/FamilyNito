@@ -210,3 +210,29 @@ test('connector report keeps only short status markers', () => {
     ['index:200', 'proof-err:9002:user_pass_err']);
   assert.deepEqual(safeSteps('login:ok'), []);
 });
+
+test('HarmonyOS Huawei routers are recognised from device info and the gateway MAC maker', async () => {
+  const root = 'http://192.168.3.1/';
+  const { deps } = fixture({
+    [root]: { received: true, text: '<html><meta name="csrf_param" content="p"/><title>HUAWEI</title></html>' },
+    'http://192.168.3.1/api/system/deviceinfo': { received: true, text: '{"FriendlyName":"HUAWEI WiFi AX3","EmuiVersion":"-"}' },
+  });
+  deps.gatewayMac = async () => '50-28-73-5c-90-a5';
+  const result = await inspectRouter({}, { ...deps, defaultRoutes: async () => [{ address: '192.168.3.1', localAddress: wifi.address }] });
+  assert.equal(result.reachable, true);
+  assert.equal(result.identity.id, 'huawei-ax3-family');
+  assert.equal(result.brand.id, 'huawei');
+  assert.match(result.vendor, /Huawei/);
+  assert.ok(result.evidence.some((line) => /Huawei/.test(line)));
+});
+
+test('an unknown model still reports its brand so the owner gets a clear next step', async () => {
+  const root = 'http://192.168.3.1/';
+  const { deps } = fixture({ [root]: { received: true, text: '<title>Archer AX55</title><script src="tplink.js"></script>' } });
+  deps.gatewayMac = async () => '';
+  const result = await inspectRouter({ address: '192.168.3.1' }, deps);
+  assert.equal(result.identity.id, 'unknown');
+  assert.equal(result.brand.id, 'tplink');
+  assert.equal(result.brand.support, 'guide');
+  assert.equal(result.reason, 'unidentified');
+});
