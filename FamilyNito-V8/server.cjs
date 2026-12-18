@@ -23,6 +23,7 @@ const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.
 const { diagnoseRouter } = require('./router-diagnose.cjs');
 const { createAssistant, readConfig: readAssistantConfig } = require('./assistant.cjs');
 const { createKnowledgeUpdater } = require('./knowledge-update.cjs');
+const { createUpdateChecker } = require('./update-check.cjs');
 const { recognizeBrand, notRouter } = require('./router-knowledge.cjs');
 const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
@@ -61,7 +62,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.setAdult', 'person
   'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.knowledge.update', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
-  'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'device.wake',
+  'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'system.update.check', 'system.update.apply', 'device.wake',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -242,8 +243,15 @@ function start(options) {
   const knowledge = createKnowledgeUpdater({ file: path.join(directory, 'router-knowledge.json'),
     config: options.knowledgeConfig || options.assistantConfig || {},
     ...(options.knowledgeFetch ? { fetchImpl: options.knowledgeFetch } : {}) });
-  const assistant = createAssistant({ db, version: require('./package.json').version,
+  const assistant = createAssistant({ db, version: require('./package.json').version, latestVersion: () => updateChecker.info().latest,
     config: options.assistantConfig || { url: '' }, ...(options.assistantFetch ? { fetchImpl: options.assistantFetch } : {}) });
+  // التحديث التلقائي من GitHub: فحص يومي، والتثبيت بضغطة من المالك على كمبيوتر البيت.
+  const appVersion = require('./package.json').version;
+  let updatePublicKey = null;
+  try { updatePublicKey = fs.readFileSync(path.join(__dirname, 'update-public.pem')); } catch { /* نسخة تطوير بلا مفتاح */ }
+  const updateChecker = createUpdateChecker({ version: appVersion, file: path.join(directory, 'update-state.json'), publicKey: updatePublicKey,
+    ...(options.updateUrl ? { url: options.updateUrl } : {}), ...(options.updateFetch ? { fetchImpl: options.updateFetch } : {}),
+    ...(options.updateLaunch ? { launch: options.updateLaunch } : {}) });
   const presence = new WifiPresence(db, options.presenceOptions);
   const windowsFilter = createWindowsDnsFilter(db, { ...(options.windowsFilter || { available: false }),
     onVpnAttempt: (mac) => {
@@ -1086,6 +1094,7 @@ function start(options) {
         knowledge: ownerView ? knowledge.status() : null,
         approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null,
         systemHealth: ownerView ? systemHealth : null,
+        update: ownerView ? { ...updateChecker.info(), canApply: Boolean(localSetup && updatePublicKey && process.platform === 'win32') } : null,
         portal: ownerView ? { ...portalSettings(), active: portalActive(), running: Boolean(portalServer), waiting: portalMacs.size,
           message: portalMessage, takeover: Boolean(readTakeover.get()?.applied) } : null, canInspect: localSetup, canVerifyRouter: Boolean(localSetup && verifyRouter),
         canConnectRouter: Boolean(localSetup && routerService),
@@ -1382,6 +1391,21 @@ function start(options) {
         const status = await knowledge.update({ force: true });
         if (status.error) throw failure(502, status.error);
         return send(res, 200, { state: presentState(actor), knowledge: status });
+      }
+      if (action === 'system.update.check') {
+        const result = await updateChecker.check({ force: true });
+        if (result.error) throw failure(502, `تعذر التحقق من التحديثات: ${result.error}`);
+        return send(res, 200, { state: presentState(actor), update: result });
+      }
+      if (action === 'system.update.apply') {
+        if (!localSetup) throw failure(403, 'شغّل التحديث من كمبيوتر البيت نفسه.');
+        if (!updatePublicKey || process.platform !== 'win32') throw failure(409, 'التحديث التلقائي متاح في النسخة المثبّتة على ويندوز فقط.');
+        const current = updateChecker.info();
+        if (!current.available) throw failure(409, 'لا يوجد تحديث متاح الآن.');
+        if (['downloading', 'verifying', 'installing'].includes(current.status)) throw failure(409, 'التحديث قيد التنفيذ بالفعل.');
+        const result = await updateChecker.apply();
+        if (result.status === 'failed') throw failure(502, result.message || 'تعذر تطبيق التحديث.');
+        return send(res, 200, { state: presentState(actor), update: result });
       }
       if (action === 'system.health.check' || action === 'system.health.fix') {
         if (!localSetup) throw failure(403, 'افتح FamilyNito من كمبيوتر البيت لفحص إعداداته.');
@@ -1818,6 +1842,10 @@ function start(options) {
   server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); void knowledge.update().catch(() => {}); });
   const knowledgeTimer = setInterval(() => { void knowledge.update().catch(() => {}); }, 6 * 60 * 60 * 1000);
   knowledgeTimer.unref();
+  const updateTimer = setInterval(() => { void updateChecker.check().catch(() => {}); }, 60 * 60 * 1000);
+  updateTimer.unref();
+  const firstUpdateCheck = setTimeout(() => { void updateChecker.check().catch(() => {}); }, 20_000);
+  firstUpdateCheck.unref();
   const dnsTimer = setInterval(() => {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
     void watchTakeover().catch(() => {});

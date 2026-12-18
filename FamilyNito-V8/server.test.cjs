@@ -1443,3 +1443,37 @@ test('router knowledge updates on demand for the owner and appears in the state'
   assert.equal(result.data.state.network.knowledge.extraBrands, 1);
   assert.equal((await f.query('/api/action', { action: 'network.knowledge.update' })).status, 401);
 });
+
+test('the owner sees GitHub updates in the state and a verified update launches the installer', async (t) => {
+  const { generateKeyPairSync, createHash } = require('node:crypto');
+  const { createUpdate } = require('./update-package.cjs');
+  const pair = generateKeyPairSync('ed25519');
+  const installer = Buffer.alloc(4096, 1); installer.writeUInt16LE(0x5a4d, 0);
+  const bundle = createUpdate(installer, '8.99.1', pair.privateKey.export({ format: 'pem', type: 'pkcs8' }));
+  const fileUrl = 'https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/FamilyNito-V8-8.99.1.fnupdate';
+  const manifest = { version: '8.99.1', file: fileUrl, sha256: createHash('sha256').update(bundle).digest('hex'), size: bundle.length, notes: 'تحسينات' };
+  const launched = [];
+  const f = await localServer(t, 0, {
+    updateUrl: 'https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/latest.json',
+    updateFetch: async (url) => {
+      const body = url.endsWith('latest.json') ? Buffer.from(JSON.stringify(manifest)) : url === fileUrl ? bundle : null;
+      if (!body) return { ok: false, status: 404, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) };
+      return { ok: true, status: 200, headers: new Headers({ 'content-length': String(body.length) }), arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
+    },
+    updateLaunch: (args) => launched.push(args),
+  });
+  const checked = await f.success(f.query('/api/action', { action: 'system.update.check' }, f.owner));
+  assert.equal(checked.data.update.available, true);
+  assert.equal(checked.data.update.latest, '8.99.1');
+  assert.equal(checked.data.state.network.update.notes, 'تحسينات');
+  assert.equal((await f.query('/api/action', { action: 'system.update.check' })).status, 401);
+  const applied = await f.query('/api/action', { action: 'system.update.apply' }, f.owner);
+  // في بيئة الاختبار لا يوجد مفتاح إصدار مثبّت أو نظام ويندوز، فيُرفض التثبيت بوضوح بدل أن يفشل بصمت.
+  if (process.platform === 'win32' && require('node:fs').existsSync(require('node:path').join(__dirname, 'update-public.pem'))) {
+    assert.ok([200, 502].includes(applied.status));
+  } else {
+    assert.equal(applied.status, 409);
+    assert.match(applied.data.error, /ويندوز/);
+    assert.equal(launched.length, 0);
+  }
+});

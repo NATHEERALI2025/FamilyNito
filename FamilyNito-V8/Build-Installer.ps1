@@ -1,6 +1,6 @@
-param(
+﻿param(
     [string]$RuntimeArchive = (Join-Path ([IO.Path]::GetTempPath()) 'FamilyNito-node-v24.23.0-win-x64.zip'),
-    [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) 'FamilyNito-V8-Setup-8.0.35.exe')
+    [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) ('FamilyNito-V8-Setup-' + ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json).version) + '.exe'))
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +18,7 @@ $files = @('server.cjs', 'engine.cjs', 'access.cjs', 'gateway.cjs', 'family-comm
     'push.cjs', 'sw.js', 'manifest.webmanifest', 'mobile-install.js', 'app-icon-192.png', 'app-icon-512.png',
     'Enable-PhoneAccess.cmd', 'Enable-PhoneAccess.ps1',
     'Enable-HomePhoneAccess.cmd', 'Enable-HomePhoneAccess.ps1',
-    'package.json', 'package-lock.json', 'backup.cjs', 'presence.cjs', 'update-package.cjs', 'update-launcher.cjs',
+    'package.json', 'package-lock.json', 'backup.cjs', 'presence.cjs', 'update-package.cjs', 'update-launcher.cjs', 'update-check.cjs',
     'update-public.pem', 'Apply-Signed-Update.cmd', 'Apply-Signed-Update.ps1',
     'app-icon-maskable-512.png', 'apple-touch-icon.png', 'fonts/IBMPlexSansArabic-Regular.ttf', 'fonts/IBMPlexSansArabic-Medium.ttf', 'fonts/IBMPlexSansArabic-SemiBold.ttf', 'fonts/IBMPlexSansArabic-Bold.ttf', 'fonts/OFL-IBMPlexSansArabic.txt')
 $routerTools = [ordered]@{
