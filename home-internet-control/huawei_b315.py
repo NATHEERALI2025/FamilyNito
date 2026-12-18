@@ -413,3 +413,10 @@ class H138Router(HuaweiB315):
                     "addresses": [str(row["IpAddress"])] if row.get("IpAddress") else [],
                 }
         return devices
+
+
+class B535Router(HuaweiB315):
+    """Huawei B535-932a: نفس واجهة LTE التي يستخدمها B315 (موصّل تجريبي يعتمد على التجربة الفعلية)."""
+
+    model_id = "B535-932a"
+    model = f"Huawei {model_id}"

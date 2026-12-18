@@ -18,7 +18,7 @@ const modeNames = ['عادي','نوم','مذاكرة','ترفيه'];
 const cats = ['Snapchat','TikTok','Instagram','YouTube','Netflix','Roblox','Facebook','المواقع الإباحية','القمار','الاحتيال','VPN'];
 const domainSettings = new Set(['educationDomains','entertainmentDomains','essentialDomains']);
 const routerSourceHosts = new Set(['consumer.huawei.com', 'www.ghtelcom.com', 'openwrt.org']);
-const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380'], ['huawei-ws7100-v2', 'WS7100 V2']]);
+const routerLoginModels = new Map([['huawei-b315s-936', 'B315s-936'], ['ghtelcom-h138-380', 'H138-380'], ['huawei-b535-932a', 'B535-932a'], ['huawei-ws7100-v2', 'WS7100 V2']]);
 const hotspotServices = new Map([['whatsapp', 'واتساب'], ['snapchat', 'سناب شات'], ['youtube', 'يوتيوب'], ['tiktok', 'تيك توك'], ['instagram', 'إنستغرام'], ['facebook', 'فيسبوك وماسنجر'], ['x', 'إكس (تويتر)'], ['telegram', 'تيليجرام'], ['discord', 'ديسكورد'], ['roblox', 'روبلوكس'], ['fortnite', 'فورتنايت'], ['pubg', 'ببجي'], ['netflix', 'نتفليكس'], ['vpn', 'برامج VPN وتجاوز الحجب']]);
 let state = null;
 let tab = 0;
@@ -1172,7 +1172,7 @@ function routerSetupWizard(link) {
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
       <label>راوترك غير موجود في القائمة؟ اكتب اسمه أو الموديل من الملصق <input id="rw-other" maxlength="80" placeholder="مثال: ZTE MF289F أو TP-Link Archer C6" value="${esc(routerWizard.other || '')}"></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
-      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.brand && routerInspection.brand.support !== 'connector' && !wizardModelFor(routerInspection) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
+      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.reachable && !wizardModelFor(routerInspection) && (routerInspection.brand || (routerInspection.identity?.id && routerInspection.identity.id !== 'unknown')) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
       <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
   }
   if (step === 'unsupported') {
@@ -1220,6 +1220,8 @@ function routerDetectionMessage(inspection) {
   if (routerLoginModels.has(id)) return `✓ وجد البرنامج الراوتر: ${inspection.identity.name} على ${where}. اضغط «التالي».`;
   if (id === 'huawei-ax3-family') return `✓ وجد البرنامج راوتر من عائلة Huawei WiFi AX3 على ${where}. تأكد من الموديل على الملصق ثم اضغط «التالي».`;
   const brand = inspection.brand;
+  const known = id && id !== 'unknown' ? inspection.identity?.name : '';
+  if (known) return `وجد البرنامج الراوتر: ${known} على ${where}. لا يوجد موصّل تحكم لهذا الموديل بعد؛ يمكنك استخدام فلترة DNS من الكمبيوتر.`;
   if (brand?.support === 'connector') return `وجد البرنامج راوتر ${brand.name} على ${where} لكنه لم يتعرّف على الموديل. اختر الموديل من القائمة.`;
   if (brand) return `وجد البرنامج راوتر ${brand.name} على ${where}. لا يوجد موصّل تحكم لهذا النوع بعد؛ يمكنك استخدام فلترة DNS من الكمبيوتر.`;
   return `وجد البرنامج راوترًا على ${where} لكنه لم يتعرّف على نوعه. اختر النوع من القائمة.`;
