@@ -1171,7 +1171,7 @@ function routerSetupWizard(link) {
       <form id="router-wizard-1" autocomplete="off">
       <label>نوع الراوتر (الموديل المكتوب على الملصق) <select id="rw-model">${list}</select></label>
       <label>عنوان الراوتر (IP) <input id="rw-address" dir="ltr" maxlength="15" placeholder="${esc(chosen?.address || '192.168.1.1')}" value="${esc(routerWizard.address)}"></label>
-      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}</div></form>
+      <div class="tools"><button type="submit" class="primary">التالي ←</button>${btn('🔍 تعرّف تلقائيًا على الراوتر', 'rw-detect')}${routerInspection?.brand && routerInspection.brand.support !== 'connector' && !wizardModelFor(routerInspection) ? btn('🛡️ الفلترة لأي راوتر', 'dns-guide-open') : ''}</div></form>
       <small>العنوان مكتوب غالبًا على ملصق الراوتر بجانب Web Address أو IP.</small>`);
   }
   if (step === 2) {
@@ -1279,7 +1279,7 @@ function diagnosisCard() {
     return card(`<h3>🩺 فحص وإصلاح الربط</h3><p>إذا واجهت مشكلة في ربط الراوتر أو انقطع الاتصال، اضغط الزر ليفحص البرنامج كل خطوة ويخبرك بالحل.</p>${start}`);
   }
   const marks = { ok: '✓', fail: '✗', warn: '!', skip: '—' };
-  const fixLabels = { 'rw-open': 'فتح معالج الربط', 'network-refresh': 'إعادة الاتصال الآن' };
+  const fixLabels = { 'rw-open': 'فتح معالج الربط', 'network-refresh': 'إعادة الاتصال الآن', 'dns-guide-open': 'فتح دليل الفلترة لأي راوتر' };
   const rows = routerDiagnosis.checks.map((item) => `<li class="diag-${esc(item.state)}"><b>${marks[item.state] || '—'}</b><div><span>${esc(item.label)}</span>
     ${item.detail ? `<small>${esc(item.detail)}</small>` : ''}
     ${item.fix && item.state !== 'ok' ? `<p class="diag-fix">الحل: ${esc(item.fix)}</p>${item.action && fixLabels[item.action] ? btn(fixLabels[item.action], item.action) : ''}` : ''}</div></li>`).join('');
@@ -1330,6 +1330,45 @@ function routerDetectionView(link) {
   const guide = Array.isArray(link.catalog) && link.catalog.length
     ? `<details><summary>دليل الموديلات</summary><div class="grid">${link.catalog.map((identity) => routerIdentityView(identity, link.tools)).join('')}</div></details>` : '';
   return card(`<h3>التعرّف على الراوتر</h3>${form}${link.canInspect ? routerInspectionView(routerInspection, link.tools, false, false) : ''}${guide}`);
+}
+
+// الحل البديل لأي راوتر بدون موصّل: أربع خطوات لتوجيه DNS كل أجهزة البيت إلى محرك الفلترة في الكمبيوتر.
+const dnsGuideKey = 'familynito-dns-guide';
+let dnsGuideDone = (() => { try { return JSON.parse(globalThis.localStorage?.getItem(dnsGuideKey) || '{}') || {}; } catch { return {}; } })();
+function saveDnsGuide() { try { globalThis.localStorage?.setItem(dnsGuideKey, JSON.stringify(dnsGuideDone)); } catch {} }
+function anyRouterDnsGuide(filter) {
+  if (!isOwner() || !filter || filter.status === 'unavailable') return '';
+  const brand = routerInspection?.brand;
+  const routerAddress = privateRouterAddress(routerInspection?.address) ? routerInspection.address : '';
+  const pc = filter.address || '';
+  const ready = filter.status === 'ready';
+  const coverage = filter.coverage || { using: 0, total: 0 };
+  const done = { engine: ready, reserve: Boolean(dnsGuideDone.reserve), router: Boolean(dnsGuideDone.router), verify: ready && coverage.using > 0 };
+  const mark = (ok) => `<b class="${ok ? 'gs-ok' : ''}">${ok ? '✓' : '•'}</b>`;
+  const start = filter.canStart && !ready ? btn(filter.enabled ? 'تشغيل محرك الفلترة' : 'تفعيل الفلترة', 'hotspot-filter-toggle', 'on', 'primary') : '';
+  const open = routerAddress ? `<a class="button" href="http://${esc(routerAddress)}/" target="_blank" rel="noopener noreferrer">فتح صفحة الراوتر</a>` : '';
+  const path = brand?.dnsPath || 'ابحث في الإعدادات عن «LAN» أو «DHCP» أو «الشبكة المحلية»، وفيها خانة «DNS».';
+  return card(`<h3 id="dns-any-router">🛡️ الفلترة لأي راوتر (بدون موصّل)</h3>
+    <p>إذا كان راوترك ما له موصّل في البرنامج${brand ? `، مثل راوترك ${esc(brand.name)}،` : ''} تقدر تطبّق الفلترة على كل أجهزة البيت بأربع خطوات تسويها مرة وحدة.</p>
+    <ol class="guide-steps">
+      <li>${mark(done.engine)}<div><strong>شغّل محرك الفلترة في هذا الكمبيوتر</strong>
+        <p class="${ready ? 'on' : 'warn'}">${ready ? `يعمل ✓ — عنوان الكمبيوتر <bdi>${esc(pc)}</bdi>` : 'متوقف'}</p>${start}</div></li>
+      <li>${mark(done.reserve)}<div><strong>ثبّت عنوان الكمبيوتر في الراوتر</strong>
+        <p>في صفحة الراوتر ابحث عن «حجز عنوان» أو «Address Reservation» أو «Static DHCP»، واحجز العنوان <bdi>${esc(pc || '—')}</bdi> لهذا الكمبيوتر حتى لا يتغيّر.</p>
+        ${btn(done.reserve ? 'تراجع' : 'تم ✓', 'dns-guide-step', 'reserve')}</div></li>
+      <li>${mark(done.router)}<div><strong>غيّر DNS في إعدادات الراوتر</strong>
+        <p>المكان: ${esc(path)}</p>
+        <ul class="capabilities"><li><span>DNS الأساسي</span><small><bdi>${esc(pc || 'عنوان الكمبيوتر')}</bdi></small></li>
+        <li><span>DNS الثانوي</span><small><bdi>${esc(pc || 'عنوان الكمبيوتر')}</bdi> (الأقوى)</small></li></ul>
+        <p class="m-hint">تنبيه: بهذا الإعداد يحتاج الإنترنت أن يبقى الكمبيوتر شغالًا. إذا تبي الإنترنت يشتغل حتى لو انطفأ الكمبيوتر، ضع الثانوي = عنوان الراوتر${routerAddress ? ` (<bdi>${esc(routerAddress)}</bdi>)` : ''}، لكن الفلترة تصير أقل صرامة.</p>
+        <div class="tools">${open}${btn(done.router ? 'تراجع' : 'تم ✓', 'dns-guide-step', 'router')}</div></div></li>
+      <li>${mark(done.verify)}<div><strong>أعد توصيل الأجهزة وتحقّق</strong>
+        <p>أطفئ الواي فاي في الجوالات وشغّله، أو أعد تشغيل الراوتر، ثم اضغط «تحقّق».</p>
+        <p class="${done.verify ? 'on' : 'warn'}" role="status">${!ready ? 'شغّل المحرك أولًا.' : coverage.total
+          ? `${esc(coverage.using)} من ${esc(coverage.total)} جهاز يمر على الفلترة الآن${coverage.using ? ' ✓' : ''}` : 'لم تظهر أجهزة البيت بعد.'}</p>
+        ${btn('تحقّق', 'hotspot-filter-refresh', '', done.router ? 'primary' : '')}</div></li>
+    </ol>
+    <small>للتراجع: أرجع DNS في الراوتر إلى «تلقائي» قبل إيقاف محرك الفلترة.</small>`);
 }
 
 function hotspotFilterView(filter) {
@@ -1383,7 +1422,7 @@ function hotspotFilterView(filter) {
     <div class="tools">${start}${stop}${btn('تحديث حالة الفلترة والأجهزة', 'hotspot-filter-refresh')}${add}</div>
     ${rows ? `<div class="grid">${rows}</div>` : '<p>لا توجد قواعد حجب لهذه النقطة.</p>'}
     ${filter.canConfigure && !clients.length ? '<p>بعد توصيل الجهاز بواي فاي المودم، افتح موقعًا عليه ثم حدّث القائمة.</p>' : ''}
-    ${filter.canConfigure ? hotspotRuleView(clients, unconfigured) : ''}`);
+    ${filter.canConfigure ? hotspotRuleView(clients, unconfigured) : ''}`) + (state.network?.dnsTakeover ? '' : anyRouterDnsGuide(filter));
 }
 
 function hotspotRuleView(clients, unconfigured) {
@@ -2551,6 +2590,15 @@ function handleAction(action, selected) {
       break;
     case 'rw-detect': return routerWizardDetect();
     case 'router-diagnose': return runRouterDiagnosis();
+    case 'dns-guide-step':
+      if (!['reserve', 'router'].includes(selected)) return;
+      dnsGuideDone[selected] = !dnsGuideDone[selected];
+      saveDnsGuide();
+      break;
+    case 'dns-guide-open':
+      statusPanel = isOwner() ? 'sec-dns' : null;
+      globalThis.scrollTo?.(0, 0);
+      break;
     case 'router-diagnose-copy':
       if (!routerDiagnosis) return;
       return (navigator.clipboard?.writeText(routerDiagnosis.report) || Promise.reject())

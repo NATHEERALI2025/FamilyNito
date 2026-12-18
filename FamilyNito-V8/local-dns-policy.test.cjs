@@ -174,3 +174,19 @@ test('the DNS engine restarts itself after an error or when the computer gets a 
   assert.notEqual(filter.report(true).status, 'ready');
   await filter.close();
 });
+
+test('coverage counts the home devices whose DNS questions reach the computer', async () => {
+  const db = new DatabaseSync(':memory:');
+  let listener;
+  const filter = createWindowsDnsFilter(db, { available: true,
+    interfaces: () => ({ WiFi: [{ address: '192.168.1.2', netmask: '255.255.255.0', internal: false }] }),
+    readNetwork: async () => ({ status: 'available', address: '192.168.1.2', gateway: '192.168.1.1', prefixLength: 24,
+      devices: [{ mac: FIRST, address: '192.168.1.11' }, { mac: '02:00:00:00:00:22', address: '192.168.1.12' }] }),
+    openListener: async (options) => { listener = options; return { async close() {} }; } });
+  await filter.refresh();
+  await filter.configure({ enabled: true, rulesVersion: filter.report(true).rulesVersion, rules: [] }, true);
+  assert.deepEqual(filter.report(true).coverage, { using: 0, total: 2, listening: true });
+  listener.shouldBlock('192.168.1.11', 'example.com');
+  assert.deepEqual(filter.report(true).coverage, { using: 1, total: 2, listening: true });
+  await filter.close();
+});

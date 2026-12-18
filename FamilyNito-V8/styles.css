@@ -1021,3 +1021,10 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 .diag-list li.diag-warn>b{background:#e08a00;color:#fff}
 .diag-list li.diag-skip{opacity:.6}
 .diag-fix{margin:2px 0;font-weight:600}
+
+/* دليل الفلترة لأي راوتر */
+.guide-steps{list-style:none;padding:0;margin:12px 0;display:grid;gap:10px}
+.guide-steps>li{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--surface-2,#eef2f6)}
+.guide-steps>li>b{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#cfd8e2;color:#1d2b38}
+.guide-steps>li>b.gs-ok{background:#1fa36b;color:#fff}
+.guide-steps>li>div{flex:1;display:grid;gap:6px}
