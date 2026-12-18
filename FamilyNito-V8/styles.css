@@ -1007,3 +1007,17 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 .rw-steps li.done b{background:#1fa36b;color:#fff}
 .rw-advanced{margin:12px 0}
 .rw-advanced>summary{cursor:pointer;padding:10px 4px;color:var(--muted,#5b6b7a)}
+
+/* فحص وإصلاح الربط */
+.diag-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.diag-list li{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface-2,#eef2f6)}
+.diag-list li>b{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#cfd8e2;color:#1d2b38}
+.diag-list li div{display:grid;gap:4px;flex:1}
+.diag-list li small{color:var(--muted,#5b6b7a)}
+.diag-list li.diag-ok>b{background:#1fa36b;color:#fff}
+.diag-list li.diag-fail{background:#fdecec}
+.diag-list li.diag-fail>b{background:#d64545;color:#fff}
+.diag-list li.diag-warn{background:#fff4e0}
+.diag-list li.diag-warn>b{background:#e08a00;color:#fff}
+.diag-list li.diag-skip{opacity:.6}
+.diag-fix{margin:2px 0;font-weight:600}

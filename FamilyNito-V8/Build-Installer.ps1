@@ -11,7 +11,7 @@ if ((Get-FileHash -LiteralPath $RuntimeArchive).Hash -ne $runtimeHash) {
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 $files = @('server.cjs', 'engine.cjs', 'access.cjs', 'gateway.cjs', 'family-communication.cjs', 'device-identification.cjs', 'device-dns-sd.cjs', 'device-upnp.cjs',
-    'device-fing.cjs', 'device-fingerbank.cjs', 'device-dhcp.cjs', 'device-portal.cjs', 'device-wake.cjs', 'router-catalog.cjs', 'router-discovery.cjs', 'router-auth.cjs', 'router-service.cjs',
+    'device-fing.cjs', 'device-fingerbank.cjs', 'device-dhcp.cjs', 'device-portal.cjs', 'device-wake.cjs', 'router-catalog.cjs', 'router-knowledge.cjs', 'router-diagnose.cjs', 'oui-vendors.txt.gz', 'THIRD-PARTY-NOTICES.txt', 'router-discovery.cjs', 'router-auth.cjs', 'router-service.cjs',
     'local-dns-policy.cjs', 'local-dns-filter.cjs', 'Read-LocalFilterPeers.ps1',
     'index.html', 'app.js', 'styles.css', 'logo.png', 'logo-dark.png', 'Fing-Stable.ps1', 'Read-SystemHealth.ps1', 'Fix-SystemHealth.ps1', 'login.html', 'login.js', 'Start-FamilyNito.cmd',
     'README-AR.txt', 'TEST-RESULTS.txt', 'Algorithms.md', 'design-tokens.json', 'remote-access.cjs', 'phone-setup.cjs',

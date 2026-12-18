@@ -708,3 +708,30 @@ test('router wizard links in three steps: type and address, credentials, then ap
   assert.equal(page.run('routerWizard.password'), '');
   assert.match(page.run('networkView()'), /✓ الراوتر مربوط/);
 });
+
+test('router diagnosis shows each step with its fix and the wizard explains unsupported brands', async () => {
+  const { catalogEntries } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    api = async (path, fields) => {
+      if (fields.action === 'network.diagnose') return { state, diagnosis: { ok: false, summary: 'وُجدت 1 مشكلة. ابدأ بأول بند أحمر.', report: 'r',
+        checks: [{ id: 'pc-network', label: 'الكمبيوتر متصل بشبكة البيت', state: 'ok', detail: 'عنوان الكمبيوتر 192.168.3.45' },
+          { id: 'linked', label: 'ربط الراوتر بالبرنامج', state: 'fail', detail: 'لم يُربط بعد', fix: 'أكمل معالج ربط الراوتر.', action: 'rw-open' }] } };
+      return { state, inspection: { address: '192.168.0.1', reachable: true, detection: 'none', reason: 'unidentified',
+        identity: { id: 'unknown', status: 'unknown' }, brand: { id: 'tplink', name: 'تي بي لينك (TP-Link)', support: 'guide' } } };
+    };
+  `);
+  assert.match(page.run('networkView()'), /فحص وإصلاح الربط/);
+  await page.run("handleAction('router-diagnose')");
+  const view = page.run('networkView()');
+  assert.match(view, /class="diag-fail"/);
+  assert.match(view, /الحل: أكمل معالج ربط الراوتر/);
+  assert.match(view, /data-act="rw-open"/);
+  await page.run("handleAction('rw-detect')");
+  assert.match(page.run('networkView()'), /راوتر تي بي لينك \(TP-Link\) على 192\.168\.0\.1\. لا يوجد موصّل تحكم/);
+});

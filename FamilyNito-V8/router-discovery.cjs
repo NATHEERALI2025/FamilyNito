@@ -7,11 +7,12 @@ const { isIPv4 } = require('node:net');
 const { networkInterfaces } = require('node:os');
 const path = require('node:path');
 const { identifyRouter } = require('./router-catalog.cjs');
+const { recognizeBrand } = require('./router-knowledge.cjs');
 
 const PROBE_TIMEOUT = 950;
 const MAX_PAGE_BYTES = 32 * 1024;
 const AUTH_SUPPORTED_MODELS = new Set(['B315s-936', 'H138-380', 'WS7100 V2']);
-const MODEL_FIELDS = ['modelnumber', 'modelname', 'device_model', 'devicemodel', 'model', 'devicename'];
+const MODEL_FIELDS = ['modelnumber', 'modelname', 'device_model', 'devicemodel', 'model', 'devicename', 'productclass', 'friendlyname'];
 function parseDefaultRoutes(output) {
   // The active IPv4 rows have a source IP column. Persistent routes do not.
   return output.split(/\r?\n/).flatMap(line => {
@@ -28,6 +29,20 @@ function defaultRoutes() {
     execFile(route, ['PRINT', '-4', '0.0.0.0'], {
       windowsHide: true, timeout: 3000, maxBuffer: 16 * 1024,
     }, (error, stdout) => resolve(error ? [] : parseDefaultRoutes(stdout)));
+  });
+}
+
+// يقرأ عنوان MAC للبوابة من جدول ARP في ويندوز (بعد فحص الصفحة يكون العنوان موجودًا في الجدول).
+function gatewayMac(address) {
+  if (process.platform !== 'win32' || !isIPv4(address)) return Promise.resolve('');
+  const arp = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ARP.EXE');
+  return new Promise((resolve) => {
+    execFile(arp, ['-a', address], { windowsHide: true, timeout: 3000, maxBuffer: 16 * 1024 }, (error, stdout) => {
+      if (error) return resolve('');
+      const row = String(stdout).split(/\r?\n/).map((line) => line.trim().split(/\s+/))
+        .find((parts) => parts[0] === address && /^[0-9a-f]{2}(?:-[0-9a-f]{2}){5}$/i.test(parts[1] || ''));
+      resolve(row ? row[1] : '');
+    });
   });
 }
 
@@ -190,6 +205,7 @@ async function inspectRouter({ address, model } = {}, deps = {}) {
 
   const probe = deps.probe || probePage;
   let observed;
+  let pageText = '';
   result.managementUrl = `http://${result.address}/`;
   for (const protocol of ['http:', 'https:']) {
     const url = new URL(`${protocol}//${result.address}/`);
@@ -197,14 +213,27 @@ async function inspectRouter({ address, model } = {}, deps = {}) {
     if (!page?.received) continue;
     result.reachable = true;
     result.managementUrl = url.href;
+    if (!pageText) pageText = page.text || '';
     const info = await probe(new URL('/api/device/basic_information', url), { localAddress });
-    const identity = reportedModel(info?.received ? info.text || '' : '')
+    let identity = reportedModel(info?.received ? info.text || '' : '')
       || reportedModel(page.text || '') || observedPage(page.text || '');
+    // راوترات هواوي بنظام HarmonyOS (مثل AX3) تكشف بعض معلوماتها من مسار آخر.
+    if (!identity && /<meta name="csrf_param"/i.test(page.text || '')) {
+      const device = await probe(new URL('/api/system/deviceinfo', url), { localAddress });
+      identity = reportedModel(device?.received ? device.text || '' : '');
+    }
     if (identity?.confidence === 'exact' || identity?.confidence === 'reported-model') {
       observed = identity;
       break;
     }
     if (!observed) observed = identity;
+  }
+  if (result.reachable) {
+    const mac = await (deps.gatewayMac || gatewayMac)(result.address).catch(() => '');
+    const known = recognizeBrand({ pageText, mac });
+    result.brand = known.brand;
+    result.vendor = known.vendor;
+    result.evidence = known.evidence;
   }
   const modelReported = observed?.confidence === 'exact' || observed?.confidence === 'reported-model';
   if (modelReported || (observed && !manual)) {

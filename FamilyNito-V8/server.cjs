@@ -20,6 +20,7 @@ const { WifiPresence } = require('./presence.cjs');
 const { configureWindowsPhone } = require('./phone-setup.cjs');
 const { catalogEntries, identifyRouter } = require('./router-catalog.cjs');
 const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
+const { diagnoseRouter } = require('./router-diagnose.cjs');
 const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
 const { DEVICE_TYPES, matchInventoryPeer, onLinkCandidates } = require('./device-identification.cjs');
@@ -54,7 +55,7 @@ const ASSETS = {
 };
 const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
-  'report.clear', 'network.refresh', 'network.inspect', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
+  'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
   'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'device.wake',
@@ -73,7 +74,7 @@ const ROUTER_TOOL = '/api/router-tool';
 const ROUTER_TOOL_FILES = new Map([
   ['openwrt', 'FamilyNito-V8-OpenWrt-8.0.31.zip'],
 ]);
-const ROUTER_CHECKS = new Set(['network.inspect', 'network.verifyRouter', 'network.connectRouter']);
+const ROUTER_CHECKS = new Set(['network.inspect', 'network.diagnose', 'network.verifyRouter', 'network.connectRouter']);
 const FING_KEY_LABEL = 'device-identification:fing-local-api';
 const FINGERBANK_KEY_LABEL = 'device-identification:fingerbank-cloud-api';
 const ROUTER_LOGIN_FAILURES = new Map([
@@ -1429,6 +1430,18 @@ function start(options) {
           if (action === 'network.inspect') {
             const inspection = await checkRouter({ address: fields.address, model: fields.model });
             result = { inspection };
+          } else if (action === 'network.diagnose') {
+            const diagnosis = await diagnoseRouter({
+              interfaces: (options.networkInterfaces || require('node:os').networkInterfaces)(),
+              inspect: () => checkRouter({}),
+              network: { configured: network.configured, ready: network.ready, status: network.status },
+              deviceCount: network.ready && Array.isArray(lastRouterDevices) ? lastRouterDevices.length : 0,
+              internet: options.internetCheck || (() => Promise.race([
+                require('node:dns').promises.lookup('www.microsoft.com').then(() => true),
+                new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
+              ]).catch(() => false)),
+            });
+            result = { diagnosis };
           } else {
             const binding = action === 'network.connectRouter';
             if (binding ? !routerService : !verifyRouter) throw failure(503, 'أداة ربط الراوتر غير متاحة في هذا التشغيل.');
