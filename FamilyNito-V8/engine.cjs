@@ -17,7 +17,7 @@ const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربع�
 const DOMAIN_SETTINGS = ["essentialDomains", "educationDomains", "entertainmentDomains"];
 const SETTINGS = new Set(["bypass", "essential", "notify", "retentionDays", "timezone", ...DOMAIN_SETTINGS]);
 const CONTROLS = new Set(["policy.setState", "device.block", "device.unblock", "request.decide"]);
-const OWNER_ONLY = new Set(["device.assign", "device.wifiAlert", "network.deviceLabel", "network.deviceReview", "network.identifyDevice", "person.remove", "settings.update", "report.clear", "person.quota", "quota.extra"]);
+const OWNER_ONLY = new Set(["person.setAdult", "device.assign", "device.wifiAlert", "network.deviceLabel", "network.deviceReview", "network.identifyDevice", "person.remove", "settings.update", "report.clear", "person.quota", "quota.extra"]);
 const RULE_TYPES = new Map([["دائم", "دائم"], ["permanent", "دائم"], ["زمني", "زمني"], ["timed", "زمني"], ["مدة يومية", "مدة يومية"]]);
 const DOMAIN = /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z](?:[a-z\d-]{0,61}[a-z\d])$/i;
 const SERVICE_DOMAINS = new Map([
@@ -659,6 +659,13 @@ class Engine {
                 person.consentedAt = iso;
                 return { audit: "توثيق موافقة بالغ" };
             }
+            case "person.setAdult": {
+                const person = present(state, "people", data.id);
+                if (typeof data.adult !== "boolean") bad("حدد هل الفرد بالغ أم ابن.");
+                person.adult = data.adult;
+                if (!data.adult) person.consentedAt = null;
+                return { audit: data.adult ? "تحويل فرد إلى بالغ" : "تحويل فرد إلى ابن" };
+            }
             case "person.rename": {
                 const person = present(state, "people", data.id);
                 assertScope(actor, [{p: person.id}], `p${person.id}`);
@@ -768,10 +775,22 @@ class Engine {
             }
             case "policy.setState": {
                 const intent = numeric(data.state, 0, 3, "اختر سياسة صحيحة.");
-                const devices = scoped(data.target, true).filter(device => confirmedDevice(state, device, now));
+                const permitted = scoped(data.target, true);
+                const devices = permitted.filter(device => confirmedDevice(state, device, now));
                 for (const device of devices) device.intent = intent;
                 const count = devices.length;
-                if (!count) conflict("لا يوجد جهاز موثق ومتاح للتنفيذ في هذا الاختيار.", "noControllableDevice");
+                if (!count) {
+                    const all = scopeDevices(state, data.target);
+                    if (!all.length) conflict("لا توجد أجهزة مسجلة في هذا الاختيار.", "noControllableDevice");
+                    if (!permitted.length) {
+                        const adults = [...new Set(all.map(device => state.people.find(person => person.id === device.p)?.n).filter(Boolean))];
+                        conflict(`أجهزة هذا الاختيار تخص ${adults.length === 1 ? `«${adults[0]}» وهو مسجل كبالغ` : "أفرادًا بالغين"} ولم تُسجَّل موافقته بعد، فلا تُطبَّق عليها القيود. حوّله إلى ابن أو اطلب موافقته من جهازه.`, "consentRequired");
+                    }
+                    if (!state.gatewayOnline) conflict("موصل الراوتر غير متصل الآن، فلا يمكن تنفيذ القطع.", "noControllableDevice");
+                    const unseen = permitted.filter(device => !state.observations[device.mac]?.connected);
+                    if (unseen.length === permitted.length) conflict("الأجهزة المختارة غير متصلة بالراوتر الآن؛ سيُطبَّق القرار عند اتصالها إذا حفظته من صفحة الجهاز.", "noControllableDevice");
+                    conflict("الراوتر لا يسمح بالتحكم في هذه الأجهزة حاليًا (راجع بطاقة الجهاز في «الأجهزة المتصلة» لمعرفة السبب).", "noControllableDevice");
+                }
                 const actionable = intent === 0 || intent === 2;
                 return { queued: actionable ? count : 0, actionable, audit: actionable
                     ? "تسجيل سياسة جهاز بانتظار تأكيد البوابة" : "حفظ اختيار سياسة يحتاج قاعدة تنفيذ مستقلة" };

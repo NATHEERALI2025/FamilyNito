@@ -1044,3 +1044,6 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 
 .hidden { display: none !important; }
 #new-person { display: contents; }
+
+.inline-error { width: 100%; background: #fff4e5; border: 1px solid #f0c98a; border-radius: 8px; padding: 10px; margin: 8px 0; }
+.inline-error p { margin: 0 0 6px; }
