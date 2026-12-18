@@ -1195,6 +1195,7 @@ function routerSetupWizard(link) {
   if (step === 2) {
     return card(`<h3>🔌 ربط الراوتر</h3>${routerWizardSteps(2)}
       <p>الراوتر: <bdi>${esc(chosen?.name || routerWizard.model)}</bdi> على <bdi>${esc(routerWizard.address)}</bdi></p>
+      ${routerWizard.error ? `<p class="warn" role="alert"><b>لم ينجح الدخول:</b> ${esc(routerWizard.error)}</p>` : ''}
       <form id="router-wizard-2" autocomplete="off">
       <label>اسم المستخدم <input id="rw-user" dir="ltr" required maxlength="64" autocapitalize="none" spellcheck="false" value="${esc(routerWizard.username || 'admin')}"></label>
       <label>كلمة السر (كلمة مرور صفحة إدارة الراوتر) <input id="rw-pass" type="password" dir="ltr" required maxlength="256" autocomplete="off"></label>
@@ -1358,10 +1359,18 @@ function routerWizardNext2() {
   routerWizard = { ...routerWizard, username, password, checked: null };
   const target = { address: routerWizard.address, model: routerWizard.model };
   if (!state.network?.canVerifyRouter) { routerWizard.step = 3; return render(); }
+  routerWizard.error = '';
   return perform('network.verifyRouter', { ...target, username, password }, (result) => {
     routerWizard.checked = result.verification;
     routerWizard.step = 3;
-  }).then(() => { if (routerWizard.step !== 3) routerWizard.password = ''; });
+  }).then(() => {
+    if (routerWizard.step !== 3) {
+      routerWizard.password = '';
+      // سبب الفشل يظهر داخل البطاقة نفسها حتى لا يضيع في أعلى الصفحة.
+      routerWizard.error = notice || 'لم يقبل الراوتر الدخول. تحقق من كلمة المرور.';
+      render();
+    }
+  });
 }
 
 function routerWizardConnect() {
