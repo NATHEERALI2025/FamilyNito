@@ -142,6 +142,15 @@ class HuaweiB315:
         self.single_filter_row = False
         self.rows = []
         self.login_retry_at = 0.0
+        self.diagnostics = []
+
+    def _note(self, step):
+        if len(self.diagnostics) < 24:
+            self.diagnostics.append(re.sub(r"[^A-Za-z0-9:._ -]", "", str(step))[:60])
+
+    def report(self):
+        """خطوات التشخيص الآمنة (أسماء خطوات ورموز فقط، بلا كلمات مرور)."""
+        return list(self.diagnostics)
 
     @staticmethod
     def reported_model(session, host):
@@ -162,6 +171,7 @@ class HuaweiB315:
 
     def check_model(self, session):
         model = self.reported_model(session, self.host)
+        self._note(f"model:{model or 'hidden'}")
         if not model:
             # لم يعلن الراوتر موديله قبل الدخول؛ نتحقق منه بعد الدخول في verify_model_after_login.
             self.pending_model_check = True
@@ -184,6 +194,7 @@ class HuaweiB315:
         try:
             info = self.client.device.information()
         except Exception as error:
+            self._note(f"device-info-err:{type(error).__name__}:{getattr(error, 'code', '')}")
             raise RouterIdentityError("تعذرت قراءة موديل الراوتر بعد الدخول.") from error
         model = ""
         if isinstance(info, dict):
@@ -192,6 +203,7 @@ class HuaweiB315:
                 if isinstance(value, str) and re.fullmatch(r"[a-z0-9-]{4,40}", value, re.IGNORECASE):
                     model = value
                     break
+        self._note(f"model-after-login:{model or 'none'}")
         if not model:
             raise RouterIdentityError("الراوتر لم يعلن موديله حتى بعد الدخول.")
         self.pending_model_check = False
@@ -237,14 +249,17 @@ class HuaweiB315:
             self.connection = Connection(url, username=self.username, password=self.password,
                                          timeout=4, requests_session=session)
             self.client = Client(self.connection)
+            self._note("login:ok")
             self.session = session
             self.verify_model_after_login()
             self.login_retry_at = 0.0
             return self.client.wlan
-        except HuaweiError:
+        except HuaweiError as error:
+            self._note(f"stop:{type(error).__name__}")
             session.close()
             raise
         except Exception as error:
+            self._note(f"login-err:{type(error).__name__}:{getattr(error, 'code', '')}")
             session.close()
             raise RouterLoginError(self.model, error) from error
 
@@ -256,6 +271,7 @@ class HuaweiB315:
         try:
             payload = self.filter_payload()
             self.rows = ssid_rows(payload)
+            self._note(f"filters:{len(self.rows)}")
             self.single_filter_row = self.shared_filter or len(self.rows) == 1
             if not self.single_filter_row and not self.ssid_name:
                 settings = ssid_rows(self.wlan().multi_basic_settings())
@@ -267,6 +283,7 @@ class HuaweiB315:
         except Exception as error:
             from huawei_lte_api.exceptions import ResponseErrorLoginRequiredException
 
+            self._note(f"filters-err:{type(error).__name__}:{getattr(error, 'code', '')}")
             if isinstance(error, ResponseErrorLoginRequiredException):
                 self.client = None
                 if self.session:
@@ -283,9 +300,14 @@ class HuaweiB315:
         except HuaweiError:
             raise
         except Exception as error:
+            self._note(f"hosts-err:{type(error).__name__}:{getattr(error, 'code', '')}")
             raise HuaweiError("تعذرت قراءة الأجهزة المتصلة بالواي فاي.") from error
+        if isinstance(hosts, dict):
+            hosts = [hosts]  # جهاز واحد فقط يأتي ككائن لا كقائمة في بعض الإصدارات
         if not isinstance(hosts, list):
+            self._note("hosts:bad-format")
             raise HuaweiError("صيغة قائمة الأجهزة في هذا الإصدار غير مدعومة.")
+        self._note(f"hosts:{len(hosts)}")
         found = {}
         for entry in hosts:
             mac = normalize_mac(entry.get("MacAddress"))
