@@ -223,7 +223,13 @@ function peopleNavigation(key, target, css = 'personTabs') {
 function checkDeviceState(d) {
   const known = [0, 1, 2, 3].includes(d.state);
   const confirmed = known && d.confirmed !== false && !d.unknown && !d.pending;
-  return { known, confirmed, name: confirmed ? states[d.state] : 'الحالة غير مؤكدة' };
+  let name = 'الحالة غير مؤكدة';
+  if (!confirmed && d.connection === 'offline') {
+    name = d.intent === 2 ? 'غير متصل الآن — سيُقطع عند اتصاله' : d.intent === 0 ? 'غير متصل الآن — سيُفتح عند اتصاله' : 'غير متصل بالشبكة الآن';
+  } else if (!confirmed && (d.intent === 2 || d.intent === 0)) {
+    name = d.intent === 2 ? 'جارٍ تنفيذ القطع على الراوتر…' : 'جارٍ تنفيذ التشغيل على الراوتر…';
+  }
+  return { known, confirmed, name: confirmed ? states[d.state] : name };
 }
 
 function contentStatus(d) {
@@ -2300,13 +2306,15 @@ async function refresh() {
 }
 
 function controlMessage(result, target, policy) {
+  const verb = policy === 2 ? 'القطع' : 'التشغيل';
+  if (result.waiting && !result.queued) return `حُفظ قرار ${verb}. ${result.waiting === 1 ? 'الجهاز غير متصل بالشبكة الآن وسيُنفَّذ عليه تلقائيًا عند اتصاله.' : `${result.waiting} أجهزة غير متصلة الآن وسيُنفَّذ عليها تلقائيًا عند اتصالها.`}`;
   if (!result.enforcement?.connected) return 'حُفظت السياسة. تعذر الاتصال بالراوتر لتأكيد التنفيذ.';
   const rows = scope(target).filter((d) => !d.protected);
   const limited = (d) => policy === 2 && result.enforcement.content && d.state === 1 && d.contentStatus === 'applied';
   const confirmed = rows.filter((d) => (d.state === policy || limited(d)) && checkDeviceState(d).confirmed).length;
   if (!confirmed) return 'حُفظت السياسة. لم يؤكد الراوتر تغيّر حالة الجهاز المستهدف.';
   if (confirmed < rows.length || result.enforcement.failed) {
-    return `أكد الراوتر حالة ${confirmed} من ${rows.length} جهاز. راجع حالة بقية الأجهزة.`;
+    return `أكد الراوتر حالة ${confirmed} من ${rows.length} جهاز.${result.waiting ? ` ${result.waiting === 1 ? 'جهاز واحد غير متصل الآن وسيُنفَّذ عليه عند اتصاله.' : `${result.waiting} أجهزة غير متصلة وسيُنفَّذ عليها عند اتصالها.`}` : ' راجع حالة بقية الأجهزة.'}`;
   }
   if (rows.some(limited)) return 'أكد الراوتر تقييد الإنترنت مع إبقاء النطاقات الضرورية المسموح بها.';
   return policy === 2 ? 'أكد الراوتر إيقاف الإنترنت للأجهزة المستهدفة.' : 'أكد الراوتر إتاحة الإنترنت للأجهزة المستهدفة.';

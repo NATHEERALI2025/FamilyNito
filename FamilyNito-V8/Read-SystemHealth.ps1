@@ -39,6 +39,21 @@ if ($sleep) {
     try { $result.sleepAcSeconds = [Convert]::ToInt32($hex, 16) } catch {}
 }
 
+# 7) جدار الحماية: هل يسمح لأجهزة البيت بالوصول إلى خادم DNS (منفذ 53) على هذا الكمبيوتر؟
+try {
+    $rules = @(Get-NetFirewallRule -Direction Inbound -Enabled True -ErrorAction Stop)
+    $allow = $false; $block = $false
+    foreach ($rule in $rules) {
+        $port = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
+        $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
+        $onDns = ($port -and $port.Protocol -eq 'UDP' -and (@($port.LocalPort) -contains '53' -or @($port.LocalPort) -contains 'Any'))
+        $onNito = ($app -and [string]$app.Program -match 'FamilyNito')
+        if ($rule.Action -eq 'Allow' -and $onDns -and ($onNito -or $rule.Name -eq 'FamilyNitoDns')) { $allow = $true }
+        if ($rule.Action -eq 'Block' -and $onNito) { $block = $true }
+    }
+    $result.dnsFirewall = if ($block) { 'blocked' } elseif ($allow) { 'allowed' } else { 'missing' }
+} catch {}
+
 # 6) التشغيل مع ويندوز
 $startup = [Environment]::GetFolderPath('Startup')
 $result.startup = [bool](Get-ChildItem -Path $startup -Filter '*FamilyNito*' -ErrorAction SilentlyContinue)

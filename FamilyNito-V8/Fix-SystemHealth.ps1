@@ -34,5 +34,20 @@ try {
     $done += 'بطاقة الشبكة لا تنطفئ لتوفير الطاقة'
 } catch {}
 
+# 4) جدار الحماية: السماح لأجهزة البيت بالوصول إلى خادم DNS الخاص بالبرنامج (منفذ 53) وإزالة أي حظر سابق لـ FamilyNito
+try {
+    foreach ($rule in @(Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue)) {
+        $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
+        if ($app -and [string]$app.Program -match 'FamilyNito') { Remove-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue }
+    }
+    $scope = @{ Direction = 'Inbound'; Action = 'Allow'; Profile = 'Any'; LocalPort = 53; RemoteAddress = 'LocalSubnet'; Enabled = 'True' }
+    foreach ($proto in 'UDP', 'TCP') {
+        $name = if ($proto -eq 'UDP') { 'FamilyNitoDns' } else { 'FamilyNitoDnsTcp' }
+        if (Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue) { Set-NetFirewallRule -Name $name -Protocol $proto @scope }
+        else { New-NetFirewallRule -Name $name -DisplayName "FamilyNito DNS ($proto)" -Protocol $proto @scope | Out-Null }
+    }
+    $done += 'جدار الحماية يسمح لأجهزة البيت بالوصول إلى فلترة DNS'
+} catch {}
+
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.MessageBox]::Show(("تم ضبط الكمبيوتر للتشغيل الدائم:`n- " + ($done -join "`n- ")), 'FamilyNito') | Out-Null
