@@ -1097,7 +1097,7 @@ function routerVerificationView(target, canConnect) {
     <form id="router-verify-form" method="post" autocomplete="off">
       <p>أدخل بيانات إدارة <bdi>${esc(target.model)}</bdi> على العنوان <bdi>${esc(target.address)}</bdi> ${canConnect ? 'لربطه وقراءة الأجهزة في فاميلي نيتو.' : 'للتحقق من الدخول وقراءة الأجهزة.'}</p>
       ${canConnect ? '<p>تُحفظ بيانات الربط مشفّرة على كمبيوتر البيت لإعادة الاتصال عند تشغيل البرنامج.</p>' : ''}
-      <label>اسم مستخدم الراوتر <input id="router-login-name" dir="ltr" ${canConnect ? 'value="admin"' : ''} required maxlength="64" autocapitalize="none" spellcheck="false"></label>
+      <label>اسم مستخدم الراوتر <input id="router-login-name" dir="ltr" value="admin" required maxlength="64" autocapitalize="none" spellcheck="false"></label>
       <label>كلمة مرور إدارة الراوتر <input id="router-login-password" type="password" dir="ltr" required maxlength="256"></label>
       <button class="primary" type="submit">${canConnect ? 'ربط الراوتر' : verified ? 'إعادة التحقق' : 'تحقق من الدخول'}</button>
     </form></section>`;
@@ -1130,6 +1130,28 @@ function routerInspectionView(inspection, tools, canVerify, canConnect) {
     ${verification ? routerVerificationView(verification, canConnect) : ''}</section>`;
 }
 
+// بطاقة واحدة واضحة للدخول: تفحص الراوتر تلقائيًا ثم تطلب اسم المستخدم وكلمة المرور مرة واحدة فقط.
+function routerLoginCard(link) {
+  if (!isOwner() || !link.canInspect) return '';
+  const canLogin = link.canConnectRouter || link.canVerifyRouter;
+  const target = canLogin ? routerVerificationTarget(routerInspection) : null;
+  if (target) return card(`<h3>🔑 دخول الراوتر</h3>${routerVerificationView(target, link.canConnectRouter)}`);
+  if (link.ready && link.router?.host) {
+    const inventory = state.deviceInventory;
+    const counts = inventory?.current ? `متصلة الآن (${inventory.devices.filter((device) => device.presence === 'connected').length})`
+      : inventory ? 'حالة الأجهزة قيد التحقق' : `الأجهزة المكتشفة (${(state.discovered || []).length})`;
+    return card(`<h3>🔑 دخول الراوتر</h3><p class="on" role="status">تم الدخول تلقائيًا إلى <bdi>${esc(link.router.model || link.name || 'الراوتر')}</bdi> على <bdi>${esc(link.router.host)}</bdi>. ${esc(counts)}.</p>
+      <p>بيانات الدخول محفوظة مشفّرة على هذا الكمبيوتر، ويعيد البرنامج الدخول وحده عند كل تشغيل.</p>${btn('عرض الأجهزة', 'show-detected-devices', '', 'primary')}`);
+  }
+  const searching = busy && !routerInspection;
+  const unsupported = routerInspection?.identity && routerInspection.identity.status !== 'connector';
+  const message = searching ? 'جارٍ البحث عن الراوتر…'
+    : !routerInspection ? 'اضغط الزر ليبحث البرنامج عن الراوتر ويعرض لك خانة الأدمن وكلمة السر.'
+      : unsupported ? 'هذا الموديل لا يدعم الدخول من البرنامج بعد. استخدم صفحة الراوتر أو دليل الموديلات بالأسفل.'
+        : 'لم يتعرّف البرنامج على موديل مدعوم. تأكد أن الكمبيوتر متصل بشبكة الراوتر ثم أعد المحاولة، أو استخدم «إدخال يدوي» بالأسفل.';
+  return card(`<h3>🔑 دخول الراوتر</h3><p>${esc(message)}</p>${btn(routerInspection ? 'إعادة البحث عن الراوتر' : 'دخول الراوتر', 'router-login-start', '', 'primary')}`);
+}
+
 function routerDetectionView(link) {
   if (!isOwner()) return '';
   const manual = routerInput.method === 'manual';
@@ -1142,7 +1164,7 @@ function routerDetectionView(link) {
     : '<p>افتح FamilyNito من كمبيوتر البيت المتصل بالراوتر لإجراء الفحص.</p>';
   const guide = Array.isArray(link.catalog) && link.catalog.length
     ? `<details><summary>دليل الموديلات</summary><div class="grid">${link.catalog.map((identity) => routerIdentityView(identity, link.tools)).join('')}</div></details>` : '';
-  return card(`<h3>التعرّف على الراوتر</h3>${form}${link.canInspect ? routerInspectionView(routerInspection, link.tools, link.canVerifyRouter, link.canConnectRouter) : ''}${guide}`);
+  return card(`<h3>التعرّف على الراوتر</h3>${form}${link.canInspect ? routerInspectionView(routerInspection, link.tools, false, false) : ''}${guide}`);
 }
 
 function hotspotFilterView(filter) {
@@ -1269,7 +1291,7 @@ function networkBody() {
     ? '<p>يعرض دليل الموديلات طريقة إعداد الموصل لكل موديل مدعوم. بعد الإعداد اختر «فحص التوافق».</p>' : '';
   const capability = (flag) => !link.ready ? 'بانتظار فحص الموصل' : typeof flag === 'string' ? flag : flag ? 'مدعوم عبر الموصل' : 'غير متاح حاليًا';
   const showDevices = isOwner() && link.ready ? btn('عرض الأجهزة','show-detected-devices') : '';
-  return routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
+  return routerLoginCard(link) + routerDetectionView(link) + card(`<h3>١. وسيلة الربط</h3><p>${esc(linkName)}</p>${setup}<h3 class="step-title">٢. حالة الربط</h3>${isOwner() ? btn('فحص التوافق','network-refresh','','primary') : ''}${showDevices}<p>${esc(linkStatus)}</p><ul class="capabilities">${rows.map(([name,flag]) => `<li><span>${esc(name)}</span><small>${esc(capability(flag))}</small></li>`).join('')}</ul><h3 class="step-title">٣. حدود الحماية</h3><p>${esc(filteringDescription())} تنطبق القواعد على اتصال الأجهزة بالراوتر.</p>`) + wifiSettingsView() + hotspotFilterView(link.windowsFilter);
 }
 
 let wifiInfo = null;
@@ -1642,7 +1664,8 @@ function routerStatusView() {
   const status = link.ready ? 'متصل ويعمل.' : link.configured ? 'غير متصل الآن — يحاول FamilyNito إعادة الاتصال تلقائيًا كل 10 ثوانٍ.' : 'لم يُربط بعد.';
   return card(`<h3>📶 ${esc(model)}</h3><p class="${link.ready ? 'on' : 'warn'}"><b>${esc(status)}</b></p>
     ${link.status ? `<p><small>${esc(link.status)}</small></p>` : ''}
-    <div class="tools">${btn('إعادة الاتصال الآن', 'network-refresh', '', 'primary')}${btn('صفحة الربط الكاملة', 'status-goto', '7')}</div>`) + wifiSettingsView();
+    <div class="tools">${btn('إعادة الاتصال الآن', 'network-refresh', '', 'primary')}${btn('صفحة الربط الكاملة', 'status-goto', '7')}</div>`)
+    + (link.ready ? '' : routerLoginCard(link)) + wifiSettingsView();
 }
 function statusCenterView() {
   const views = { 'sec-router': routerStatusView, 'fing-setup': () => card(forceOpen(fingSetupView()) || '<p>إعداد Fing متاح من كمبيوتر البيت.</p>'),
@@ -2361,6 +2384,10 @@ function handleAction(action, selected) {
     case 'status-close':
       statusPanel = null;
       break;
+    case 'router-login-start':
+      if (!isOwner()) return;
+      routerInput.method = 'auto';
+      return inspectRouter();
     case 'status-goto':
       statusPanel = null;
       tab = Number(selected);
@@ -2669,7 +2696,8 @@ function handleAction(action, selected) {
     default: return;
   }
   render();
-  if (action === 'tab' && tab === 7 && !autoRouterAttempted && routerInput.method === 'auto') return inspectRouter();
+  const routerOpened = (action === 'tab' && tab === 7) || (action === 'status-open' && statusPanel === 'sec-router');
+  if (routerOpened && !autoRouterAttempted && routerInput.method === 'auto') return inspectRouter();
 }
 
 document.addEventListener('click', (event) => {
