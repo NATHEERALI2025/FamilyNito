@@ -997,7 +997,7 @@ function rulesView() {
   const target = `<section class="card rule-target"><div class="rule-step"><span>١</span><div><h3>لمن تطبّق القواعد؟</h3><small>اختر فردًا أو جهازًا محددًا. القاعدة على جهاز تتقدّم على قاعدة الفرد.</small></div></div>
     ${peopleNavigation('filter',filterScope)}${deviceChips ? `<div class="device-chips"><small>أو جهاز محدد:</small>${deviceChips}</div>` : ''}
     <p class="rule-scope-line">القواعد الحالية لـ <b>${esc(scopeName(filterScope))}</b>: ${mine.length ? `${mine.length} محجوب` : 'لا يوجد حجب'}</p>
-    <div class="tools">${btn('⬅ رجوع إلى لوحة التحكم', 'tab', 0)}${btn('قطع كلي بدل الجزئي', 'pause', filterScope, 'danger')}</div></section>`;
+    <div class="tools">${btn('→ رجوع إلى لوحة التحكم', 'tab', 0)}${btn('قطع كلي بدل الجزئي', 'pause', filterScope, 'danger')}</div></section>`;
   const grouped = new Set(ruleGroups.flatMap((g) => g[2]));
   const others = cats.filter((c) => !grouped.has(c));
   const groups = [...ruleGroups, ...(others.length ? [['أخرى', '', others]] : [])].map(([title, hint, list]) => `<div class="rule-group"><h4>${esc(title)}${hint ? ` <small>${esc(hint)}</small>` : ''}</h4><ul class="rule-list">${list.map((c) => ruleRow(c, rules)).join('')}</ul></div>`).join('');
@@ -2210,6 +2210,23 @@ let requestPending = null;
 let refreshController = null;
 const retryIds = new Map();
 
+// رسالة عائمة أسفل الشاشة: تظهر أينما كان المستخدم في الصفحة، لا في أعلى الصفحة فقط.
+let toastTimer = null;
+function showToast(message, kind = 'info') {
+  if (!message || typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return;
+  let toast = document.getElementById?.('toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.setAttribute('role', 'status');
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.className = `toast toast-${kind} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 7000);
+}
+
 function setNotice(message) {
   notice = message;
   const status = $('notice');
@@ -2217,6 +2234,7 @@ function setNotice(message) {
     status.textContent = message;
     status.hidden = !message;
   }
+  if (message && message !== 'جارٍ تنفيذ الإجراء…') showToast(message, /تعذر|لم |غير |لا /.test(message) ? 'warn' : 'info');
 }
 
 async function api(path, fields, signal) {
@@ -2430,6 +2448,7 @@ async function perform(action, fields = {}, onSuccess) {
     updateState(result.state);
     onSuccess?.(result);
     notice = actionMessage(action, fields, result);
+    showToast(notice, 'ok');
     if (['network.refresh','network.detectDeviceTypes','network.identifyDevice'].includes(action) && updateRouterDevices()) setNotice(notice);
     else render();
   } catch (error) {
