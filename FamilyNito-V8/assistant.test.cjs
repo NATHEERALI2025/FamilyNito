@@ -37,3 +37,19 @@ test('the assistant refuses without a server, short questions and bad images', a
   await assert.rejects(ok.ask({ question: 'مشكلة', image: { type: 'image/gif', data: 'AAAA' } }), { status: 400 });
   await assert.rejects(ok.ask({ question: 'مشكلة' }), { status: 429, message: 'وصلت للحد اليومي' });
 });
+
+test('readiness probe asks the server whether the key is configured without spending quota', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push(init?.method || 'POST'); return { ok: true, status: 200, json: async () => ({ ok: true, ready: true }) }; };
+  const assistant = createAssistant({ db, config: { url: 'https://help.example/functions/v1/nito-assistant', key: 'anon' }, fetchImpl, version: '8.0.41' });
+  assert.equal(assistant.status().ready, null);
+  const probe = await assistant.checkReady();
+  assert.equal(probe.ready, true);
+  assert.deepEqual(calls, ['GET']);
+  assert.equal(assistant.status().ready, true);
+  await assistant.checkReady();
+  assert.equal(calls.length, 1, 'cached for an hour');
+  db.close();
+});

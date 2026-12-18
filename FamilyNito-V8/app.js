@@ -1495,12 +1495,15 @@ function assistantCard() {
   if (!info.configured) {
     return card('<h3>🆘 المساعد الذكي</h3><p class="warn">المساعد الذكي غير مفعّل في هذه النسخة بعد. استخدم «🩺 فحص وإصلاح الربط» في صفحة الراوتر.</p>');
   }
+  const readiness = info.ready === true ? '<p class="on">● المساعد جاهز على الخادم.</p>'
+    : info.ready === false ? `<p class="warn">● المساعد غير مفعّل على الخادم بعد (لم يُضَف مفتاح Anthropic). ${btn('إعادة الفحص', 'assistant-check')}</p>`
+    : `<p><small>● جاهزية الخادم غير معروفة بعد${info.probeError ? ` — ${esc(info.probeError)}` : ''}. ${btn('فحص الآن', 'assistant-check')}</small></p>`;
   const answer = assistantState.answer ? `<div class="assistant-answer" role="status"><h4>جواب المساعد</h4>
       ${assistantState.answer.split(/\n+/).map((line) => `<p>${esc(line)}</p>`).join('')}
       ${assistantState.actions.length ? `<p><b>خطوات يقترحها المساعد — لا يُنفَّذ شيء إلا إذا ضغطت:</b></p><div class="tools">${assistantState.actions
         .map((item) => item.id === 'health-open' ? btn(item.label, 'status-open', 'sec-health') : btn(item.label, item.id)).join('')}</div>` : ''}
       <small>المساعد ذكاء اصطناعي وقد يخطئ. تأكد قبل أي تغيير مهم.</small></div>` : '';
-  return card(`<h3>🆘 المساعد الذكي</h3>
+  return card(`<h3>🆘 المساعد الذكي</h3>${readiness}
     <p>اكتب مشكلتك بكلامك، وأرفق صورة للشاشة إن أردت. يقرأ المساعد تقرير الفحص ويجيبك بخطوات.</p>
     <form id="assistant-form" autocomplete="off">
       <label>ما المشكلة؟ <textarea id="assistant-question" maxlength="1000" rows="3" required placeholder="مثال: الراوتر مكتوب غير متصل من أمس">${esc(assistantState.question)}</textarea></label>
@@ -2208,7 +2211,7 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn('🆘 مساعدة', 'status-open', 'assistant', 'help-pill') : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn(link.assistant.ready === true ? '🆘 المساعد جاهز' : link.assistant.ready === false ? '🆘 المساعد غير مفعّل' : '🆘 مساعدة', 'status-open', 'assistant', `help-pill${link.assistant.ready === true ? ' is-ready' : link.assistant.ready === false ? ' is-off' : ''}`) : ''}</div>`;
 }
 
 function filterPill() {
@@ -2460,6 +2463,7 @@ function controlMessage(result, target, policy) {
 function actionMessage(action, fields, result) {
   if (action === 'device.wifiAlert') return fields.enabled ? 'حُفظ تفضيل التنبيه. يبدأ الرصد عند توفر قراءات الواي فاي من الموصل.' : 'أُوقف تنبيه غياب الواي فاي لهذا الجهاز.';
   if (action === 'wifi.events.clear') return 'حُذفت تنبيهات غياب الواي فاي.';
+  if (action === 'assistant.check') return result?.assistant?.ready === true ? 'المساعد جاهز على الخادم.' : result?.assistant?.ready === false ? 'المساعد غير مفعّل على الخادم بعد.' : (result?.assistant?.probeError || 'تعذر فحص جاهزية المساعد.');
   if (action === 'system.update.check') return result?.update?.available ? `يتوفر الإصدار ${result.update.latest}. اضغط «تحديث الآن» لتثبيته.` : 'لديك أحدث إصدار.';
   if (action === 'system.update.apply') return result?.update?.message || 'جارٍ تثبيت التحديث…';
   if (action === 'network.knowledge.update') return `قاعدة الراوترات محدّثة (الإصدار ${result?.knowledge?.version || 0}).`;
@@ -3173,6 +3177,7 @@ function handleAction(action, selected) {
     case 'mobile-pane': mobilePane = selected; break;
     case 'clear-filters': Object.keys(filters).forEach((key) => { filters[key] = ''; }); break;
     case 'person-add': return perform('person.add', { n: value('pn').trim(), sex: value('ps'), adult: $('adult').checked }, () => { manageView = 'list'; });
+    case 'assistant-check': return perform('assistant.check');
     case 'update-check': return perform('system.update.check');
     case 'update-apply': {
       const u = state.network?.update;

@@ -41,8 +41,10 @@ export function parseAnswer(raw: string, allowed: string[]) {
 }
 
 export async function handle(req: Request): Promise<Response> {
-  if (req.method !== "POST") return reply(405, { error: "POST فقط." });
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  // فحص جاهزية بلا استهلاك: هل المفتاح مضبوط على الخادم؟
+  if (req.method === "GET") return reply(200, { ok: true, ready: Boolean(apiKey), model: MODEL });
+  if (req.method !== "POST") return reply(405, { error: "POST فقط." });
   if (!apiKey) return reply(503, { error: "المساعد غير مهيأ على الخادم بعد." });
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return reply(400, { error: "طلب غير صالح." }); }

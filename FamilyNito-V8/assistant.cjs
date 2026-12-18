@@ -48,8 +48,31 @@ function createAssistant({ db, config = readConfig(), fetchImpl = globalThis.fet
   }
   const url = /^https:\/\/[^\s]+$/i.test(config.url || '') ? config.url : '';
 
+  // جاهزية الخادم (هل المفتاح مضبوط؟) تُفحص كل ساعة بلا استهلاك من الحصة.
+  let probe = { ready: null, checkedAt: 0, error: '' };
+  let probing = null;
+  async function checkReady(force = false) {
+    if (!url) return probe;
+    if (!force && Date.now() - probe.checkedAt < 60 * 60_000) return probe;
+    if (probing) return probing;
+    probing = (async () => {
+      try {
+        const response = await fetchImpl(url, { method: 'GET', signal: AbortSignal.timeout(10000),
+          headers: config.key ? { apikey: config.key, Authorization: `Bearer ${config.key}` } : {} });
+        const data = response.ok ? await response.json().catch(() => null) : null;
+        probe = { ready: data?.ok === true ? data.ready === true : null, checkedAt: Date.now(),
+          error: response.ok ? '' : `الخادم ردّ بالحالة ${response.status}.` };
+      } catch {
+        probe = { ready: null, checkedAt: Date.now(), error: 'تعذر الوصول إلى خادم المساعد.' };
+      }
+      return probe;
+    })().finally(() => { probing = null; });
+    return probing;
+  }
+
   function status() {
-    return { configured: Boolean(url), actions: [...SAFE_ACTIONS].map(([id, label]) => ({ id, label })) };
+    return { configured: Boolean(url), ready: probe.ready, probeError: probe.error, checkedAt: probe.checkedAt,
+      actions: [...SAFE_ACTIONS].map(([id, label]) => ({ id, label })) };
   }
 
   async function ask(fields = {}) {
@@ -106,7 +129,7 @@ function createAssistant({ db, config = readConfig(), fetchImpl = globalThis.fet
     return { answer: cleanText(data.answer, 4000), actions, remaining: Number.isInteger(data.remaining) ? data.remaining : null };
   }
 
-  return { ask, status };
+  return { ask, status, checkReady };
 }
 
 module.exports = { createAssistant, readConfig, SAFE_ACTIONS };

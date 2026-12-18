@@ -62,7 +62,7 @@ const OWNER = new Set(['person.add', 'person.rename', 'person.setAdult', 'person
   'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.knowledge.update', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
-  'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'system.update.check', 'system.update.apply', 'device.wake',
+  'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'system.update.check', 'system.update.apply', 'assistant.check', 'device.wake',
   'grant.create', 'grant.revoke', 'pair.create', 'chat.toggle', 'chat.schedule.save',
   'chat.schedule.clear', 'backup.resume', 'security.mfa.begin', 'security.mfa.confirm', 'security.mfa.disable', 'security.recovery.codes']);
 const SHARED = new Set(['policy.setState', 'request.decide', 'device.block', 'device.unblock']);
@@ -1424,6 +1424,10 @@ function start(options) {
         if (status.error) throw failure(502, status.error);
         return send(res, 200, { state: presentState(actor), knowledge: status });
       }
+      if (action === 'assistant.check') {
+        const probe = await assistant.checkReady(true);
+        return send(res, 200, { state: presentState(actor), assistant: probe });
+      }
       if (action === 'system.update.check') {
         const result = await updateChecker.check({ force: true });
         if (result.error) throw failure(502, `تعذر التحقق من التحديثات: ${result.error}`);
@@ -1893,6 +1897,10 @@ function start(options) {
     const result = await updateChecker.apply();
     if (result.status === 'installing') dispatch('owner', 'update', `يُثبَّت الآن تحديث فاميلي نيتو ${result.latest} تلقائيًا، وسيُعاد تشغيل البرنامج خلال دقيقة.`);
   }
+  const assistantTimer = setInterval(() => { void assistant.checkReady().catch(() => {}); }, 60 * 60 * 1000);
+  assistantTimer.unref();
+  const firstAssistantCheck = setTimeout(() => { void assistant.checkReady().catch(() => {}); }, 15_000);
+  firstAssistantCheck.unref();
   const updateTimer = setInterval(() => { void autoUpdateTick().catch(() => {}); }, 20 * 60 * 1000);
   updateTimer.unref();
   const firstUpdateCheck = setTimeout(() => { void updateChecker.check().catch(() => {}); }, 20_000);
