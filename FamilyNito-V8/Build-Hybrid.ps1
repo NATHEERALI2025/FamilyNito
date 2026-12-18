@@ -55,7 +55,8 @@ try {
     } catch {
         Write-Host "UPDATE SIGN SKIPPED: $($_.Exception.Message)"
     }
-    if (Test-Path -LiteralPath (Join-Path $release 'NO-INSTALL')) {
+    $noInstall = Join-Path $release 'NO-INSTALL'
+    if ((Test-Path -LiteralPath $noInstall) -and ((Get-Content -Raw -LiteralPath $noInstall) -match 'publish only')) {
         Write-Host 'INSTALL SKIPPED: وُجد ملف NO-INSTALL في مجلد release (بناء للنشر فقط).'
         Stop-Transcript | Out-Null
         exit 0
