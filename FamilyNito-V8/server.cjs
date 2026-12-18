@@ -1479,7 +1479,7 @@ function start(options) {
             if (binding ? !routerService : !verifyRouter) throw failure(503, 'أداة ربط الراوتر غير متاحة في هذا التشغيل.');
             const target = routerAuthTarget(fields);
             if (!target) {
-              throw failure(400, 'اختر B315s-936 أو H138-380 أو WS7100 V2 وأدخل عنوانه على نفس شبكة الكمبيوتر.', 'invalidRouterTarget');
+              throw failure(400, 'اختر B315s-936 أو H138-380 أو B535-932a أو WS7100 V2 وأدخل عنوانه على نفس شبكة الكمبيوتر.', 'invalidRouterTarget');
             }
             const { username, password } = fields;
             if (typeof username !== 'string' || !username.trim() || username.trim().length > 64

@@ -9,7 +9,7 @@ const path = require('node:path');
 const { createGateway: defaultGateway, normalizeMac } = require('./gateway.cjs');
 const { identifyRouter } = require('./router-catalog.cjs');
 
-const MODELS = new Set(['B315s-936', 'H138-380', 'WS7100 V2']);
+const MODELS = new Set(['B315s-936', 'H138-380', 'B535-932a', 'WS7100 V2']);
 const ERRORS = new Set(['invalidInput', 'identityMismatch', 'loginFailed', 'unavailable']);
 const CONTEXT = Buffer.from('FamilyNito managed Huawei connector configuration v1');
 const MAX_CONFIG_BYTES = 8192;

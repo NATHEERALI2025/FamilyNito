@@ -819,3 +819,16 @@ test('the help button opens the assistant, sends the question with a report and 
   assert.match(view, /data-act="rw-open"/);
   assert.match(view, /لا يُنفَّذ شيء إلا إذا ضغطت/);
 });
+
+test('a router known to the catalog without a connector is named in the wizard instead of "unknown"', () => {
+  const { catalogEntries, identifyRouter } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`routerInspection = { address: '192.168.8.1', reachable: true, identity: ${JSON.stringify(identifyRouter('H168-383'))}, brand: null };`);
+  const message = page.run('routerDetectionMessage(routerInspection)');
+  assert.match(message, /وجد البرنامج الراوتر: Brovi \/ ZOWEE H168-383 على 192\.168\.8\.1/);
+  assert.match(page.run('networkView()'), /data-act="dns-guide-open"/);
+  assert.equal(page.run("wizardModelFor({ identity: { id: 'huawei-b535-932a' } })"), 'B535-932a');
+});

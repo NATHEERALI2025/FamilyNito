@@ -11,7 +11,7 @@ const { recognizeBrand } = require('./router-knowledge.cjs');
 
 const PROBE_TIMEOUT = 950;
 const MAX_PAGE_BYTES = 32 * 1024;
-const AUTH_SUPPORTED_MODELS = new Set(['B315s-936', 'H138-380', 'WS7100 V2']);
+const AUTH_SUPPORTED_MODELS = new Set(['B315s-936', 'H138-380', 'B535-932a', 'WS7100 V2']);
 const MODEL_FIELDS = ['modelnumber', 'modelname', 'device_model', 'devicemodel', 'model', 'devicename', 'productclass', 'friendlyname'];
 function parseDefaultRoutes(output) {
   // The active IPv4 rows have a source IP column. Persistent routes do not.

@@ -167,8 +167,8 @@ test('reads the announced B535 model when the gateway home page has no title', a
   assert.equal(result.address, '192.168.3.1');
   assert.equal(result.identity.model, 'B535-932a');
   assert.equal(result.detection, 'reported');
-  assert.equal(result.identity.status, 'unknown');
-  assert.equal(validateRouterAuthTarget({ address: result.address, model: result.identity.model }, deps), null);
+  assert.equal(result.identity.status, 'connector');
+  assert.equal(validateRouterAuthTarget({ address: result.address, model: result.identity.model }, deps).model, 'B535-932a');
   assert.deepEqual(calls, [root, info].map((url) => ({ url, localAddress: wifi.address })));
 });
 
