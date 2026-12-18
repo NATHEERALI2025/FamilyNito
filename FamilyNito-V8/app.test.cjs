@@ -884,3 +884,33 @@ test('a Huawei router that hides its model goes to the LTE-family connector and 
   assert.equal(page.run('routerWizard.step'), 2);
   assert.equal(page.run('routerWizard.model'), 'HUAWEI-LTE');
 });
+
+test('the model info button shows catalog data and a typed exact model beats the family choice', async () => {
+  const { catalogEntries, matchRouterName } = require('./router-catalog.cjs');
+  const page = browser({
+    ...owner,
+    network: { ...owner.network, ready: false, canInspect: true, canVerifyRouter: true, canConnectRouter: true, catalog: catalogEntries() },
+  }, { HTMLButtonElement: class {}, HTMLSelectElement: class {} });
+  page.run(`
+    document.activeElement = {};
+    tab = 7;
+    var sentModels = [];
+    api = async (path, fields) => { sentModels.push(fields.model); return { state, inspection: { address: '192.168.9.1', reachable: true, detection: 'manual',
+      identity: { id: 'unknown', status: 'unknown' }, brand: { id: 'huawei', name: 'هواوي (Huawei)', support: 'connector', addresses: ['192.168.8.1'] }, vendor: 'Huawei Technologies',
+      ...(fields.hint ? { typed: { name: fields.hint, identity: ${JSON.stringify(matchRouterName('B315s-936'))}, brand: { id: 'huawei', name: 'هواوي (Huawei)' } } } : {}) } }; };
+  `);
+  page.value('rw-model', 'HUAWEI-LTE');
+  page.value('rw-other', 'B315s-936');
+  page.value('rw-address', '192.168.9.1');
+  await page.run("handleAction('rw-info')");
+  const view = page.run('networkView()');
+  assert.match(view, /بيانات الموديل/);
+  assert.match(view, /Huawei B315s-936/);
+  assert.match(view, /موصّل تحكم متوفر/);
+  assert.match(view, /192\.168\.8\.1/);
+  assert.match(view, /الشركة حسب MAC: Huawei Technologies/);
+  await page.run("handleAction('rw-next1')");
+  assert.equal(page.run('routerWizard.model'), 'B315s-936');
+  assert.equal(page.run('routerWizard.step'), 2);
+  assert.deepEqual(JSON.parse(page.run('JSON.stringify(sentModels)')), ['', 'B315s-936']);
+});
