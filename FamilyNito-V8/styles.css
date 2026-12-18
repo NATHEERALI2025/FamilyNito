@@ -1035,3 +1035,4 @@ a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-
 .assistant-answer h4{margin:0}
 #assistant-question{width:100%;min-height:84px}
 .assistant-answer p{margin:2px 0}
+.knowledge-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}

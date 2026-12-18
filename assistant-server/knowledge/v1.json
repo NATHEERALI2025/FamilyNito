@@ -1,0 +1,24 @@
+{
+  "brands": [
+    { "id": "ruijie", "name": "رويجي (Ruijie / Reyee)", "vendorWords": ["ruijie"], "pageWords": ["reyee", "ruijie"], "support": "guide", "addresses": ["192.168.110.1"] },
+    { "id": "h3c", "name": "إتش ثري سي (H3C)", "vendorWords": ["h3c"], "pageWords": ["h3c"], "support": "guide" },
+    { "id": "teltonika", "name": "تيلتونيكا (Teltonika)", "vendorWords": ["teltonika"], "pageWords": ["teltonika", "rutos"], "support": "guide", "addresses": ["192.168.1.1"] },
+    { "id": "grandstream", "name": "غراندستريم (Grandstream)", "vendorWords": ["grandstream"], "pageWords": ["grandstream"], "support": "guide" },
+    { "id": "edimax", "name": "إديماكس (Edimax)", "vendorWords": ["edimax"], "pageWords": ["edimax"], "support": "guide" },
+    { "id": "netis", "name": "نتيس (Netis)", "vendorWords": ["netis technology"], "pageWords": ["netis"], "support": "guide", "addresses": ["192.168.1.1"] },
+    { "id": "keenetic", "name": "كينيتك (Keenetic)", "vendorWords": ["keenetic"], "pageWords": ["keenetic"], "support": "guide", "addresses": ["192.168.1.1"] },
+    { "id": "draytek", "name": "درايتك (DrayTek)", "vendorWords": ["draytek"], "pageWords": ["draytek", "vigor"], "support": "guide" },
+    { "id": "peplink", "name": "بيبلينك (Peplink)", "vendorWords": ["peplink"], "pageWords": ["peplink"], "support": "guide" },
+    { "id": "eero", "name": "إيرو (eero)", "vendorWords": ["eero inc"], "pageWords": ["eero"], "support": "guide", "dnsPath": "تُدار من تطبيق eero في الجوال: Settings ← Network Settings ← DNS." },
+    { "id": "askey", "name": "أسكي (Askey)", "vendorWords": ["askey"], "pageWords": ["askey"], "support": "guide" },
+    { "id": "vantiva", "name": "فانتيفا/تكنيكلر (Vantiva / Technicolor)", "vendorWords": ["vantiva", "technicolor"], "pageWords": ["technicolor", "vantiva"], "support": "guide" },
+    { "id": "humax", "name": "هيوماكس (Humax)", "vendorWords": ["humax"], "pageWords": ["humax"], "support": "guide" },
+    { "id": "skyworth", "name": "سكاي وورث (Skyworth)", "vendorWords": ["skyworth"], "pageWords": ["skyworth"], "support": "guide" },
+    { "id": "calix", "name": "كاليكس (Calix)", "vendorWords": ["calix"], "pageWords": ["calix"], "support": "guide" },
+    { "id": "synology", "name": "سينولوجي (Synology Router)", "vendorWords": ["synology"], "pageWords": ["synology"], "support": "guide" }
+  ],
+  "notRouters": [
+    { "kind": "other", "words": ["powerline", "tl-pa", "av600", "av1000", "av2000"], "message": "هذا محوّل باور لاين (إنترنت عبر كهرباء البيت) وليس راوترًا. اربط البرنامج بالراوتر الذي يأتي منه الإنترنت." },
+    { "kind": "switch", "words": ["tl-sg", "tl-sf", "dgs-", "des-", "unmanaged switch"], "message": "هذا سويتش (موزّع كابلات) وليس راوترًا: يوصل الأجهزة بالكابل فقط، ولا يوزّع الإنترنت ولا يمكن التحكم به." }
+  ]
+}

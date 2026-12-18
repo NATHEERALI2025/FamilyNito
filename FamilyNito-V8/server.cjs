@@ -21,7 +21,8 @@ const { configureWindowsPhone } = require('./phone-setup.cjs');
 const { catalogEntries, identifyRouter, matchRouterName } = require('./router-catalog.cjs');
 const { inspectRouter, validateRouterAuthTarget } = require('./router-discovery.cjs');
 const { diagnoseRouter } = require('./router-diagnose.cjs');
-const { createAssistant } = require('./assistant.cjs');
+const { createAssistant, readConfig: readAssistantConfig } = require('./assistant.cjs');
+const { createKnowledgeUpdater } = require('./knowledge-update.cjs');
 const { recognizeBrand, notRouter } = require('./router-knowledge.cjs');
 const { createRouterVerifier, safeSteps } = require('./router-auth.cjs');
 const { createRouterService } = require('./router-service.cjs');
@@ -57,7 +58,7 @@ const ASSETS = {
 };
 const OWNER = new Set(['person.add', 'person.rename', 'person.remove', 'device.add', 'device.rename', 'device.assign', 'device.wifiAlert',
   'wifi.events.clear', 'settings.update',
-  'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
+  'report.clear', 'network.refresh', 'network.inspect', 'network.diagnose', 'network.knowledge.update', 'network.verifyRouter', 'network.connectRouter', 'network.deviceLabel',
   'network.detectDeviceTypes', 'network.identifyDevice', 'network.deviceReview', 'network.fing.save', 'network.fing.remove', 'network.fing.stabilize', 'network.fingerbank.save', 'network.fingerbank.remove',
   'network.configureWindowsFilter', 'network.refreshWindowsFilter', 'network.wifi.read', 'network.wifi.update', 'network.dnsTakeover',
   'network.approval.configure', 'network.approval.decide', 'network.portal.configure', 'system.health.check', 'system.health.fix', 'device.wake',
@@ -226,8 +227,11 @@ function start(options) {
   const access = new Access(db, password, storageKey);
   const communication = new FamilyCommunication(db, storageKey);
   const backup = new FamilyBackup(db, engine, communication);
+  const knowledge = createKnowledgeUpdater({ file: path.join(directory, 'router-knowledge.json'),
+    config: options.knowledgeConfig || options.assistantConfig || {},
+    ...(options.knowledgeFetch ? { fetchImpl: options.knowledgeFetch } : {}) });
   const assistant = createAssistant({ db, version: require('./package.json').version,
-    ...(options.assistantConfig ? { config: options.assistantConfig } : {}), ...(options.assistantFetch ? { fetchImpl: options.assistantFetch } : {}) });
+    config: options.assistantConfig || { url: '' }, ...(options.assistantFetch ? { fetchImpl: options.assistantFetch } : {}) });
   const presence = new WifiPresence(db, options.presenceOptions);
   const windowsFilter = createWindowsDnsFilter(db, { ...(options.windowsFilter || { available: false }),
     onVpnAttempt: (mac) => {
@@ -1049,6 +1053,7 @@ function start(options) {
       network: { ...network, windowsFilter: windowsFilter.report(localSetup, filterNames),
         dnsTakeover: ownerView && typeof gateway.setDhcpDns === 'function' ? takeoverState() : null,
         assistant: ownerView ? assistant.status() : null,
+        knowledge: ownerView ? knowledge.status() : null,
         approval: ownerView ? { ...approvalState(deviceInventory), message: approvalMessage } : null,
         systemHealth: ownerView ? systemHealth : null,
         portal: ownerView ? { ...portalSettings(), active: portalActive(), running: Boolean(portalServer), waiting: portalMacs.size,
@@ -1343,6 +1348,11 @@ function start(options) {
         catch { throw failure(502, 'تعذر إرسال إشارة التشغيل على الشبكة.'); }
         return send(res, 200, { state: presentState(actor) });
       }
+      if (action === 'network.knowledge.update') {
+        const status = await knowledge.update({ force: true });
+        if (status.error) throw failure(502, status.error);
+        return send(res, 200, { state: presentState(actor), knowledge: status });
+      }
       if (action === 'system.health.check' || action === 'system.health.fix') {
         if (!localSetup) throw failure(403, 'افتح FamilyNito من كمبيوتر البيت لفحص إعداداته.');
         if (action === 'system.health.fix') {
@@ -1457,6 +1467,7 @@ function start(options) {
               inspect: () => checkRouter({}),
               network: { configured: network.configured, ready: network.ready, status: network.status },
               deviceCount: network.ready && Array.isArray(lastRouterDevices) ? lastRouterDevices.length : 0,
+              knowledge: knowledge.status(),
               internet: options.internetCheck || (() => Promise.race([
                 require('node:dns').promises.lookup('www.microsoft.com').then(() => true),
                 new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
@@ -1763,7 +1774,9 @@ function start(options) {
     });
   });
   if (routerService?.configured()) server.once('listening', () => { serialize(restoreRouter).catch(() => {}); });
-  server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); });
+  server.once('listening', () => { void windowsFilter.refresh(); dhcpWatcher?.start(); void knowledge.update().catch(() => {}); });
+  const knowledgeTimer = setInterval(() => { void knowledge.update().catch(() => {}); }, 6 * 60 * 60 * 1000);
+  knowledgeTimer.unref();
   const dnsTimer = setInterval(() => {
     if (windowsFilter.report(false).enabled) void windowsFilter.refresh();
     void watchTakeover().catch(() => {});
@@ -1795,6 +1808,7 @@ function start(options) {
     clearInterval(routerRetry);
     clearInterval(timer);
     clearInterval(dnsTimer);
+    clearInterval(knowledgeTimer);
     dhcpWatcher?.close();
     if (portalServer) await new Promise((resolve) => portalServer.close(() => resolve()));
     // عند إيقاف البرنامج نُرجع الراوتر لوضعه الطبيعي، ونعيد التحويل عند التشغيل القادم.
@@ -1833,6 +1847,7 @@ function optionsFromEnvironment() {
     ? (mode, signal, firewall) => configureWindowsPhone(directory, mode, signal, firewall) : undefined;
   return { directory, origin, bind, tls, gatewayConfig, password, homeAccess, homeAccessError, configurePhone,
     windowsFilter: { available: process.platform === 'win32' },
+    assistantConfig: readAssistantConfig(),
     phoneOrigin: configuredPhoneOrigin(directory, env) };
 }
 
