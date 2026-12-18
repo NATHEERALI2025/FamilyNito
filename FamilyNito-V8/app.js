@@ -1714,13 +1714,14 @@ const WIFI_SECURITY = { wpa2: 'WPA2 (قوية ومتوافقة مع كل الأ�
 function wifiSettingsView() {
   if (!isOwner() || !state.canConfigureFing || !state.network?.ready) return '';
   if (!wifiInfo) {
-    return card(`<h3>إعدادات الواي فاي</h3><p>اقرأ إعدادات شبكة البيت من الراوتر لتغيير نوع الحماية أو إخفاء الشبكة أو تغيير كلمة المرور.</p>${btn('قراءة إعدادات الواي فاي', 'wifi-read', '', 'primary')}`);
+    return card(`<h3>إعدادات الواي فاي</h3><p>اقرأ إعدادات شبكة البيت من الراوتر لتغيير اسم الشبكة أو نوع الحماية أو إخفاء الشبكة أو تغيير كلمة المرور.</p>${btn('قراءة إعدادات الواي فاي', 'wifi-read', '', 'primary')}`);
   }
   const first = wifiInfo.networks[0] || {};
   const list = wifiInfo.networks.map((n) => `<li><span dir="auto">${esc(n.ssid || 'شبكة بدون اسم')}</span><small>${esc(WIFI_SECURITY[n.security] || n.security)} · ${n.hidden === null ? 'الظهور غير معروف' : n.hidden ? 'مخفية' : 'ظاهرة'}</small></li>`).join('');
   const options = wifiInfo.securityModes.map((m) => `<option value="${m}"${m === (wifiInfo.securityModes.includes(first.security) ? first.security : wifiInfo.strongest) ? ' selected' : ''}>${esc(WIFI_SECURITY[m])}${m === wifiInfo.strongest ? ' — الأقوى' : ''}</option>`).join('');
   return card(`<h3>إعدادات الواي فاي</h3><ul class="capabilities">${list}</ul>
 <form id="wifi-settings-form" class="wifi-form" autocomplete="off">
+<label>اسم الشبكة (SSID) <input name="ssid" dir="ltr" maxlength="32" value="${esc(first.ssid || '')}" placeholder="اسم الشبكة بالإنجليزية" autocomplete="off"></label>
 <label>نوع الحماية <select name="security">${options}</select></label>
 <label>ظهور الشبكة <select name="hidden"><option value="0"${first.hidden ? '' : ' selected'}>ظاهرة في قائمة الشبكات</option><option value="1"${first.hidden ? ' selected' : ''}>مخفية (تُضاف يدويًا بالاسم)</option></select></label>
 <label>كلمة مرور جديدة للواي فاي (اختياري) <input name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="اتركها فارغة إذا لا تريد تغييرها"></label>
@@ -1743,6 +1744,11 @@ function wifiSave() {
   const fields = { ownerPassword: String(data.get('ownerPassword') || '') };
   const security = String(data.get('security') || '');
   if (security && security !== first.security) fields.security = security;
+  const ssid = String(data.get('ssid') || '').trim();
+  if (ssid && ssid !== first.ssid) {
+    if (!/^[\x20-\x7e]{1,32}$/.test(ssid)) return setNotice('اسم الشبكة من 1 إلى 32 حرفًا إنجليزيًا أو رقمًا أو رمزًا (الراوتر لا يقبل الحروف العربية).');
+    fields.ssid = ssid;
+  }
   const hidden = data.get('hidden') === '1';
   if (first.hidden === null || hidden !== first.hidden) fields.hidden = hidden;
   const password = String(data.get('password') || '');
@@ -1761,11 +1767,12 @@ function wifiSave() {
       fields.guestPassword = guestPassword;
     }
   }
-  if (!['security', 'hidden', 'password', 'guestEnabled', 'guestPassword'].some((key) => key in fields)) return setNotice('لم تغيّر أي إعداد.');
-  const parts = [fields.security && `الحماية: ${WIFI_SECURITY[fields.security]}`, 'hidden' in fields && (fields.hidden ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
+  if (!['ssid', 'security', 'hidden', 'password', 'guestEnabled', 'guestPassword'].some((key) => key in fields)) return setNotice('لم تغيّر أي إعداد.');
+  const parts = [fields.ssid && `اسم الشبكة: ${fields.ssid}`, fields.security && `الحماية: ${WIFI_SECURITY[fields.security]}`, 'hidden' in fields && (fields.hidden ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
     fields.password && 'تغيير كلمة المرور', 'guestEnabled' in fields && (fields.guestEnabled ? 'تشغيل شبكة الضيوف' : 'إيقاف شبكة الضيوف'),
     fields.guestPassword && 'تغيير كلمة مرور الضيوف'].filter(Boolean);
-  if (!confirm(`تطبيق على الراوتر: ${parts.join('، ')}؟\nستنقطع الأجهزة لحظات وقد تحتاج لإعادة توصيلها.`)) return;
+  const ssidWarning = fields.ssid ? '\nتغيير الاسم يعني أن كل الأجهزة (ومنها هذا الكمبيوتر إن كان على الواي فاي) تحتاج الاتصال بالشبكة الجديدة من جديد.' : '';
+  if (!confirm(`تطبيق على الراوتر: ${parts.join('، ')}؟\nستنقطع الأجهزة لحظات وقد تحتاج لإعادة توصيلها.${ssidWarning}`)) return;
   return perform('network.wifi.update', fields, (result) => { wifiInfo = result.wifi; form.reset(); });
 }
 
@@ -2328,7 +2335,7 @@ function actionMessage(action, fields, result) {
   if (action === 'network.fingerbank.remove') return 'أُزيل مفتاح Fingerbank.';
   if (action === 'network.fing.stabilize') return 'ظهرت رسالة ويندوز على الكمبيوتر: اضغط «نعم»، وستظهر رسالة «تم» عند الانتهاء.';
   if (action === 'network.wifi.read') return 'قُرئت إعدادات الواي فاي من الراوتر.';
-  if (action === 'network.wifi.update') return 'طبّق الراوتر إعدادات الواي فاي وتأكد البرنامج منها. أعد توصيل الأجهزة إذا غيّرت كلمة المرور أو أخفيت الشبكة.';
+  if (action === 'network.wifi.update') return 'طبّق الراوتر إعدادات الواي فاي وتأكد البرنامج منها. أعد توصيل الأجهزة إذا غيّرت الاسم أو كلمة المرور أو أخفيت الشبكة.';
   if (result.enforcement?.review) return 'حُفظ التغيير. راجع السياسات واستأنف تنفيذها من الإعدادات.';
   if (action === 'person.remove') return 'حُذف الفرد، ونُقلت أجهزته عند الحاجة، وحُفظ سجل طلبات السماح.';
   if (action === 'security.mfa.confirm') return 'فُعّلت المصادقة بخطوتين. احفظ رموز الاستعادة.';
