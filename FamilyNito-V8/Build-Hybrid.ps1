@@ -55,9 +55,21 @@ try {
     } catch {
         Write-Host "UPDATE SIGN SKIPPED: $($_.Exception.Message)"
     }
+    # Publish to GitHub automatically (needs the one-time Setup-GitHub-Publish.cmd).
+    $signedBundle = Join-Path $release "FamilyNito-V8-$version.fnupdate"
+    $tokenFile = Join-Path $env:LOCALAPPDATA 'FamilyNitoReleaseSigning\github-token.dpapi'
+    if (Test-Path -LiteralPath $signedBundle) {
+        if (Test-Path -LiteralPath $tokenFile) {
+            Write-Host '[GitHub] Publishing the release (this can take a few minutes)...'
+            try { & (Join-Path $app 'Publish-GitHub.ps1') -Release $release -Version $version }
+            catch { Write-Host "PUBLISH FAILED: $($_.Exception.Message) - tell Claude and show this window." }
+        } else {
+            Write-Host 'GITHUB: automatic publishing is not set up yet. Run Setup-GitHub-Publish.cmd once, or tell Claude: done.'
+        }
+    }
     $noInstall = Join-Path $release 'NO-INSTALL'
     if ((Test-Path -LiteralPath $noInstall) -and ((Get-Content -Raw -LiteralPath $noInstall) -match 'publish only')) {
-        Write-Host 'INSTALL SKIPPED: release\NO-INSTALL file found (publish-only build). All done - you can close this window and tell Claude: done.'
+        Write-Host 'INSTALL SKIPPED: release\NO-INSTALL file found (publish-only build). All done - you can close this window.'
         Stop-Transcript | Out-Null
         exit 0
     }

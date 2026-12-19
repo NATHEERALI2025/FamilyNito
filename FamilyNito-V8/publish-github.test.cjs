@@ -1,0 +1,108 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash, generateKeyPairSync } = require('node:crypto');
+const { createUpdate } = require('./update-package.cjs');
+const { createPublisher, prepareRelease, publish } = require('./publish-github.cjs');
+
+const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
+function fakeInstaller(fill) { const b = Buffer.alloc(4096, fill); b.writeUInt16LE(0x5a4d, 0); return b; }
+
+function releaseFolder(version = '8.0.42') {
+  const pair = generateKeyPairSync('ed25519');
+  const privatePem = pair.privateKey.export({ format: 'pem', type: 'pkcs8' });
+  const publicPem = pair.publicKey.export({ format: 'pem', type: 'spki' });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-publish-'));
+  const installer = fakeInstaller(9);
+  const bundle = createUpdate(installer, version, privatePem);
+  fs.writeFileSync(path.join(dir, `FamilyNito-V8-Setup-${version}.exe`), installer);
+  fs.writeFileSync(path.join(dir, `FamilyNito-V8-${version}.fnupdate`), bundle);
+  fs.writeFileSync(path.join(dir, `README-${version}.md`), '# notes');
+  const manifest = { version, file: `https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/FamilyNito-V8-${version}.fnupdate`, sha256: sha(bundle), size: bundle.length, notes: 'x', publishedAt: '2026-12-19T00:00:00Z' };
+  fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(manifest));
+  return { dir, publicPem, privatePem, bundle };
+}
+
+// In-memory GitHub: contents API + raw host.
+function fakeGithub(initial = {}, options = {}) {
+  const files = new Map(Object.entries(initial).map(([name, content]) => [name, { content: Buffer.from(content), sha: sha(Buffer.from(content)).slice(0, 12) }]));
+  const calls = [];
+  const response = (status, body, extra = {}) => ({ status, ok: status >= 200 && status < 300, json: async () => body, text: async () => typeof body === 'string' ? body : JSON.stringify(body), headers: { get: (k) => extra[k.toLowerCase()] ?? null } });
+  const fetchImpl = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const u = new URL(url);
+    calls.push(`${method} ${u.pathname}`);
+    if (init.headers?.Authorization && init.headers.Authorization !== 'Bearer good') return response(401, {});
+    if (u.host === 'raw.githubusercontent.com') {
+      const file = files.get(u.pathname.replace('/NATHEERALI2025/FamilyNito/main/', ''));
+      if (!file) return response(404, '');
+      return method === 'HEAD' ? response(200, '', { 'content-length': String(file.content.length) }) : response(200, file.content.toString());
+    }
+    const repo = '/repos/NATHEERALI2025/FamilyNito';
+    if (u.pathname === repo) return response(200, { permissions: { push: options.push !== false } });
+    if (u.pathname === `${repo}/contents/release` && method === 'GET') {
+      return response(200, [...files.entries()].filter(([n]) => n.startsWith('release/')).map(([n, f]) => ({ name: n.slice(8), sha: f.sha })));
+    }
+    const m = u.pathname.match(/^\/repos\/NATHEERALI2025\/FamilyNito\/contents\/(.+)$/);
+    if (!m) return response(404, {});
+    const name = decodeURIComponent(m[1]);
+    if (method === 'GET') return files.has(name) ? response(200, { sha: files.get(name).sha }) : response(404, {});
+    const body = JSON.parse(init.body);
+    if (method === 'PUT') {
+      if (options.failOn && name.endsWith(options.failOn)) return response(422, 'boom');
+      if (files.has(name) && body.sha !== files.get(name).sha) return response(409, {});
+      const content = Buffer.from(body.content, 'base64');
+      files.set(name, { content, sha: sha(content).slice(0, 12) });
+      return response(201, {});
+    }
+    if (method === 'DELETE') { files.delete(name); return response(200, {}); }
+    return response(405, {});
+  };
+  return { fetchImpl, files, calls };
+}
+
+test('a signed release is uploaded with latest.json last and old release files are removed', async () => {
+  const { dir, publicPem } = releaseFolder();
+  const gh = fakeGithub({ 'release/FamilyNito-V8-Setup-8.0.41.exe': 'old', 'release/FamilyNito-V8-8.0.41.fnupdate': 'old', 'release/SHA256SUMS-8.0.41.txt': 'old', 'release/README-8.0.41.md': 'keep me', 'release/latest.json': JSON.stringify({ version: '8.0.41' }) });
+  const publisher = createPublisher({ token: 'good', fetchImpl: gh.fetchImpl, wait: async () => {} });
+  const result = await publish({ releaseDir: dir, version: '8.0.42', publicKeyPem: publicPem, publisher });
+  assert.equal(result.live, true);
+  const puts = gh.calls.filter((c) => c.startsWith('PUT'));
+  assert.match(puts.at(-1), /latest\.json$/, 'latest.json is the last upload');
+  assert.ok(gh.files.has('release/FamilyNito-V8-Setup-8.0.42.exe') && gh.files.has('release/FamilyNito-V8-8.0.42.fnupdate') && gh.files.has('release/SHA256SUMS-8.0.42.txt'));
+  assert.equal(JSON.parse(gh.files.get('release/latest.json').content).version, '8.0.42');
+  assert.ok(!gh.files.has('release/FamilyNito-V8-Setup-8.0.41.exe') && !gh.files.has('release/FamilyNito-V8-8.0.41.fnupdate') && !gh.files.has('release/SHA256SUMS-8.0.41.txt'), 'old release files are removed');
+  assert.ok(gh.files.has('release/README-8.0.41.md'), 'old notes are kept');
+});
+
+test('nothing is uploaded when the bundle was signed with another key or does not match latest.json', async () => {
+  const { dir } = releaseFolder();
+  const other = generateKeyPairSync('ed25519').publicKey.export({ format: 'pem', type: 'spki' });
+  assert.throws(() => prepareRelease(dir, '8.0.42', other), /توقيع/);
+  const { dir: dir2, publicPem } = releaseFolder();
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir2, 'latest.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir2, 'latest.json'), JSON.stringify({ ...manifest, sha256: 'a'.repeat(64) }));
+  assert.throws(() => prepareRelease(dir2, '8.0.42', publicPem), /does not match/);
+  const gh = fakeGithub();
+  await assert.rejects(publish({ releaseDir: dir2, version: '8.0.42', publicKeyPem: publicPem, publisher: createPublisher({ token: 'good', fetchImpl: gh.fetchImpl, wait: async () => {} }) }));
+  assert.equal(gh.calls.length, 0, 'GitHub is not even contacted');
+});
+
+test('if an upload fails, latest.json is never changed', async () => {
+  const { dir, publicPem } = releaseFolder();
+  const gh = fakeGithub({ 'release/latest.json': JSON.stringify({ version: '8.0.41' }) }, { failOn: '.fnupdate' });
+  const publisher = createPublisher({ token: 'good', fetchImpl: gh.fetchImpl, wait: async () => {}, retries: 1 });
+  await assert.rejects(publish({ releaseDir: dir, version: '8.0.42', publicKeyPem: publicPem, publisher }), /Upload of release\/FamilyNito-V8-8\.0\.42\.fnupdate failed/);
+  assert.equal(JSON.parse(gh.files.get('release/latest.json').content).version, '8.0.41');
+});
+
+test('a wrong token or a token without write permission is explained clearly', async () => {
+  const gh = fakeGithub();
+  await assert.rejects(createPublisher({ token: 'bad', fetchImpl: gh.fetchImpl, wait: async () => {} }).check(), /rejected/);
+  const readOnly = fakeGithub({}, { push: false });
+  await assert.rejects(createPublisher({ token: 'good', fetchImpl: readOnly.fetchImpl, wait: async () => {} }).check(), /Contents: Read and write/);
+  assert.throws(() => createPublisher({}), /Setup-GitHub-Publish/);
+});
