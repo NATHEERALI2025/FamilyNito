@@ -969,15 +969,19 @@ test('the sidebar has no «شرح القسم» speech button', () => {
 
 test('an update button sits in the top status strip right after «المساعدة», and only when an update exists', () => {
   const none = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.42', latest: '8.0.42', available: false, status: 'idle', canApply: true } } });
-  assert.doesNotMatch(none.run('connectionStrip()'), /update-pill/);
+  assert.match(none.run('connectionStrip()'), /is-ok[\s\S]*محدَّث 8\.0\.42/, 'up to date: a green pill that says so');
+  assert.doesNotMatch(none.run('connectionStrip()'), /is-new/);
   const page = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, notes: 'x', status: 'idle', canApply: true } } });
   const strip = page.run('connectionStrip()');
   assert.match(strip, /help-pill[\s\S]*update-pill/, 'the update pill comes right after the help pill');
   assert.match(strip, /تحديث متوفر 8\.0\.42/);
+  assert.match(strip, /is-new/, 'an update turns the pill orange');
   assert.equal(page.run('updateBanner()'), '');
   page.run("handleAction('update-toggle', '')");
   assert.match(page.run('updateBanner()'), /data-act="update-apply"/);
   const busy = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, status: 'downloading', progress: 42, message: 'تنزيل', canApply: true } } });
   assert.match(busy.run('connectionStrip()'), /42%/);
+  const failed = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, status: 'failed', message: 'x', canApply: true } } });
+  assert.match(failed.run('connectionStrip()'), /is-fail/, 'a failed update turns the pill red');
   assert.match(busy.run('updateBanner()'), /update-progress/, 'while installing, the progress bar shows without pressing anything');
 });

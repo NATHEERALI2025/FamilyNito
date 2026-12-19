@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("مثبّت FamilyNito V8")]
 [assembly: AssemblyProduct("FamilyNito V8")]
-[assembly: AssemblyVersion("8.0.43.0")]
+[assembly: AssemblyVersion("8.0.44.0")]
 
 internal static class WindowsInstaller
 {

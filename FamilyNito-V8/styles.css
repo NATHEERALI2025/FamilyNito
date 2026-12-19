@@ -1118,4 +1118,8 @@ body:not(.mobile-layout) article { min-height: 100vh; }
 .help-pill.is-ready { background: #e6f2ef; color: #087f65; border-color: #9fd3c7; }
 .help-pill.is-off { background: #fff4e5; color: #a56b16; border-color: #f0c98a; }
 
-.update-pill{border-color:#4fb47a;background:#dff6e7;font-weight:700}.update-pill .link-name{color:#146c3b}.update-pill.is-busy{border-color:#f0c98a;background:#fff4e5}.update-pill.is-busy .link-name{color:#9a4a07}.update-pill[aria-expanded="true"]{outline:3px solid #4fb47a55;outline-offset:2px}
+.update-pill{font-weight:700}
+.update-pill.is-ok{border-color:#4fb47a;background:#dff6e7}.update-pill.is-ok i{background:#12a06e}.update-pill.is-ok .link-name{color:#146c3b}
+.update-pill.is-new{border-color:#f0a43a;background:#fff1d8}.update-pill.is-new i{background:#e08a12;animation:fn-pulse 1.6s infinite}.update-pill.is-new .link-name{color:#9a4a07}
+.update-pill.is-fail{border-color:#e08a8a;background:#fde4e4}.update-pill.is-fail i{background:#d93636}.update-pill.is-fail .link-name{color:#a51d1d}
+.update-pill[aria-expanded="true"]{outline:3px solid #f0a43a66;outline-offset:2px}

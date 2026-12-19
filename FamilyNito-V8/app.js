@@ -1866,14 +1866,19 @@ function updateProgress(u) {
   const label = percent >= 100 ? 'اكتمل 100%' : `${percent}%`;
   return `<div class="update-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="update-progress-bar${percent >= 100 ? ' done' : ''}" style="width:${percent}%"></div><span>${label}</span></div>`;
 }
-// زر التحديث في شريط الحالة العلوي (بجانب «المساعدة»): يظهر فقط حين يتوفر تحديث أو يجري تثبيته.
+// زر التحديث في شريط الحالة العلوي (بجانب «المساعدة»): أخضر = محدَّث، برتقالي = يتوفر تحديث أو يجري تثبيته، أحمر = فشل.
 function updatePill() {
   const u = state.network?.update;
   if (!isOwner() || !u) return '';
   const busy = ['downloading', 'verifying', 'installing'].includes(u.status);
-  if (!busy && !u.available) return '';
-  const label = busy ? `⏳ ${Math.max(0, Math.min(100, Math.round(Number(u.progress) || 0)))}%` : `🟢 تحديث متوفر ${esc(u.latest)}`;
-  return `<button type="button" class="link-pill link-on update-pill${busy ? ' is-busy' : ''}" data-act="update-toggle" title="يتوفر إصدار جديد — اضغط لعرض التفاصيل والتحديث"${updateOpen ? ' aria-expanded="true"' : ' aria-expanded="false"'}><i aria-hidden="true"></i><span class="link-name">${label}</span></button>`;
+  const percent = Math.max(0, Math.min(100, Math.round(Number(u.progress) || 0)));
+  let kind = 'ok', label = `✅ محدَّث ${esc(u.current)}`, act = 'update-check', title = 'البرنامج على أحدث إصدار. اضغط لفحص التحديثات الآن.';
+  if (busy) { kind = 'new is-busy'; label = `⏳ جارٍ التحديث ${percent}%`; act = 'update-toggle'; title = 'جارٍ تنزيل التحديث وتثبيته.'; }
+  else if (u.status === 'failed') { kind = 'fail'; label = '⚠️ فشل التحديث'; act = 'update-toggle'; title = u.message || 'تعذر تطبيق التحديث. اضغط للتفاصيل.'; }
+  else if (u.available) { kind = 'new'; label = `🟠 تحديث متوفر ${esc(u.latest)}`; act = 'update-toggle'; title = 'يتوفر إصدار جديد — اضغط لعرض التفاصيل والتحديث.'; }
+  else if (u.error) { kind = 'fail'; label = '⚠️ تعذر فحص التحديث'; act = 'update-check'; title = `${u.error} — اضغط للمحاولة مجددًا.`; }
+  const open = act === 'update-toggle' ? ` aria-expanded="${updateOpen ? 'true' : 'false'}"` : '';
+  return `<button type="button" class="link-pill update-pill is-${kind}" data-act="${act}" title="${esc(title)}"${open}><i aria-hidden="true"></i><span class="link-name">${label}</span></button>`;
 }
 function updateBanner() {
   const u = state.network?.update;
