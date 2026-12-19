@@ -1851,6 +1851,7 @@ function wifiAlertsView() {
 // التحديث التلقائي: شريط أعلى الصفحة عند توفر إصدار أحدث، وبطاقة في الإعدادات لفحص التحديثات وتثبيتها.
 let updateWatch = null;
 let updateNotesOpen = false;
+let updateOpen = false; // الشريط الأخضر الكبير يُفتح بالضغط على زر التحديث بجانب «المساعدة»
 function announceCompletedUpdate() {
   try {
     const expected = localStorage.getItem('fn-updated-to');
@@ -1865,13 +1866,22 @@ function updateProgress(u) {
   const label = percent >= 100 ? 'اكتمل 100%' : `${percent}%`;
   return `<div class="update-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="update-progress-bar${percent >= 100 ? ' done' : ''}" style="width:${percent}%"></div><span>${label}</span></div>`;
 }
+// زر التحديث في شريط الحالة العلوي (بجانب «المساعدة»): يظهر فقط حين يتوفر تحديث أو يجري تثبيته.
+function updatePill() {
+  const u = state.network?.update;
+  if (!isOwner() || !u) return '';
+  const busy = ['downloading', 'verifying', 'installing'].includes(u.status);
+  if (!busy && !u.available) return '';
+  const label = busy ? `⏳ ${Math.max(0, Math.min(100, Math.round(Number(u.progress) || 0)))}%` : `🟢 تحديث متوفر ${esc(u.latest)}`;
+  return `<button type="button" class="link-pill link-on update-pill${busy ? ' is-busy' : ''}" data-act="update-toggle" title="يتوفر إصدار جديد — اضغط لعرض التفاصيل والتحديث"${updateOpen ? ' aria-expanded="true"' : ' aria-expanded="false"'}><i aria-hidden="true"></i><span class="link-name">${label}</span></button>`;
+}
 function updateBanner() {
   const u = state.network?.update;
   if (!isOwner() || !u) return '';
   if (['downloading', 'verifying', 'installing'].includes(u.status)) {
     return `<div class="update-banner busy" role="status"><b>⏳ ${esc(u.message || 'جارٍ التحديث…')}</b>${updateProgress(u)}<small>لا تغلق البرنامج. سيُعاد تشغيله تلقائيًا وتُحدَّث هذه الصفحة.</small></div>`;
   }
-  if (!u.available) return '';
+  if (!u.available || !updateOpen) return '';
   const notes = updateNotesOpen ? `<pre class="update-notes" dir="auto">${esc(u.notes || 'لا توجد ملاحظات مرفقة بهذا الإصدار.')}</pre>` : '';
   return `<div class="update-banner${updateNotesOpen ? ' open' : ''}" role="alert"><b>🟢 يتوفر تحديث جديد: الإصدار ${esc(u.latest)}</b> (لديك ${esc(u.current)})
     <div class="tools">${u.canApply ? btn('تحديث الآن', 'update-apply', '', 'primary') : '<small>التحديث يُثبَّت من كمبيوتر البيت.</small>'}${btn(updateNotesOpen ? 'إخفاء ما الجديد' : 'ما الجديد', 'update-notes')}</div>${notes}</div>`;
@@ -2235,7 +2245,7 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn(link.assistant.ready === true ? '🆘 المساعد جاهز' : link.assistant.ready === false ? '🆘 المساعد غير مفعّل' : '🆘 مساعدة', 'status-open', 'assistant', `help-pill${link.assistant.ready === true ? ' is-ready' : link.assistant.ready === false ? ' is-off' : ''}`) : ''}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn(link.assistant.ready === true ? '🆘 المساعد جاهز' : link.assistant.ready === false ? '🆘 المساعد غير مفعّل' : '🆘 مساعدة', 'status-open', 'assistant', `help-pill${link.assistant.ready === true ? ' is-ready' : link.assistant.ready === false ? ' is-off' : ''}`) : ''}${updatePill()}</div>`;
 }
 
 function filterPill() {
@@ -2993,6 +3003,7 @@ function handleAction(action, selected) {
       break;
     case 'mobile-sections': mobileSectionsOpen = !mobileSectionsOpen; break;
     case 'update-notes': updateNotesOpen = !updateNotesOpen; break;
+    case 'update-toggle': updateOpen = !updateOpen; break;
     case 'status-open':
       if (!isOwner()) return;
       if (selected === 'sec-update') { statusPanel = null; tab = 9; globalThis.scrollTo?.(0, 0); break; }

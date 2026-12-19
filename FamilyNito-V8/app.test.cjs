@@ -918,6 +918,8 @@ test('the model info button shows catalog data and a typed exact model beats the
 test('the update banner and card read the server state and offer «تحديث الآن» only when an update exists', () => {
   const page = browser({ ...owner, network: { ...owner.network,
     update: { current: '8.0.36', latest: '8.0.37', available: true, notes: 'إصلاحات', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
+  assert.equal(page.run('updateBanner()'), '', 'the big banner stays closed until the pill is pressed');
+  page.run("handleAction('update-toggle', '')");
   const banner = page.run('updateBanner()');
   assert.match(banner, /يتوفر تحديث جديد: الإصدار 8\.0\.37/);
   assert.match(banner, /data-act="update-apply"/);
@@ -949,6 +951,7 @@ test('a rule on «الجميع» shows as inherited on a device instead of «م�
 test('«ما الجديد» opens the settings section with the release notes visible', () => {
   const page = browser({ ...owner, network: { ...owner.network,
     update: { current: '8.0.40', latest: '8.0.41', available: true, notes: '# الجديد\n- شريط تقدم', checkedAt: 1, status: 'idle', message: '', canApply: true } } });
+  page.run("handleAction('update-toggle', '')");
   assert.doesNotMatch(page.run('updateBanner()'), /شريط تقدم/);
   page.run("handleAction('update-notes', '')");
   assert.match(page.run('updateBanner()'), /شريط تقدم/, 'the notes open right under the green banner');
@@ -962,4 +965,19 @@ test('the sidebar has no «شرح القسم» speech button', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /شرح القسم|data-act="speak"/);
   assert.doesNotMatch(clientSource, /SpeechSynthesis|case 'speak'/);
+});
+
+test('an update button sits in the top status strip right after «المساعدة», and only when an update exists', () => {
+  const none = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.42', latest: '8.0.42', available: false, status: 'idle', canApply: true } } });
+  assert.doesNotMatch(none.run('connectionStrip()'), /update-pill/);
+  const page = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, notes: 'x', status: 'idle', canApply: true } } });
+  const strip = page.run('connectionStrip()');
+  assert.match(strip, /help-pill[\s\S]*update-pill/, 'the update pill comes right after the help pill');
+  assert.match(strip, /تحديث متوفر 8\.0\.42/);
+  assert.equal(page.run('updateBanner()'), '');
+  page.run("handleAction('update-toggle', '')");
+  assert.match(page.run('updateBanner()'), /data-act="update-apply"/);
+  const busy = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, status: 'downloading', progress: 42, message: 'تنزيل', canApply: true } } });
+  assert.match(busy.run('connectionStrip()'), /42%/);
+  assert.match(busy.run('updateBanner()'), /update-progress/, 'while installing, the progress bar shows without pressing anything');
 });

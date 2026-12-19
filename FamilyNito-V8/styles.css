@@ -837,7 +837,7 @@ body[data-mode] .install-actions button { min-height: 50px; font-size: 16px; bor
 
 /* Connection strip: router + Fing */
 .section-head{gap:12px;flex-wrap:wrap}
-.connection-strip{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.connection-strip{display:flex;flex-wrap:wrap;gap:8px;margin-inline-end:auto}
 .link-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid #d8e0e8;background:#fff;color:#28405a;font-size:.9rem;cursor:pointer;white-space:nowrap}
 .link-pill i{width:10px;height:10px;border-radius:50%;flex:none;background:#9aa8b6}
 .link-pill .link-name{font-weight:600}
@@ -1117,3 +1117,5 @@ body:not(.mobile-layout) article { min-height: 100vh; }
 .fam-card .m-quota-bar { flex-basis: 100%; }
 .help-pill.is-ready { background: #e6f2ef; color: #087f65; border-color: #9fd3c7; }
 .help-pill.is-off { background: #fff4e5; color: #a56b16; border-color: #f0c98a; }
+
+.update-pill{border-color:#4fb47a;background:#dff6e7;font-weight:700}.update-pill .link-name{color:#146c3b}.update-pill.is-busy{border-color:#f0c98a;background:#fff4e5}.update-pill.is-busy .link-name{color:#9a4a07}.update-pill[aria-expanded="true"]{outline:3px solid #4fb47a55;outline-offset:2px}
