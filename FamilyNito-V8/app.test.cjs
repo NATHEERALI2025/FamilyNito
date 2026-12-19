@@ -967,6 +967,13 @@ test('the sidebar has no «شرح القسم» speech button', () => {
   assert.doesNotMatch(clientSource, /SpeechSynthesis|case 'speak'/);
 });
 
+test('the assistant pill is green when active, orange when not enabled, neutral before the check', () => {
+  const mk = (a) => browser({ ...owner, network: { ...owner.network, assistant: a } }).run('connectionStrip()');
+  assert.match(mk({ ready: true }), /help-pill link-on[^>]*>[\s\S]*?<b>نشط<\/b>/);
+  assert.match(mk({ ready: false }), /help-pill link-warn[^>]*>[\s\S]*?<b>غير مفعّل<\/b>/);
+  assert.match(mk({}), /help-pill"[^>]*>[\s\S]*?<b>مساعدة<\/b>/);
+});
+
 test('an update button sits in the top status strip right after «المساعدة», and only when an update exists', () => {
   const none = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.42', latest: '8.0.42', available: false, status: 'idle', canApply: true } } });
   assert.match(none.run('connectionStrip()'), /is-ok[\s\S]*محدَّث 8\.0\.42/, 'up to date: a green pill that says so');
@@ -974,7 +981,9 @@ test('an update button sits in the top status strip right after «المساعد
   const page = browser({ ...owner, network: { ...owner.network, assistant: { ready: true }, update: { current: '8.0.41', latest: '8.0.42', available: true, notes: 'x', status: 'idle', canApply: true } } });
   const strip = page.run('connectionStrip()');
   assert.match(strip, /help-pill[\s\S]*update-pill/, 'the update pill comes right after the help pill');
-  assert.match(strip, /تحديث متوفر 8\.0\.42/);
+  assert.match(strip, /التحديث<\/span><b>متوفر 8\.0\.42/);
+  assert.match(strip, /link-on help-pill|help-pill link-on/, 'an active assistant gets a green pill');
+  assert.match(strip, /<b>نشط<\/b>/);
   assert.match(strip, /is-new/, 'an update turns the pill orange');
   assert.equal(page.run('updateBanner()'), '');
   page.run("handleAction('update-toggle', '')");

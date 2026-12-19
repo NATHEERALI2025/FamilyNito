@@ -1115,8 +1115,6 @@ body:not(.mobile-layout) article { min-height: 100vh; }
 .fam-card .m-quota select { min-width: 150px; padding: 7px 10px; }
 .fam-card .m-quota .tools button { padding: 8px 12px; }
 .fam-card .m-quota-bar { flex-basis: 100%; }
-.help-pill.is-ready { background: #e6f2ef; color: #087f65; border-color: #9fd3c7; }
-.help-pill.is-off { background: #fff4e5; color: #a56b16; border-color: #f0c98a; }
 
 .update-pill{font-weight:700}
 .update-pill.is-ok{border-color:#4fb47a;background:#dff6e7}.update-pill.is-ok i{background:#12a06e}.update-pill.is-ok .link-name{color:#146c3b}

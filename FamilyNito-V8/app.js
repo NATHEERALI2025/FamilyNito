@@ -1866,19 +1866,26 @@ function updateProgress(u) {
   const label = percent >= 100 ? 'اكتمل 100%' : `${percent}%`;
   return `<div class="update-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="update-progress-bar${percent >= 100 ? ' done' : ''}" style="width:${percent}%"></div><span>${label}</span></div>`;
 }
+// زر المساعد في شريط الحالة: نقطة + اسم + حالة (أخضر نشط / برتقالي غير مفعّل / محايد قبل الفحص).
+function helpPill() {
+  const ready = state.network?.assistant?.ready;
+  const [cls, label] = ready === true ? ['on', 'نشط'] : ready === false ? ['warn', 'غير مفعّل'] : ['', 'مساعدة'];
+  const title = ready === true ? 'المساعد يعمل — اضغط لفتحه.' : ready === false ? 'المساعد غير مفعّل بعد — اضغط للتفاصيل.' : 'اضغط لفتح المساعد.';
+  return `<button type="button" class="link-pill help-pill${cls ? ` link-${cls}` : ''}${ready === true ? ' is-ready' : ready === false ? ' is-off' : ''}" data-act="status-open" data-value="assistant" title="${esc(title)}"><i aria-hidden="true"></i><span class="link-name">المساعد</span><b>${label}</b></button>`;
+}
 // زر التحديث في شريط الحالة العلوي (بجانب «المساعدة»): أخضر = محدَّث، برتقالي = يتوفر تحديث أو يجري تثبيته، أحمر = فشل.
 function updatePill() {
   const u = state.network?.update;
   if (!isOwner() || !u) return '';
   const busy = ['downloading', 'verifying', 'installing'].includes(u.status);
   const percent = Math.max(0, Math.min(100, Math.round(Number(u.progress) || 0)));
-  let kind = 'ok', label = `✅ محدَّث ${esc(u.current)}`, act = 'update-check', title = 'البرنامج على أحدث إصدار. اضغط لفحص التحديثات الآن.';
-  if (busy) { kind = 'new is-busy'; label = `⏳ جارٍ التحديث ${percent}%`; act = 'update-toggle'; title = 'جارٍ تنزيل التحديث وتثبيته.'; }
-  else if (u.status === 'failed') { kind = 'fail'; label = '⚠️ فشل التحديث'; act = 'update-toggle'; title = u.message || 'تعذر تطبيق التحديث. اضغط للتفاصيل.'; }
-  else if (u.available) { kind = 'new'; label = `🟠 تحديث متوفر ${esc(u.latest)}`; act = 'update-toggle'; title = 'يتوفر إصدار جديد — اضغط لعرض التفاصيل والتحديث.'; }
-  else if (u.error) { kind = 'fail'; label = '⚠️ تعذر فحص التحديث'; act = 'update-check'; title = `${u.error} — اضغط للمحاولة مجددًا.`; }
+  let kind = 'ok', label = `محدَّث ${esc(u.current)}`, act = 'update-check', title = 'البرنامج على أحدث إصدار. اضغط لفحص التحديثات الآن.';
+  if (busy) { kind = 'new is-busy'; label = `${percent}%`; act = 'update-toggle'; title = 'جارٍ تنزيل التحديث وتثبيته.'; }
+  else if (u.status === 'failed') { kind = 'fail'; label = 'فشل'; act = 'update-toggle'; title = u.message || 'تعذر تطبيق التحديث. اضغط للتفاصيل.'; }
+  else if (u.available) { kind = 'new'; label = `متوفر ${esc(u.latest)}`; act = 'update-toggle'; title = 'يتوفر إصدار جديد — اضغط لعرض التفاصيل والتحديث.'; }
+  else if (u.error) { kind = 'fail'; label = 'تعذر الفحص'; act = 'update-check'; title = `${u.error} — اضغط للمحاولة مجددًا.`; }
   const open = act === 'update-toggle' ? ` aria-expanded="${updateOpen ? 'true' : 'false'}"` : '';
-  return `<button type="button" class="link-pill update-pill is-${kind}" data-act="${act}" title="${esc(title)}"${open}><i aria-hidden="true"></i><span class="link-name">${label}</span></button>`;
+  return `<button type="button" class="link-pill update-pill is-${kind}" data-act="${act}" title="${esc(title)}"${open}><i aria-hidden="true"></i><span class="link-name">التحديث</span><b>${label}</b></button>`;
 }
 function updateBanner() {
   const u = state.network?.update;
@@ -2250,7 +2257,7 @@ function connectionStrip() {
   const showFing = state.canConfigureFing || state.fingConfigured;
   if (fingState === 'unavailable' && FING_REASONS[state.fingLink?.reason]) fing[1] = `غير متصل — ${FING_REASONS[state.fingLink.reason].short}`;
   const bank = fingerbankPill();
-  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? btn(link.assistant.ready === true ? '🆘 المساعد جاهز' : link.assistant.ready === false ? '🆘 المساعد غير مفعّل' : '🆘 مساعدة', 'status-open', 'assistant', `help-pill${link.assistant.ready === true ? ' is-ready' : link.assistant.ready === false ? ' is-off' : ''}`) : ''}${updatePill()}</div>`;
+  return `<div class="connection-strip" role="status" aria-label="حالة الربط">${pill(model, router, 7, 'الربط والشبكات', 'sec-router')}${showFing ? pill('Fing', fing, 12, 'الأجهزة المتصلة', 'fing-setup') : ''}${showFing ? pill('Fingerbank', bank, 12, 'الأجهزة المتصلة', 'fingerbank-setup') : ''}${link.windowsFilter ? pill('فلترة DNS', filterPill(), 7, 'الربط والشبكات', 'sec-dns') : ''}${healthPill() ? pill('التشغيل الدائم', healthPill(), 7, 'الربط والشبكات', 'sec-health') : ''}${link.assistant ? helpPill() : ''}${updatePill()}</div>`;
 }
 
 function filterPill() {
