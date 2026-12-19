@@ -147,3 +147,31 @@ test('publishing through git pushes bundle, then latest.json, then installer, an
   assert.equal(findGit({ FN_GIT: 'C:\\x\\git.exe' }), 'C:\\x\\git.exe');
   assert.equal(findGit({ LOCALAPPDATA: 'L', PATH: '' }, (f) => f === path.join('L', 'GitHubDesktop', 'app-4.0.1', 'resources', 'app', 'git', 'cmd', 'git.exe'), () => ['app-4.0.0', 'app-4.0.1']), path.join('L', 'GitHubDesktop', 'app-4.0.1', 'resources', 'app', 'git', 'cmd', 'git.exe'));
 });
+
+test('a push that keeps failing is sent in resumable pieces and continues after a drop', () => {
+  const { spawnSync } = require('node:child_process');
+  const { publishViaGit } = require('./publish-git.cjs');
+  const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-gitresume-'));
+  const bare = path.join(base, 'remote.git');
+  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main');
+  const seed = path.join(base, 'seed'); fs.mkdirSync(path.join(seed, 'release'), { recursive: true });
+  fs.writeFileSync(path.join(seed, '.gitignore'), '*.exe\n*.fnupdate\n'); fs.writeFileSync(path.join(seed, 'release', 'latest.json'), '{"version":"8.0.41"}');
+  git(seed, 'init', '-q', '-b', 'main'); git(seed, 'add', '-A'); git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed'); git(seed, 'push', '-q', bare, 'main');
+  // the "network": rejects the first push, and the 3rd one (a retry inside the pieces)
+  const counter = path.join(base, 'count');
+  fs.writeFileSync(path.join(bare, 'hooks', 'pre-receive'), `#!/bin/sh\nn=$(cat "${counter.replace(/\\/g, '/')}" 2>/dev/null || echo 0)\nn=$((n+1))\necho $n > "${counter.replace(/\\/g, '/')}"\nif [ $n -eq 1 ] || [ $n -eq 3 ]; then echo "simulated drop" >&2; exit 1; fi\nexit 0\n`, { mode: 0o755 });
+  const { dir, publicPem, bundle } = releaseFolder('8.0.42');
+  // make the bundle big enough to need several pieces (the signature is not re-checked here)
+  const big = Buffer.concat([bundle, require('node:crypto').randomBytes(60000)]);
+  const files = [[`FamilyNito-V8-8.0.42.fnupdate`, big], ['FamilyNito-V8-Setup-8.0.42.exe', fakeInstaller(3)]];
+  const lines = [];
+  publishViaGit({ git: 'git', releaseDir: dir, version: '8.0.42', files, manifest: Buffer.from('{"version":"8.0.42"}'), log: (l) => lines.push(l), url: `file://${bare}`, tmpRoot: base, smallLimit: 1000, firstPiece: 20000, retryWaitMs: 10 });
+  assert.ok(lines.some((l) => /Switching to resumable pieces/.test(l)));
+  const names = git(bare, 'log', '--format=%s', 'main').stdout;
+  assert.match(names, /update bundle \(\d+\/\d+ MB\)/);
+  const remoteBundle = spawnSync('git', ['show', 'main:release/FamilyNito-V8-8.0.42.fnupdate'], { cwd: bare, maxBuffer: 1e8 }).stdout;
+  assert.ok(remoteBundle.equals(big));
+  assert.equal(JSON.parse(git(bare, 'show', 'main:release/latest.json').stdout).version, '8.0.42');
+  assert.ok(lines.some((l) => /Push failed/.test(l)));
+});

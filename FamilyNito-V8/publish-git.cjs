@@ -31,7 +31,7 @@ function findGit(env = process.env, exists = fs.existsSync, list = (dir) => fs.r
   return null;
 }
 
-function publishViaGit({ git, token, releaseDir, version, files, manifest, log = () => {}, url = REPO_URL, branch = 'main', tmpRoot = os.tmpdir() }) {
+function publishViaGit({ git, token, releaseDir, version, files, manifest, log = () => {}, url = REPO_URL, branch = 'main', tmpRoot = os.tmpdir(), smallLimit = 8 * 1048576, firstPiece = 10 * 1048576, retryWaitMs = 15000 }) {
   if (!git) throw new Error('git was not found.');
   const work = fs.mkdtempSync(path.join(tmpRoot, 'fn-publish-'));
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GIT_CONFIG_COUNT: '2',
@@ -52,18 +52,43 @@ function publishViaGit({ git, token, releaseDir, version, files, manifest, log =
     return String(result.stdout || '');
   };
   const rel = (name) => path.join(work, 'release', name);
-  const push = (message) => {
+  const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* ignore */ } };
+  // tries: how many times to attempt the push; waitMs: pause between attempts (the internet may come back).
+  const push = (message, { tries = 3, waitMs = 0 } = {}) => {
     run(['add', '-f', '-A', 'release']); // -f: the repo .gitignore hides *.exe and *.fnupdate
     if (!run(['status', '--porcelain']).trim()) return;
     run(['commit', '-q', '-m', message]);
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try { log(`Pushing to GitHub (try ${attempt}/3): ${message}`); run(['push', '--progress', 'origin', `HEAD:${branch}`], { show: true }); return; }
+    for (let attempt = 1; attempt <= tries; attempt += 1) {
+      try { log(`Pushing to GitHub (try ${attempt}/${tries}): ${message}`); run(['push', '--progress', 'origin', `HEAD:${branch}`], { show: true }); return; }
       catch (error) {
-        if (attempt === 3) throw error;
-        log(`Push failed: ${error.message}`);
-        run(['fetch', '-q', '--depth', '1', 'origin', branch]);
-        run(['rebase', 'FETCH_HEAD']);
+        if (attempt === tries) throw error;
+        log(`Push failed: ${error.message}${waitMs ? ` - waiting ${Math.round(waitMs / 1000)}s, it continues by itself when the internet is back` : ''}`);
+        if (waitMs) sleepSync(waitMs);
+        try { run(['fetch', '-q', '--depth', '1', 'origin', branch]); run(['rebase', 'FETCH_HEAD']); } catch { /* still offline: try the push again */ }
       }
+    }
+  };
+  // Big file: one push first. If the connection cannot carry it, send it in growing pieces
+  // (each push only transfers the new part, thanks to git deltas) and resume where it stopped.
+  const pushBig = (name, buffer, message, prepare) => {
+    prepare();
+    fs.writeFileSync(rel(name), buffer);
+    if (buffer.length < smallLimit) return push(message);
+    try { return push(message, { tries: 1 }); } catch (error) { log(`One big push did not work (${error.message}). Switching to resumable pieces...`); }
+    for (let attempt = 1; attempt <= 40; attempt += 1) { try { run(['fetch', '-q', '--depth', '1', 'origin', branch]); break; } catch (error) { if (attempt === 40) throw error; log('Cannot reach GitHub yet, waiting...'); sleepSync(retryWaitMs); } }
+    run(['reset', '-q', '--hard', 'FETCH_HEAD']);
+    prepare();
+    let done = 0;
+    if (fs.existsSync(rel(name))) {
+      const have = fs.readFileSync(rel(name));
+      if (have.length < buffer.length && have.equals(buffer.subarray(0, have.length))) { done = have.length; log(`Resuming ${name} from ${(done / 1048576).toFixed(1)} MB.`); }
+    }
+    const sizes = [];
+    for (let size = firstPiece; size < buffer.length; size = Math.floor(size * 1.45)) if (size > done) sizes.push(size);
+    sizes.push(buffer.length);
+    for (const size of sizes) {
+      fs.writeFileSync(rel(name), buffer.subarray(0, size));
+      push(`${message} (${(size / 1048576).toFixed(0)}/${(buffer.length / 1048576).toFixed(0)} MB)`, { tries: 60, waitMs: retryWaitMs });
     }
   };
   try {
@@ -79,16 +104,18 @@ function publishViaGit({ git, token, releaseDir, version, files, manifest, log =
     const installerName = `FamilyNito-V8-Setup-${version}.exe`;
     const byName = new Map(files);
     // 1) the update bundle (what the app downloads) + checksums + notes
-    for (const [name, buffer] of files) if (name !== installerName) fs.writeFileSync(rel(name), buffer);
-    push(`Release ${version}: update bundle`);
+    pushBig(bundleName, byName.get(bundleName), `Release ${version}: update bundle`, () => {
+      for (const [name, buffer] of files) if (name !== installerName && name !== bundleName) fs.writeFileSync(rel(name), buffer);
+    });
     // 2) latest.json goes live, old bundles/checksums disappear
+    fs.mkdirSync(path.join(work, 'release'), { recursive: true });
     fs.writeFileSync(rel('latest.json'), manifest);
     for (const name of fs.readdirSync(path.join(work, 'release'))) if (OLD.test(name) && !byName.has(name) && !/\.exe$/.test(name)) fs.rmSync(rel(name));
-    push(`Release ${version}: latest.json`);
+    push(`Release ${version}: latest.json`, { tries: 60, waitMs: retryWaitMs });
     // 3) the full installer (for new computers) replaces the old one
-    for (const name of fs.readdirSync(path.join(work, 'release'))) if (/^FamilyNito-V8-Setup-.*\.exe$/.test(name) && name !== installerName) fs.rmSync(rel(name));
-    fs.writeFileSync(rel(installerName), byName.get(installerName));
-    push(`Release ${version}: installer`);
+    pushBig(installerName, byName.get(installerName), `Release ${version}: installer`, () => {
+      for (const name of fs.readdirSync(path.join(work, 'release'))) if (/^FamilyNito-V8-Setup-.*\.exe$/.test(name) && name !== installerName) fs.rmSync(rel(name));
+    });
     log(`GIT PUBLISH DONE: ${bundleName}`);
     return true;
   } finally {
