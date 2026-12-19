@@ -204,11 +204,60 @@ internal static class WindowsInstaller
                     using (Stream input = entry.Open())
                     using (FileStream output = new FileStream(destination, FileMode.CreateNew)) input.CopyTo(output);
                 }
+                ZipArchiveEntry slimList = archive.GetEntry("slim-base.txt");
+                if (slimList != null) CopySlimBase(slimList, root, directory, staging);
                 File.Copy(executable, SafePath(staging, Launcher));
                 Directory.Move(staging, directory);
             }
             finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
         }
+    }
+
+    // Light update: the heavy, rarely-changing files (Node.js, router tools) are not inside this installer.
+    // They are copied from an earlier complete installation and checked against the SHA-256 recorded at build time.
+    private static void CopySlimBase(ZipArchiveEntry list, string root, string newDirectory, string staging)
+    {
+        List<string[]> wanted = new List<string[]>();
+        using (StreamReader reader = new StreamReader(list.Open(), Encoding.UTF8))
+        {
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                line = line.Trim();
+                if (line.Length == 0) continue;
+                string[] parts = line.Split('|');
+                if (parts.Length != 2 || parts[1].Length != 64) throw new InvalidDataException("قائمة الملفات الأساسية غير صالحة.");
+                wanted.Add(parts);
+            }
+        }
+        string newFull = Path.GetFullPath(newDirectory).TrimEnd(Path.DirectorySeparatorChar);
+        DirectoryInfo[] candidates = new DirectoryInfo(Path.GetFullPath(root)).GetDirectories("V8-*");
+        Array.Sort(candidates, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+        foreach (DirectoryInfo candidate in candidates)
+        {
+            if (String.Equals(candidate.FullName.TrimEnd(Path.DirectorySeparatorChar), newFull, StringComparison.OrdinalIgnoreCase)) continue;
+            if (CopyBaseFrom(candidate.FullName, wanted, staging)) return;
+        }
+        throw new IOException("هذا تحديث خفيف ويحتاج نسخة كاملة سابقة من فاميلي نيتو. ثبّت المثبّت الكامل (FamilyNito-V8-Setup) أولًا.");
+    }
+
+    private static bool CopyBaseFrom(string source, List<string[]> wanted, string staging)
+    {
+        foreach (string[] item in wanted)
+            if (!File.Exists(SafePath(source, item[0]))) return false;
+        foreach (string[] item in wanted)
+        {
+            string destination = SafePath(staging, item[0]);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            File.Copy(SafePath(source, item[0]), destination, true);
+            using (SHA256 sha = SHA256.Create())
+            using (Stream copied = File.OpenRead(destination))
+            {
+                string actual = BitConverter.ToString(sha.ComputeHash(copied)).Replace("-", "");
+                if (!String.Equals(actual, item[1], StringComparison.OrdinalIgnoreCase)) return false;
+            }
+        }
+        return true;
     }
 
     private static void AddShortcuts(string directory, string programs, string desktop, string startup, List<string> missing)

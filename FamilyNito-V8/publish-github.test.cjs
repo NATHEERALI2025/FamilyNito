@@ -190,3 +190,16 @@ test('by default the big installer is not uploaded again (updates only need the 
   assert.ok(without.files.some(([n]) => /\.fnupdate$/.test(n)));
   assert.doesNotMatch(without.sums.toString(), /Setup/);
 });
+
+test('a light update package (separate small exe inside the signed bundle) is accepted, and a mismatch is refused', () => {
+  const { dir, publicPem, privatePem } = releaseFolder();
+  const slim = fakeInstaller(5);   // different bytes from the full installer, like the real light installer
+  fs.writeFileSync(path.join(dir, 'FamilyNito-V8-8.0.42.fnupdate'), createUpdate(slim, '8.0.42', privatePem));
+  const bundle = fs.readFileSync(path.join(dir, 'FamilyNito-V8-8.0.42.fnupdate'));
+  fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify({ version: '8.0.42', file: 'https://raw.githubusercontent.com/NATHEERALI2025/FamilyNito/main/release/FamilyNito-V8-8.0.42.fnupdate', sha256: sha(bundle), size: bundle.length, notes: 'x', publishedAt: '2026-12-19T00:00:00Z' }));
+  assert.throws(() => prepareRelease(dir, '8.0.42', publicPem, false), /differs/, 'without the light exe file the bundle does not match the full installer');
+  fs.writeFileSync(path.join(dir, 'FamilyNito-V8-Update-8.0.42.exe'), slim);
+  const ok = prepareRelease(dir, '8.0.42', publicPem, false);
+  assert.ok(ok.files.some(([n]) => n.endsWith('.fnupdate')));
+  assert.ok(!ok.files.some(([n]) => /\.exe$/.test(n)));
+});

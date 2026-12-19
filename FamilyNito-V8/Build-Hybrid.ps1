@@ -36,7 +36,18 @@ try {
         $env:Path = "$nodeDir;$env:Path"
         $bundle = Join-Path $release "FamilyNito-V8-$version.fnupdate"
         if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Force }
-        & (Join-Path $app 'Publish-Signed-Update.ps1') -Installer $output -Output $bundle | Out-Null
+        # Light update (a few MB): Node.js and the router tools are copied from the installed version instead of being re-sent.
+        # Put a file named FULL-UPDATE in the release folder to force a complete update package.
+        $updateExe = $output
+        if (!(Test-Path -LiteralPath (Join-Path $release 'FULL-UPDATE'))) {
+            try {
+                $slimExe = Join-Path $release "FamilyNito-V8-Update-$version.exe"
+                if (Test-Path -LiteralPath $slimExe) { Remove-Item -LiteralPath $slimExe -Force }
+                & (Join-Path $app 'Build-Installer.ps1') -RuntimeArchive $node -Output $slimExe -Slim
+                if (Test-Path -LiteralPath $slimExe) { $updateExe = $slimExe; Write-Host ("LIGHT UPDATE built: {0:N1} MB" -f ((Get-Item -LiteralPath $slimExe).Length / 1MB)) }
+            } catch { Write-Host "LIGHT UPDATE skipped, using the full package: $($_.Exception.Message)" }
+        }
+        & (Join-Path $app 'Publish-Signed-Update.ps1') -Installer $updateExe -Output $bundle | Out-Null
         if (!(Test-Path -LiteralPath $bundle)) { throw 'The signed update file was not created.' }
         $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLower()
         $size = (Get-Item -LiteralPath $bundle).Length

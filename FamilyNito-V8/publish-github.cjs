@@ -109,7 +109,9 @@ function prepareRelease(releaseDir, version, publicKeyPem, withInstaller = proce
     readme: `README-${version}.md`,
   };
   const read = (name) => fs.readFileSync(path.join(releaseDir, name));
-  const installer = read(names.installer);
+  const updateExeName = `FamilyNito-V8-Update-${version}.exe`;   // light update package (no Node.js / router tools)
+  const hasUpdateExe = fs.existsSync(path.join(releaseDir, updateExeName));
+  const installer = withInstaller || !hasUpdateExe ? read(names.installer) : null;
   const bundle = read(names.bundle);
   const manifestBuffer = read('latest.json');
   const manifest = JSON.parse(manifestBuffer.toString('utf8').replace(/^\uFEFF/, ''));
@@ -118,7 +120,8 @@ function prepareRelease(releaseDir, version, publicKeyPem, withInstaller = proce
   if (typeof manifest.file !== 'string' || !manifest.file.endsWith(`/release/${names.bundle}`)) throw new Error('latest.json points to a different file.');
   const verified = verifyUpdate(bundle, publicKeyPem, '8.0.0');
   if (verified.version !== version) throw new Error('The signed bundle is for a different version.');
-  if (sha256(verified.installer) !== sha256(installer)) throw new Error('The installer inside the signed bundle differs from the installer file.');
+  const expected = hasUpdateExe ? read(updateExeName) : installer;
+  if (sha256(verified.installer) !== sha256(expected)) throw new Error('The installer inside the signed bundle differs from the installer file.');
   // The installer is only for brand-new computers and is as big as the update itself, so by default it is NOT uploaded
   // again (halves the upload time). FN_PUBLISH_INSTALLER=1 uploads it too.
   const sums = Buffer.from(`${withInstaller ? `${sha256(installer)}  ${names.installer}\n` : ''}${sha256(bundle)}  ${names.bundle}\n`, 'utf8');

@@ -1,5 +1,6 @@
 ﻿param(
     [string]$RuntimeArchive = (Join-Path ([IO.Path]::GetTempPath()) 'FamilyNito-node-v24.23.0-win-x64.zip'),
+    [switch]$Slim,   # light update: leaves out Node.js and the router tools; the installer copies them from the existing installation
     [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) ('FamilyNito-V8-Setup-' + ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json).version) + '.exe'))
 )
 
@@ -38,6 +39,11 @@ $modules = Join-Path $PSScriptRoot 'node_modules'
 if (!(Test-Path -LiteralPath (Join-Path $modules 'web-push/package.json'))) {
     throw 'Run npm ci --omit=dev --ignore-scripts in the FamilyNito source directory first.'
 }
+$slimBase = New-Object System.Collections.Generic.List[string]
+function Get-StreamHash([IO.Stream]$stream) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '') } finally { $sha.Dispose() }
+}
 $tempDirectory = [IO.Path]::GetTempPath()
 $payloadFile = Join-Path $tempDirectory ('FamilyNito-payload-' + [Guid]::NewGuid().ToString('N') + '.zip')
 Add-Type -AssemblyName System.IO.Compression
@@ -58,7 +64,8 @@ try {
             }
             foreach ($tool in $routerTools.Keys) {
                 if ($tool.EndsWith('.zip')) {
-                    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($payload, (Join-Path $workspace $tool), "router-tools/$tool")
+                    if ($Slim) { $slimBase.Add("router-tools/$tool|" + (Get-FileHash -LiteralPath (Join-Path $workspace $tool)).Hash) }
+                    else { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($payload, (Join-Path $workspace $tool), "router-tools/$tool") }
                 }
             }
             # Reuse the Huawei runtime from the digest-pinned setup bundle.
@@ -73,6 +80,7 @@ try {
                     if (!$entry.Name -or !$relative.StartsWith('python/', [StringComparison]::Ordinal)) { continue }
                     $inputStream = $entry.Open()
                     try {
+                        if ($Slim) { $slimBase.Add("router-auth/$relative|" + (Get-StreamHash $inputStream)); continue }
                         $outputStream = $payload.CreateEntry("router-auth/$relative", [IO.Compression.CompressionLevel]::Optimal).Open()
                         try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
                     } finally { $inputStream.Dispose() }
@@ -94,9 +102,15 @@ try {
                 $name = if ($file -eq 'LICENSE') { 'NODE-LICENSE.txt' } else { $file }
                 $inputStream = $entry.Open()
                 try {
+                    if ($Slim -and $file -eq 'node.exe') { $slimBase.Add("$name|" + (Get-StreamHash $inputStream)); continue }
                     $outputStream = $payload.CreateEntry($name, [IO.Compression.CompressionLevel]::Optimal).Open()
                     try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
                 } finally { $inputStream.Dispose() }
+            }
+            if ($Slim) {
+                $listEntry = $payload.CreateEntry('slim-base.txt', [IO.Compression.CompressionLevel]::Optimal)
+                $writer = New-Object IO.StreamWriter($listEntry.Open(), (New-Object Text.UTF8Encoding($false)))
+                try { $writer.Write(($slimBase -join "`n") + "`n") } finally { $writer.Dispose() }
             }
         } finally { $payload.Dispose() }
     } finally { $runtime.Dispose() }
