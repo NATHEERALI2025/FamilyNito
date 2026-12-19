@@ -116,3 +116,34 @@ test('a network failure is explained with its real cause and retried', async () 
   assert.equal(tries, 2);
   assert.ok(lines.some((l) => /Network problem \(try 1\/2\)/.test(l)));
 });
+
+test('publishing through git pushes bundle, then latest.json, then installer, and removes old files', { skip: !require('node:child_process').spawnSync('git', ['--version']).status === 0 }, () => {
+  const { spawnSync } = require('node:child_process');
+  const { publishViaGit, findGit } = require('./publish-git.cjs');
+  const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-gitremote-'));
+  const bare = path.join(base, 'remote.git');
+  const seed = path.join(base, 'seed');
+  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(path.join(seed, 'release'), { recursive: true }); fs.writeFileSync(path.join(seed, 'app.txt'), 'x');
+  fs.writeFileSync(path.join(seed, 'release', 'latest.json'), '{"version":"8.0.41"}');
+  fs.writeFileSync(path.join(seed, 'release', 'FamilyNito-V8-Setup-8.0.41.exe'), 'old');
+  fs.writeFileSync(path.join(seed, 'release', 'FamilyNito-V8-8.0.41.fnupdate'), 'old');
+  fs.writeFileSync(path.join(seed, 'release', 'SHA256SUMS-8.0.41.txt'), 'old');
+  fs.writeFileSync(path.join(seed, 'release', 'README-8.0.41.md'), 'keep');
+  git(seed, 'init', '-q', '-b', 'main'); git(seed, 'add', '-A');
+  git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed'); git(seed, 'push', '-q', bare, 'main');
+  const { dir, publicPem } = releaseFolder('8.0.42');
+  const prepared = prepareRelease(dir, '8.0.42', publicPem);
+  const lines = [];
+  publishViaGit({ git: 'git', token: 'secret-token', releaseDir: dir, version: '8.0.42', files: prepared.files, manifest: prepared.manifest, log: (l) => lines.push(l), url: `file://${bare}`, tmpRoot: base });
+  const log = git(bare, 'log', '--format=%s', 'main').stdout.trim().split('\n');
+  assert.deepEqual(log.slice(0, 3), ['Release 8.0.42: installer', 'Release 8.0.42: latest.json', 'Release 8.0.42: update bundle']);
+  const tree = git(bare, 'ls-tree', '-r', '--name-only', 'main').stdout.trim().split('\n');
+  assert.ok(tree.includes('release/FamilyNito-V8-8.0.42.fnupdate') && tree.includes('release/FamilyNito-V8-Setup-8.0.42.exe') && tree.includes('release/README-8.0.41.md') && tree.includes('app.txt'));
+  assert.ok(!tree.some((n) => /8\.0\.41\.(fnupdate|txt)$/.test(n) && !/README/.test(n)) && !tree.includes('release/FamilyNito-V8-Setup-8.0.41.exe'));
+  assert.equal(JSON.parse(git(bare, 'show', 'main:release/latest.json').stdout).version, '8.0.42');
+  assert.ok(!lines.join('\n').includes('secret-token'));
+  assert.equal(findGit({ FN_GIT: 'C:\\x\\git.exe' }), 'C:\\x\\git.exe');
+  assert.equal(findGit({ LOCALAPPDATA: 'L', PATH: '' }, (f) => f === path.join('L', 'GitHubDesktop', 'app-4.0.1', 'resources', 'app', 'git', 'cmd', 'git.exe'), () => ['app-4.0.0', 'app-4.0.1']), path.join('L', 'GitHubDesktop', 'app-4.0.1', 'resources', 'app', 'git', 'cmd', 'git.exe'));
+});

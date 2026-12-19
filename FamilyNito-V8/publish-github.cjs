@@ -127,11 +127,17 @@ function prepareRelease(releaseDir, version, publicKeyPem) {
   return { files, manifest: manifestBuffer, bundleSize: bundle.length, sums };
 }
 
-async function publish({ releaseDir, version, publicKeyPem, publisher, log = () => {} }) {
+async function publish({ releaseDir, version, publicKeyPem, publisher, log = () => {}, viaGit = null }) {
   const prepared = prepareRelease(releaseDir, version, publicKeyPem);
   log('Release files verified (hash + signature).');
   await publisher.check();
   log('GitHub token OK (write access confirmed).');
+  if (viaGit) {
+    try {
+      viaGit({ files: prepared.files, manifest: prepared.manifest });
+      return { live: await publisher.waitLive(version, prepared.bundleSize) };
+    } catch (error) { log(`git publishing failed (${error.message}); trying the GitHub API instead...`); }
+  }
   for (const [name, buffer] of prepared.files) await publisher.put(`release/${name}`, buffer, `Release ${version}: ${name}`);
   await publisher.put('release/latest.json', prepared.manifest, `Release ${version}: latest.json`);
   // Clean old installers/bundles/checksums (keep the new version and all READMEs).
@@ -158,7 +164,11 @@ if (require.main === module) {
     const publisher = createPublisher({
       token: process.env.FN_GITHUB_TOKEN, api: process.env.FN_GITHUB_API || undefined, raw: process.env.FN_GITHUB_RAW || undefined, log,
     });
-    const result = await publish({ releaseDir, version, publicKeyPem, publisher, log });
+    const { findGit, publishViaGit } = require('./publish-git.cjs');
+    const git = process.env.FN_TRANSPORT === 'api' ? null : findGit();
+    if (git) log(`Using git for the upload: ${git}`); else log('git not found; using the GitHub API.');
+    const viaGit = git ? ({ files, manifest }) => publishViaGit({ git, token: process.env.FN_GITHUB_TOKEN, releaseDir, version, files, manifest, log, url: process.env.FN_GIT_URL || undefined }) : null;
+    const result = await publish({ releaseDir, version, publicKeyPem, publisher, log, viaGit });
     console.log(result.live ? `PUBLISHED: ${version} is live on GitHub.` : `PUBLISHED: ${version} uploaded; GitHub is still refreshing its cache (it will appear within minutes).`);
   })().catch((error) => { console.error(`PUBLISH FAILED: ${error.message}`); process.exit(1); });
 }
