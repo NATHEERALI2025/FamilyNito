@@ -106,3 +106,13 @@ test('a wrong token or a token without write permission is explained clearly', a
   await assert.rejects(createPublisher({ token: 'good', fetchImpl: readOnly.fetchImpl, wait: async () => {} }).check(), /Contents: Read and write/);
   assert.throws(() => createPublisher({}), /Setup-GitHub-Publish/);
 });
+
+test('a network failure is explained with its real cause and retried', async () => {
+  const lines = [];
+  let tries = 0;
+  const failing = async () => { tries += 1; const error = new TypeError('fetch failed'); error.cause = { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }; throw error; };
+  const publisher = createPublisher({ token: 'good', fetchImpl: failing, wait: async () => {}, retries: 2, log: (l) => lines.push(l) });
+  await assert.rejects(publisher.check(), /UNABLE_TO_VERIFY_LEAF_SIGNATURE.*re-signing HTTPS/);
+  assert.equal(tries, 2);
+  assert.ok(lines.some((l) => /Network problem \(try 1\/2\)/.test(l)));
+});

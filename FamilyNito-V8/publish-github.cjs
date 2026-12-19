@@ -12,9 +12,21 @@ const BRANCH = 'main';
 const MAX_FILE = 95 * 1024 * 1024; // GitHub Contents API limit is 100 MB
 
 function sha256(buffer) { return createHash('sha256').update(buffer).digest('hex'); }
+
+// "fetch failed" alone says nothing: add the real cause (certificate, DNS, reset, timeout...).
+function explain(error) {
+  const cause = error && error.cause;
+  const code = (cause && (cause.code || cause.message)) || error.code || '';
+  let hint = '';
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ISSUER/i.test(code)) hint = ' (a network filter/antivirus is re-signing HTTPS traffic)';
+  else if (/ENOTFOUND|EAI_AGAIN/i.test(code)) hint = ' (DNS cannot resolve api.github.com)';
+  else if (/ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_CLOSED/i.test(code)) hint = ' (the connection was cut during upload; slow or unstable upload)';
+  else if (/ETIMEDOUT|ECONNREFUSED|TIMEOUT|UND_ERR_CONNECT/i.test(code)) hint = ' (cannot reach GitHub; firewall or proxy?)';
+  return `${error.message}${code ? ` [${code}]` : ''}${hint}`;
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function createPublisher({ token, api = 'https://api.github.com', raw = 'https://raw.githubusercontent.com', fetchImpl = fetch, log = () => {}, wait = sleep, retries = 3 } = {}) {
+function createPublisher({ token, api = 'https://api.github.com', raw = 'https://raw.githubusercontent.com', fetchImpl = fetch, log = () => {}, wait = sleep, retries = 4 } = {}) {
   if (!token) throw new Error('No GitHub token. Run Setup-GitHub-Publish.cmd once.');
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'FamilyNito-Publisher', 'X-GitHub-Api-Version': '2022-11-28' };
 
@@ -25,9 +37,9 @@ function createPublisher({ token, api = 'https://api.github.com', raw = 'https:/
         const response = await fetchImpl(url, { method, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers, body: body ? JSON.stringify(body) : undefined });
         if (response.status >= 500 || response.status === 429) { last = new Error(`GitHub answered ${response.status}`); await wait(1500 * attempt); continue; }
         return response;
-      } catch (error) { last = error; await wait(1500 * attempt); }
+      } catch (error) { last = error; log(`Network problem (try ${attempt}/${retries}): ${explain(error)}`); await wait(3000 * attempt); }
     }
-    throw last || new Error('GitHub request failed');
+    throw new Error(last ? explain(last) : 'GitHub request failed');
   }
 
   async function check() {
@@ -50,6 +62,7 @@ function createPublisher({ token, api = 'https://api.github.com', raw = 'https:/
 
   async function put(file, buffer, message) {
     if (buffer.length > MAX_FILE) throw new Error(`${file} is too large for the GitHub API.`);
+    log(`Uploading ${file} (${(buffer.length / 1048576).toFixed(1)} MB)...`);
     const sha = await shaOf(file);
     const body = { message, content: buffer.toString('base64'), branch: BRANCH };
     if (sha) body.sha = sha;
@@ -118,6 +131,7 @@ async function publish({ releaseDir, version, publicKeyPem, publisher, log = () 
   const prepared = prepareRelease(releaseDir, version, publicKeyPem);
   log('Release files verified (hash + signature).');
   await publisher.check();
+  log('GitHub token OK (write access confirmed).');
   for (const [name, buffer] of prepared.files) await publisher.put(`release/${name}`, buffer, `Release ${version}: ${name}`);
   await publisher.put('release/latest.json', prepared.manifest, `Release ${version}: latest.json`);
   // Clean old installers/bundles/checksums (keep the new version and all READMEs).

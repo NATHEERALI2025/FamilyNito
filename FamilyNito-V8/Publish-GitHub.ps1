@@ -16,10 +16,12 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 }
 $plain = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($TokenFile), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
 try {
+    $env:NODE_USE_SYSTEM_CA = '1'   # trust the Windows certificate store (school/antivirus filters)
     $env:FN_GITHUB_TOKEN = [Text.Encoding]::ASCII.GetString($plain).Trim()
     & node (Join-Path $PSScriptRoot 'publish-github.cjs') $Release $Version
     if ($LASTEXITCODE -ne 0) { throw 'Publishing to GitHub failed (see the message above).' }
 } finally {
     Remove-Item Env:\FN_GITHUB_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:\NODE_USE_SYSTEM_CA -ErrorAction SilentlyContinue
     [Array]::Clear($plain, 0, $plain.Length)
 }
