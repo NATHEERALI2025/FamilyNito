@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 const { createUpdate } = require('./update-package.cjs');
 const { createPublisher, prepareRelease, publish } = require('./publish-github.cjs');
+process.env.GIT_ALLOW_PROTOCOL = 'file:https:http:ssh'; // tests use a local "GitHub"; git may lazily fetch tiny files (like .gitignore) from it
 
 const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
 function fakeInstaller(fill) { const b = Buffer.alloc(4096, fill); b.writeUInt16LE(0x5a4d, 0); return b; }
@@ -124,7 +125,7 @@ test('publishing through git pushes bundle, then latest.json, then installer, an
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-gitremote-'));
   const bare = path.join(base, 'remote.git');
   const seed = path.join(base, 'seed');
-  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main'); git(bare, 'config', 'uploadpack.allowFilter', 'true'); git(bare, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
   fs.mkdirSync(path.join(seed, 'release'), { recursive: true }); fs.writeFileSync(path.join(seed, 'app.txt'), 'x'); fs.writeFileSync(path.join(seed, '.gitignore'), '*.exe\n*.fnupdate\n');
   fs.writeFileSync(path.join(seed, 'release', 'latest.json'), '{"version":"8.0.41"}');
   fs.writeFileSync(path.join(seed, 'release', 'FamilyNito-V8-Setup-8.0.41.exe'), 'old');
@@ -154,7 +155,7 @@ test('a push that keeps failing is sent in resumable pieces and continues after 
   const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-gitresume-'));
   const bare = path.join(base, 'remote.git');
-  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main'); git(bare, 'config', 'uploadpack.allowFilter', 'true'); git(bare, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
   const seed = path.join(base, 'seed'); fs.mkdirSync(path.join(seed, 'release'), { recursive: true });
   fs.writeFileSync(path.join(seed, '.gitignore'), '*.exe\n*.fnupdate\n'); fs.writeFileSync(path.join(seed, 'release', 'latest.json'), '{"version":"8.0.41"}');
   git(seed, 'init', '-q', '-b', 'main'); git(seed, 'add', '-A'); git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed'); git(seed, 'push', '-q', bare, 'main');
@@ -174,4 +175,7 @@ test('a push that keeps failing is sent in resumable pieces and continues after 
   assert.ok(remoteBundle.equals(big));
   assert.equal(JSON.parse(git(bare, 'show', 'main:release/latest.json').stdout).version, '8.0.42');
   assert.ok(lines.some((l) => /Push failed/.test(l)));
+  const tree = git(bare, 'ls-tree', '-r', '--name-only', 'main').stdout;
+  assert.ok(!/_upload/.test(tree), 'the side copy used for the pieces is removed at the end');
+  assert.match(git(bare, 'log', '--format=%s', 'main').stdout, /update bundle \(done\)/);
 });
