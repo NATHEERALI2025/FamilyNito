@@ -103,3 +103,44 @@ test('apply downloads, verifies the pinned signature and sha256, then launches t
   assert.equal(rejected.status, 'failed');
   assert.match(rejected.message, /توقيع/);
 });
+
+test('the download is cut into pieces, survives dropped connections and resumes where it stopped', async () => {
+  const pair = generateKeyPairSync('ed25519');
+  const privatePem = pair.privateKey.export({ format: 'pem', type: 'pkcs8' });
+  const publicPem = pair.publicKey.export({ format: 'pem', type: 'spki' });
+  const big = Buffer.concat([fakeInstaller(), require('node:crypto').randomBytes(5 * 1024 * 1024 + 123)]);
+  big.writeUInt16LE(0x5a4d, 0);
+  const bundle = createUpdate(big, '8.0.36', privatePem);
+  const url = 'https://raw.githubusercontent.com/x/y/main/release/FamilyNito-V8-8.0.36.fnupdate';
+  const manifest = { version: '8.0.36', file: url, sha256: createHash('sha256').update(bundle).digest('hex'), size: bundle.length };
+  const ranges = [];
+  let n = 0;
+  const fetchImpl = async (u, options = {}) => {
+    if (u === 'https://u/latest.json') return { ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => { const b = Buffer.from(JSON.stringify(manifest)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } };
+    const m = /bytes=(\d+)-(\d+)/.exec(options.headers?.range || '');
+    ranges.push(options.headers.range);
+    n += 1;
+    if (n === 2 || n === 3) throw new TypeError('fetch failed'); // the internet drops twice in the middle
+    const part = bundle.subarray(Number(m[1]), Number(m[2]) + 1);
+    return { ok: true, status: 206, headers: new Headers({ 'content-length': String(part.length) }), arrayBuffer: async () => part.buffer.slice(part.byteOffset, part.byteOffset + part.length) };
+  };
+  const launched = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fn-update-pieces-'));
+  const checker = createUpdateChecker({ version: '8.0.35', url: 'https://u/latest.json', publicKey: publicPem, tempDir: dir, fetchImpl, downloadWait: async () => {}, launch: (args) => launched.push(args) });
+  await checker.check({ force: true });
+  const result = await checker.apply();
+  assert.equal(result.status, 'installing', result.message);
+  assert.equal(launched.length, 1);
+  assert.ok(ranges.length >= 5, 'several pieces were requested');
+  assert.equal(ranges[1], ranges[2], 'a failed piece is asked for again from the same place (no restart from zero)');
+  assert.equal(ranges[1], ranges[3]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a download that never works fails clearly instead of hanging', async () => {
+  const { downloadPieces } = require('./update-check.cjs');
+  let tries = 0;
+  await assert.rejects(downloadPieces({ fetchImpl: async () => { tries += 1; throw new TypeError('fetch failed'); }, url: 'https://x/y', size: 5000, userAgent: 'x', wait: async () => {}, attempts: 4 }), /انقطع الاتصال/);
+  assert.equal(tries, 4);
+  await assert.rejects(downloadPieces({ fetchImpl: async () => ({ ok: false, status: 404, headers: new Headers() }), url: 'https://x/y', size: 5000, userAgent: 'x', wait: async () => {}, attempts: 4 }), /404/);
+});
