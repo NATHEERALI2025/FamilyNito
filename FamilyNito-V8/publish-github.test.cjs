@@ -125,7 +125,7 @@ test('publishing through git pushes bundle, then latest.json, then installer, an
   const bare = path.join(base, 'remote.git');
   const seed = path.join(base, 'seed');
   fs.mkdirSync(bare); git(bare, 'init', '-q', '--bare', '-b', 'main');
-  fs.mkdirSync(path.join(seed, 'release'), { recursive: true }); fs.writeFileSync(path.join(seed, 'app.txt'), 'x');
+  fs.mkdirSync(path.join(seed, 'release'), { recursive: true }); fs.writeFileSync(path.join(seed, 'app.txt'), 'x'); fs.writeFileSync(path.join(seed, '.gitignore'), '*.exe\n*.fnupdate\n');
   fs.writeFileSync(path.join(seed, 'release', 'latest.json'), '{"version":"8.0.41"}');
   fs.writeFileSync(path.join(seed, 'release', 'FamilyNito-V8-Setup-8.0.41.exe'), 'old');
   fs.writeFileSync(path.join(seed, 'release', 'FamilyNito-V8-8.0.41.fnupdate'), 'old');

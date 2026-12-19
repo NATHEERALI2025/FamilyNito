@@ -53,7 +53,7 @@ function publishViaGit({ git, token, releaseDir, version, files, manifest, log =
   };
   const rel = (name) => path.join(work, 'release', name);
   const push = (message) => {
-    run(['add', '-A', 'release']);
+    run(['add', '-f', '-A', 'release']); // -f: the repo .gitignore hides *.exe and *.fnupdate
     if (!run(['status', '--porcelain']).trim()) return;
     run(['commit', '-q', '-m', message]);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
