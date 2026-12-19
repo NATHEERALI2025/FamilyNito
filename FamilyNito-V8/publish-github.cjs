@@ -102,7 +102,7 @@ function createPublisher({ token, api = 'https://api.github.com', raw = 'https:/
 }
 
 // Reads the local release folder and refuses anything that is not a consistent, correctly signed release.
-function prepareRelease(releaseDir, version, publicKeyPem) {
+function prepareRelease(releaseDir, version, publicKeyPem, withInstaller = process.env.FN_PUBLISH_INSTALLER === '1') {
   const names = {
     installer: `FamilyNito-V8-Setup-${version}.exe`,
     bundle: `FamilyNito-V8-${version}.fnupdate`,
@@ -119,9 +119,11 @@ function prepareRelease(releaseDir, version, publicKeyPem) {
   const verified = verifyUpdate(bundle, publicKeyPem, '8.0.0');
   if (verified.version !== version) throw new Error('The signed bundle is for a different version.');
   if (sha256(verified.installer) !== sha256(installer)) throw new Error('The installer inside the signed bundle differs from the installer file.');
-  const sums = Buffer.from(`${sha256(installer)}  ${names.installer}\n${sha256(bundle)}  ${names.bundle}\n`, 'utf8');
+  // The installer is only for brand-new computers and is as big as the update itself, so by default it is NOT uploaded
+  // again (halves the upload time). FN_PUBLISH_INSTALLER=1 uploads it too.
+  const sums = Buffer.from(`${withInstaller ? `${sha256(installer)}  ${names.installer}\n` : ''}${sha256(bundle)}  ${names.bundle}\n`, 'utf8');
   const files = [
-    [names.installer, installer], [names.bundle, bundle], [`SHA256SUMS-${version}.txt`, sums],
+    ...(withInstaller ? [[names.installer, installer]] : []), [names.bundle, bundle], [`SHA256SUMS-${version}.txt`, sums],
   ];
   if (fs.existsSync(path.join(releaseDir, names.readme))) files.push([names.readme, read(names.readme)]);
   return { files, manifest: manifestBuffer, bundleSize: bundle.length, sums };
@@ -143,7 +145,7 @@ async function publish({ releaseDir, version, publicKeyPem, publisher, log = () 
   // Clean old installers/bundles/checksums (keep the new version and all READMEs).
   const keep = new Set(prepared.files.map(([name]) => name).concat('latest.json'));
   for (const entry of await publisher.listRelease()) {
-    const old = /^(FamilyNito-V8-Setup-.*\.exe|FamilyNito-V8-[0-9].*\.fnupdate|SHA256SUMS-.*\.txt)$/.test(entry.name);
+    const old = /^(FamilyNito-V8-Setup-.*\.exe|FamilyNito-V8-[0-9].*\.fnupdate|SHA256SUMS-.*\.txt)$/.test(entry.name) && (prepared.files.some(([n]) => /\.exe$/.test(n)) || !/\.exe$/.test(entry.name));
     if (old && !keep.has(entry.name)) {
       try { await publisher.remove(`release/${entry.name}`, entry.sha, `Remove old release file ${entry.name}`); } catch (error) { log(`Could not remove ${entry.name}: ${error.message}`); }
     }

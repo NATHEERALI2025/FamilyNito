@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 const { createUpdate } = require('./update-package.cjs');
 const { createPublisher, prepareRelease, publish } = require('./publish-github.cjs');
+process.env.FN_PUBLISH_INSTALLER = '1';   // most tests cover the full release; one test below covers the default (no installer)
 process.env.GIT_ALLOW_PROTOCOL = 'file:https:http:ssh'; // tests use a local "GitHub"; git may lazily fetch tiny files (like .gitignore) from it
 
 const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
@@ -178,4 +179,14 @@ test('a push that keeps failing is sent in resumable pieces and continues after 
   const tree = git(bare, 'ls-tree', '-r', '--name-only', 'main').stdout;
   assert.ok(!/_upload/.test(tree), 'the side copy used for the pieces is removed at the end');
   assert.match(git(bare, 'log', '--format=%s', 'main').stdout, /update bundle \(done\)/);
+});
+
+test('by default the big installer is not uploaded again (updates only need the bundle)', () => {
+  const { dir, publicPem } = releaseFolder();
+  const withIt = prepareRelease(dir, '8.0.42', publicPem, true);
+  const without = prepareRelease(dir, '8.0.42', publicPem, false);
+  assert.ok(withIt.files.some(([n]) => /Setup-.*\.exe$/.test(n)));
+  assert.ok(!without.files.some(([n]) => /\.exe$/.test(n)), 'no installer in the upload list');
+  assert.ok(without.files.some(([n]) => /\.fnupdate$/.test(n)));
+  assert.doesNotMatch(without.sums.toString(), /Setup/);
 });

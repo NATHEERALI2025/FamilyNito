@@ -150,9 +150,10 @@ function publishViaGit({ git, token, releaseDir, version, files, manifest, log =
     for (const f of remoteFiles()) if (OLD.test(f.name) && !byName.has(f.name) && !/\.exe$/.test(f.name)) unstage(f.name);
     push(`Release ${version}: latest.json`, { tries: 60, waitMs: retryWaitMs });
     // 3) the full installer (for new computers) replaces the old one
-    pushBig(installerName, byName.get(installerName), `Release ${version}: installer`, () => {
+    if (byName.has(installerName)) pushBig(installerName, byName.get(installerName), `Release ${version}: installer`, () => {
       for (const f of remoteFiles()) if (/^FamilyNito-V8-Setup-.*\.exe$/.test(f.name) && f.name !== installerName) unstage(f.name);
     });
+    else log('Installer not uploaded (updates do not need it; the previous installer stays for new computers).');
     log(`GIT PUBLISH DONE: ${bundleName}`);
     return true;
   } finally {
